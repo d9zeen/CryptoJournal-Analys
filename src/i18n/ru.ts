@@ -1409,7 +1409,7 @@ export const ru = {
     noScreenshots: 'В демо скриншоты не загружаются.',
   },
   landing: {
-    nav: { features: 'Как это работает', pricing: 'Тарифы', faq: 'Вопросы' },
+    nav: { features: 'Как это работает', pricing: 'Тарифы', faq: 'Вопросы', support: 'Поддержка' },
     login: 'Войти',
     register: 'Регистрация',
     start: 'Начать бесплатно',

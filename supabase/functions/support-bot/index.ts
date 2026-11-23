@@ -1,0 +1,62 @@
+/**
+ * support-bot — бот поддержки @RikiJournal_bot (Telegram). Пользователи пишут боту, вопросы приходят в чат поддержки,
+ * ответ через «Ответить» уходит пользователю. Логика — logic.ts (с тестами), здесь только сеть.
+ *
+ * Кто вызывает: только Telegram (вебхук). Проверка — секрет в заголовке X-Telegram-Bot-Api-Secret-Token,
+ * его Telegram ставит сам, если вебхук включён с secret_token. Без верного секрета — 403. verify_jwt = false (JWT у Telegram нет).
+ *
+ * Секреты (Supabase → Edge Functions → Secrets), в коде и в репозитории их нет:
+ *   TG_BOT_TOKEN        — токен от @BotFather
+ *   TG_WEBHOOK_SECRET   — любая длинная случайная строка (A–Z, a–z, 0–9, _ и -), та же — в setWebhook
+ *   TG_SUPPORT_CHAT_ID  — куда приходят вопросы: личный чат владельца с ботом или группа (число; /id боту подскажет)
+ * Выкладка и подключение — docs/SUPPORT-BOT.md.
+ */
+import { plan, type Step, type TgUpdate } from './logic.ts'
+
+const TOKEN = Deno.env.get('TG_BOT_TOKEN') ?? ''
+const SECRET = Deno.env.get('TG_WEBHOOK_SECRET') ?? ''
+const SUPPORT_RAW = Deno.env.get('TG_SUPPORT_CHAT_ID')?.trim() ?? ''
+const SUPPORT = /^-?\d+$/.test(SUPPORT_RAW) ? Number(SUPPORT_RAW) : null
+
+/** Сравнение секрета за одинаковое время (не по первому несовпавшему символу) */
+function sameSecret(a: string, b: string): boolean {
+  if (!a || a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
+}
+
+async function call(step: Step, headerId: number | null): Promise<{ ok: boolean; messageId: number | null }> {
+  const body = step.replyToHeader && headerId ? { ...step.body, reply_parameters: { message_id: headerId } } : step.body
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${TOKEN}/${step.method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const data = (await res.json().catch(() => null)) as { ok?: boolean; result?: { message_id?: number } } | null
+    if (!data?.ok) console.error('telegram', step.method, res.status, JSON.stringify(data)?.slice(0, 300))
+    return { ok: !!data?.ok, messageId: data?.result?.message_id ?? null }
+  } catch (e) {
+    console.error('telegram', step.method, String(e))
+    return { ok: false, messageId: null }
+  }
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== 'POST') return new Response('ok')
+  if (!TOKEN || !SECRET || !sameSecret(req.headers.get('x-telegram-bot-api-secret-token') ?? '', SECRET)) {
+    return new Response('forbidden', { status: 403 })
+  }
+  const update = (await req.json().catch(() => null)) as TgUpdate | null
+  if (!update) return new Response('ok')
+
+  let headerId: number | null = null
+  for (const step of plan(update, SUPPORT)) {
+    const r = await call(step, headerId)
+    if (step.method === 'sendMessage' && headerId === null) headerId = r.messageId
+    if (!r.ok && step.onFail) await call(step.onFail, null)
+  }
+  // Telegram ждёт 200, иначе будет присылать то же обновление снова
+  return new Response('ok')
+})
