@@ -1429,7 +1429,7 @@ export const en: Dict = {
     noScreenshots: 'Screenshots cannot be uploaded in the demo.',
   },
   landing: {
-    nav: { features: 'How it works', pricing: 'Pricing', faq: 'FAQ' },
+    nav: { features: 'How it works', pricing: 'Pricing', faq: 'FAQ', support: 'Support' },
     login: 'Log in',
     register: 'Sign up',
     start: 'Start for free',
