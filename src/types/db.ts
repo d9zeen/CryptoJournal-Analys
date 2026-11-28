@@ -17,6 +17,17 @@ export type Profile = {
   locale: 'ru' | 'en'
   /** палитра прибыли / убытка (0015), см. src/lib/palette.ts */
   palette: string
+  /** «Настройки → Торговля» (0028): риск и дневной лимит — в % от депозита или в $ */
+  risk_unit: 'pct' | 'usd'
+  risk_per_trade: number | null
+  daily_loss_limit: number | null
+  /** комиссия в процентах (0.055 = 0,055 %) и каким ордером обычно вход / выход */
+  fee_maker: number | null
+  fee_taker: number | null
+  fee_entry: 'maker' | 'taker'
+  fee_exit: 'maker' | 'taker'
+  default_exchange: string | null
+  default_leverage: number | null
   created_at: string
   updated_at: string
 }
@@ -54,6 +65,8 @@ export type Trade = {
   pnl: number | null
   pnl_manual: boolean
   r_multiple: number | null
+  /** R посчитан на сайте от риска из настроек — у сделки нет стопа (lib/calc/tradingSettings.ts, не из базы) */
+  r_assumed?: boolean
   setup_id: string | null
   emotion_id: string | null
   note: string | null

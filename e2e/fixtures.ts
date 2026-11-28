@@ -32,6 +32,9 @@ export type FakeDb = {
   okxPerm?: string
   /** палитра в профиле (0015) */
   palette?: string
+  /** «Настройки → Торговля» (0028): поля профиля поверх значений по умолчанию; PATCH профиля пишет сюда же */
+  trading?: Row
+  profilePatches?: Row[]
   /** срок тарифа и пробный период в профиле (0016) */
   planUntil?: string | null
   planTrial?: boolean
@@ -276,8 +279,15 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       if (method === 'PATCH') {
         const b = JSON.parse(req.postData() || '{}')
         if (b.palette) db.palette = b.palette
+        ;(db.profilePatches ??= []).push(b)
+        const { palette: _p, timezone: _tz, starting_balance: _sb, display_name: _dn, ...trading } = b
+        if (Object.keys(trading).length) db.trading = { ...db.trading, ...trading }
       }
-      return json({ id: UID, display_name: null, plan: db.usage.plan, plan_until: db.planUntil ?? null, plan_trial: db.planTrial ?? false, timezone: 'Europe/Moscow', starting_balance: 5000, locale: 'ru', palette: db.palette ?? 'classic' })
+      return json({
+        id: UID, display_name: null, plan: db.usage.plan, plan_until: db.planUntil ?? null, plan_trial: db.planTrial ?? false, timezone: 'Europe/Moscow', starting_balance: 5000, locale: 'ru', palette: db.palette ?? 'classic',
+        risk_unit: 'pct', risk_per_trade: null, daily_loss_limit: null, fee_maker: null, fee_taker: null, fee_entry: 'taker', fee_exit: 'taker', default_exchange: null, default_leverage: null,
+        ...db.trading,
+      })
     }
     if (['/rest/v1/setups', '/rest/v1/emotions', '/rest/v1/mistake_tags'].includes(path)) {
       const names = db.listNames ?? ['Пробой уровня']

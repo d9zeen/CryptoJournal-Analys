@@ -1,8 +1,11 @@
+import { useCallback } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/features/auth/AuthProvider'
 import type { TradeInput, TradeScreenshot, TradeWithTags } from '@/types/db'
 import { deleteScreenshots, uploadScreenshot } from './screenshot'
+import { useProfile } from '@/features/settings/api'
+import { riskPerTradeUsd, withAssumedR } from '@/lib/calc/tradingSettings'
 
 const SELECT = '*, trade_mistakes(tag_id), trade_screenshots(id, trade_id, path, sort_order, created_at)'
 
@@ -37,13 +40,22 @@ export async function fetchTradesPaged(range: DateRange, ascending = false): Pro
   }
 }
 
+/** Риск на сделку из «Настройки → Торговля» (0028) в $: у сделок без стопа R = PnL / риск (r_assumed) */
+export function useRiskPerTrade(): number | null {
+  const { data: profile } = useProfile()
+  return profile ? riskPerTradeUsd(profile) : null
+}
+
 /** Сделки за период (по дате входа). Остальные фильтры — на клиенте. */
 export function useTrades(range: DateRange, enabled = true) {
   const { user } = useAuth()
+  const risk = useRiskPerTrade()
+  const select = useCallback((rows: TradeWithTags[]) => withAssumedR(rows, risk), [risk])
   return useQuery({
     queryKey: ['trades', user?.id, range.from, range.to],
     enabled: Boolean(user) && enabled,
     queryFn: () => fetchTradesPaged(range),
+    select,
     // при смене периода показываем прежние сделки, пока грузятся новые: страница не мигает заготовками,
     // а числа прокручиваются к новым значениям (№13)
     placeholderData: keepPreviousData,
@@ -52,7 +64,10 @@ export function useTrades(range: DateRange, enabled = true) {
 
 export function useTrade(id: string | undefined) {
   const { user } = useAuth()
+  const risk = useRiskPerTrade()
+  const select = useCallback((row: TradeWithTags | null) => (row ? withAssumedR([row], risk)[0] : row), [risk])
   return useQuery({
+    select,
     queryKey: ['trade', id],
     enabled: Boolean(user && id),
     queryFn: async () => {

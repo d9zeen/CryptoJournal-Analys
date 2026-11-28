@@ -360,13 +360,16 @@ test.describe('настройки', () => {
 })
 
 test.describe('настройки: вкладки', () => {
-  test('/settings#security сразу открывает «Безопасность»; без адреса — «Профиль»; клик меняет адрес', async ({ page, db }) => {
+  test('/settings#security сразу открывает «Безопасность»; без адреса — «Обзор»; клик меняет адрес', async ({ page, db }) => {
     await fakeSupabase(page, db)
     await page.goto('settings#security')
     await expect(page.getByRole('tab', { name: 'Безопасность' })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('tabpanel')).toContainText('Двухфакторная защита (2FA)')
     await expect(page.getByRole('tabpanel')).not.toContainText('Часовой пояс')
     await page.goto('settings')
+    await expect(page.locator('[data-settings-tile]').first()).toBeVisible()
+    await page.locator('[data-settings-tile="profile"]').click()
+    await expect(page).toHaveURL(/\/settings#profile$/)
     await expect(page.getByRole('tab', { name: 'Профиль' })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('tabpanel')).toContainText('Часовой пояс')
     await page.getByRole('tab', { name: 'Списки' }).click()

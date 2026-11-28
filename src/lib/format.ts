@@ -3,6 +3,7 @@
  * en — $1,234.56, Nov 3; ru — 1 234,56 $, 03.11.
  */
 import { getLang, intlLocale } from './locale'
+import { amountsHidden } from './privacy'
 
 /** Intl.NumberFormat с кэшем по языку и настройкам — не создавать заново на каждое число */
 const cache = new Map<string, Intl.NumberFormat>()
@@ -28,9 +29,23 @@ export function setDisplayTimeZone(tz: string | undefined): void {
 }
 export const displayTimeZone = () => displayTz
 
+/** «Скрыть суммы» (lib/privacy.ts): вместо числа — точки, знак доллара там же, где в формате языка (•••• $ · $••••) */
+export const HIDDEN = '••••'
+function masked(sign = ''): string {
+  const prefix = usd().formatToParts(1)[0]?.type === 'currency'
+  return prefix ? `${sign}$${HIDDEN}` : `${sign}${HIDDEN}\u00a0$`
+}
+
 /** 1 234,56 $ (ru) · $1,234.56 (en) */
 export function formatUsd(n: number | null | undefined): string {
-  return n === null || n === undefined ? '—' : usd().format(zeroed(n, 2))
+  if (n === null || n === undefined) return '—'
+  return amountsHidden() ? masked() : usd().format(zeroed(n, 2))
+}
+
+/** Количество монет (портфель): при «скрыть суммы» — точки, иначе по нему сумма считается в уме */
+export function formatAmount(n: number | null | undefined, maxDigits = 8): string {
+  if (n === null || n === undefined) return '—'
+  return amountsHidden() ? HIDDEN : formatNumber(n, maxDigits)
 }
 
 /** Цена монеты в $: от 1 $ — с центами (95 000,00 $), дешевле — 4 значащими цифрами (0,00001234 $) */
@@ -44,6 +59,7 @@ export function formatUsdPrice(n: number | null | undefined): string {
 export function formatPnl(n: number | null | undefined): string {
   if (n === null || n === undefined) return '—'
   const v = zeroed(n, 2)
+  if (amountsHidden()) return masked(v > 0 ? '+' : v < 0 ? '−' : '')
   const s = usd().format(Math.abs(v))
   return v > 0 ? `+${s}` : v < 0 ? `−${s}` : s
 }
@@ -56,6 +72,7 @@ export function formatPnlShort(n: number | null | undefined): string {
   if (n === null || n === undefined) return '—'
   const abs = Math.abs(n)
   const sign = Math.round(abs) === 0 ? '' : n > 0 ? '+' : '−'
+  if (amountsHidden()) return masked(sign)
   let num: string
   if (abs < 9999.5) num = nf({ maximumFractionDigits: 0 }).format(Math.round(abs))
   else if (abs < 999_950) num = `${nf({ maximumFractionDigits: 1 }).format(Math.round(abs / 100) / 10)}K`
@@ -186,6 +203,7 @@ export function formatRatio(n: number | null | undefined): string {
 
 /** Короткая сумма для осей графиков: 1,2 тыс. $ (ru) · $1.2K (en) */
 export function formatUsdShort(n: number): string {
+  if (amountsHidden()) return masked()
   return nf({ style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(n)
 }
 

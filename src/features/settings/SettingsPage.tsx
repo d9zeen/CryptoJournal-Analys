@@ -22,13 +22,19 @@ import type { SaveState } from '@/components/SaveButton'
 import { pause } from '@/lib/motion'
 import { FormActions } from '@/components/FormActions'
 import { useIsAdmin } from '@/features/admin/api'
+import { SettingsOverview } from './SettingsOverview'
+import { TradingCard } from './TradingCard'
+import { Switch } from '@/components/ui/Switch'
+import { setAmountsHidden, useAmountsHidden } from '@/lib/privacy'
 
-/** Вкладки настроек — порядок, ключи в адресе (/settings#security) и в словаре settings.tabs */
-export const SETTINGS_TABS = ['profile', 'appearance', 'security', 'lists', 'data', 'plan'] as const
+/** Вкладки настроек — порядок, ключи в адресе (/settings#security) и в словаре settings.tabs; без # — «Обзор» (плитки разделов) */
+export const SETTINGS_TABS = ['overview', 'profile', 'trading', 'appearance', 'security', 'lists', 'data', 'plan'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 /** Значки вкладок (stroke = currentColor) */
 const TAB_ICONS: Record<SettingsTab, string> = {
+  overview: 'M4 4h7v7H4V4Zm9 0h7v7h-7V4ZM4 13h7v7H4v-7Zm9 0h7v7h-7v-7Z',
+  trading: 'M4 19h16M6 15l4-5 3 3 5-7M15 6h3v3',
   profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0',
   appearance: 'M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.5 0-1.2-1-1.5-1-2.5s.7-1.5 1.7-1.5H16a5 5 0 0 0 5-5c0-4-4-7.5-9-7.5ZM7.5 11.5h.01M10 7.5h.01M15 7.5h.01',
   security: 'M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6l-7-3Zm-3 9 2 2 4-4',
@@ -38,8 +44,9 @@ const TAB_ICONS: Record<SettingsTab, string> = {
 }
 
 /**
- * Настройки — вкладками (образец 21st.dev settings-1): на компьютере (lg+) колонка вкладок слева, содержимое справа;
- * на телефоне — прокручиваемая полоса вкладок сверху (активная всегда видна целиком). Вкладка — в адресе: /settings#security.
+ * Настройки (владелец 28.11.2026, «Обзор + разделы»): первый экран — «Обзор» (SettingsOverview: «Скрыть суммы» и плитки со статусом разделов),
+ * нажал плитку — раздел. Разделы — вкладками (образец 21st.dev settings-1): на компьютере (lg+) колонка вкладок слева, содержимое справа;
+ * на телефоне — прокручиваемая полоса вкладок сверху (активная всегда видна целиком; на «Обзоре» её нет — там плитки). Вкладка — в адресе: /settings#security.
  */
 export function SettingsPage() {
   const t = useT()
@@ -47,14 +54,16 @@ export function SettingsPage() {
   const navigate = useNavigate()
   const { data: isAdmin } = useIsAdmin()
   const key = hash.slice(1)
-  const tab: SettingsTab = (SETTINGS_TABS as readonly string[]).includes(key) ? (key as SettingsTab) : 'profile'
+  const tab: SettingsTab = (SETTINGS_TABS as readonly string[]).includes(key) ? (key as SettingsTab) : 'overview'
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-xl font-semibold">{t.settings.title}</h1>
       <div className="grid gap-4 lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start">
-        <SettingsTabs tab={tab} onSelect={(k) => navigate({ hash: `#${k}` }, { replace: true })} />
+        <SettingsTabs tab={tab} onSelect={(k) => navigate({ hash: k === 'overview' ? '' : `#${k}` }, { replace: true })} />
         <div role="tabpanel" id="settings-panel" aria-labelledby={`settings-tab-${tab}`} className="min-w-0">
+          {tab === 'overview' && <SettingsOverview icons={TAB_ICONS} />}
           {tab === 'profile' && <ProfileCard />}
+          {tab === 'trading' && <TradingCard />}
           {tab === 'appearance' && <AppearanceCard />}
           {tab === 'security' && <SecurityCard />}
           {tab === 'lists' && (
@@ -113,7 +122,7 @@ function SettingsTabs({ tab, onSelect }: { tab: SettingsTab; onSelect: (k: Setti
       aria-label={t.settings.tabsLabel}
       onKeyDown={onKeyDown}
       data-shot="settings-tabs"
-      className="relative -mx-4 flex gap-1 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0 lg:sticky lg:top-6 lg:flex-col lg:overflow-visible lg:pb-0"
+      className={`${tab === 'overview' ? 'max-lg:hidden ' : ''}relative -mx-4 flex gap-1 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0 lg:sticky lg:top-6 lg:flex-col lg:overflow-visible lg:pb-0`}
     >
       {SETTINGS_TABS.map((k) => {
         const on = k === tab
@@ -176,7 +185,23 @@ function AppearanceCard() {
       <div className="mt-5 border-t border-border pt-5">
         <PaletteStrip />
       </div>
+      <HideAmountsRow />
     </Card>
+  )
+}
+
+/** «Скрыть суммы» — та же настройка, что сверху «Обзора» (lib/privacy.ts) */
+function HideAmountsRow() {
+  const o = useT().settings.overview
+  const hidden = useAmountsHidden()
+  return (
+    <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
+      <div className="min-w-0">
+        <div className="text-sm font-medium">{o.hideTitle}</div>
+        <p className="mt-0.5 max-w-[70ch] text-xs text-muted">{o.hideHint}</p>
+      </div>
+      <Switch checked={hidden} onChange={setAmountsHidden} label={<span className="sr-only">{o.hideTitle}</span>} />
+    </div>
   )
 }
 
