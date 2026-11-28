@@ -100,12 +100,6 @@ const CAM_D = 10.2
 const CAM_IN = 0.9
 /** самовращение, рад/с — оборот примерно за 50 с */
 const AUTO_SPIN = 0.12
-/** «дыхание»: мозг едва заметно расширяется и сжимается (±1,4 %, вдох-выдох за 7 с); «уменьшить движение» — нет */
-const BREATH = 0.014
-const BREATH_MS = 7000
-/** параллакс: мышь над сценой — камера чуть смещается следом (глубина чувствуется сильнее) */
-const PARALLAX_X = 0.13
-const PARALLAX_Y = 0.2
 const easeOut = (k: number) => 1 - Math.pow(1 - k, 3)
 const easeInOut = (k: number) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2)
 
@@ -133,21 +127,18 @@ const dirOf = (key: string, s1: number, s2: number, out: THREE.Vector3) => {
  * при смене периода и новых монетах доли не прыгают.
  */
 const SLOTS = 30
-/** глубина долей (владелец 28.11.2026, «объёмнее»): не одна оболочка, а три слоя — снаружи, посередине, ближе к центру; соседние места — в разных слоях */
-const LAYERS = [0.9, 0.7, 0.5]
 function lobeCenter(c: number, out: THREE.Vector3): THREE.Vector3 {
   const k = (c * 11) % SLOTS
   const y = 1 - (2 * (k + 0.5)) / SLOTS
   const r = Math.sqrt(1 - y * y)
   const phi = k * 2.399963 // золотой угол
-  const depth = c < SLOTS ? LAYERS[k % 3] : 0.28 + 0.1 * ((c - SLOTS) % 3)
-  return out.set(r * Math.cos(phi), y, r * Math.sin(phi)).multiplyScalar(R * depth).multiply(SHAPE)
+  return out.set(r * Math.cos(phi), y, r * Math.sin(phi)).multiplyScalar(R * (c < SLOTS ? 0.72 : 0.42)).multiply(SHAPE)
 }
 /** ближайший к a угол, равный b по модулю 2π */
 const nearAngle = (a: number, b: number) => a + ((((b - a) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI
 /** место нейрона: центр доли своей монеты + разброс по id сделки (плотнее к центру доли) */
 function placeOf(tr: BrainTrade, center: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
-  const off = dirOf(tr.id, 1, 2, new THREE.Vector3()).multiplyScalar(R * 0.32 * Math.pow(hash(tr.id, 3), 0.6))
+  const off = dirOf(tr.id, 1, 2, new THREE.Vector3()).multiplyScalar(R * 0.3 * Math.pow(hash(tr.id, 3), 0.6))
   return out.copy(center).add(off.multiply(SHAPE))
 }
 
@@ -260,25 +251,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
 
     // ---------- нейроны: ядро — InstancedMesh, свечение — Points; дендриты внутри доли и «аксоны» между ними ----------
     const nodeGeo = track(new THREE.IcosahedronGeometry(1, 2))
-    // ядро нейрона — шарик со светом и тенью и мягкой подсветкой по краю (раньше — ровная заливка, выглядело плоско)
-    const nodeMat = track(new THREE.MeshLambertMaterial())
-    const rimU = { value: 0.55 }
-    nodeMat.onBeforeCompile = (sh) => {
-      sh.uniforms.uRim = rimU
-      sh.fragmentShader = sh.fragmentShader
-        .replace('void main() {', 'uniform float uRim;\nvoid main() {')
-        .replace(
-          '#include <opaque_fragment>',
-          'float rimK = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));\noutgoingLight += diffuseColor.rgb * pow(rimK, 2.2) * uRim;\n#include <opaque_fragment>',
-        )
-    }
-    // свет: мягкий общий (сверху светлее, снизу темнее) + направленный сверху-слева от камеры — ездит с камерой, поэтому мозг освещён одинаково, как его ни крути
-    const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1)
-    scene.add(hemi)
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1)
-    keyLight.position.set(-3, 4, 6)
-    camera.add(keyLight)
-    scene.add(camera)
+    const nodeMat = track(new THREE.MeshBasicMaterial())
     let cap = 0
     let inst: THREE.InstancedMesh | null = null
     // нейроны, которые тают при смене периода (их сделок в новом диапазоне нет)
@@ -320,7 +293,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
     const hlMat = track(new THREE.LineBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false }))
     const hl = new THREE.LineSegments(new THREE.BufferGeometry(), hlMat)
     brain.add(hl)
-    // дымка: тысячи едва заметных пылинок по всему объёму мозга (гуще к центру) — между долями видно глубину; дальние тонут в тумане
+    // дымка (владелец 28.11.2026: «просто дымку, для начала»): едва заметные пылинки по всему объёму мозга, гуще к центру — видно глубину между долями
     const dustMat = track(new THREE.PointsMaterial({ size: 0.11, map: glowTex, transparent: true, depthWrite: false, sizeAttenuation: true, fog: false }))
     const dust = (() => {
       const n = soft ? 500 : small ? 700 : 1200
@@ -346,12 +319,6 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       axonMat.color.copy(hub())
       axonMat.opacity = C.light ? 0.4 : 0.42
       hlMat.color.copy(C.primary)
-      // свет: на тёмной — ярче и с подсветкой края (светится из темноты), на светлой — мягче (иначе выцветает)
-      hemi.color.setRGB(1, 1, 1)
-      hemi.groundColor.copy(C.surface).lerp(C.muted, 0.5)
-      hemi.intensity = Math.PI * (C.light ? 0.62 : 0.5)
-      keyLight.intensity = Math.PI * (C.light ? 0.75 : 0.95)
-      rimU.value = C.light ? 0.25 : 0.6
       dustMat.color.copy(C.light ? C.muted : C.primary).lerp(C.text, C.light ? 0 : 0.35)
       dustMat.opacity = C.light ? 0.45 : 0.6
       dustMat.blending = blendFor()
@@ -1128,14 +1095,12 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
         setInner(inn)
       }
       host.dataset.brainZoom = zoom > 0.5 ? 'in' : 'out'
-      const tx = inside && !still ? ndc.y * PARALLAX_X : 0
-      const ty = inside && !still ? ndc.x * PARALLAX_Y : 0
+      const tx = inside ? ndc.y * 0.08 : 0
+      const ty = inside ? ndc.x * 0.12 : 0
       tiltX += (tx - tiltX) * 0.05
       tiltY += (ty - tiltY) * 0.05
       pivot.rotation.y = yaw
       pivot.rotation.x = pitch
-      // «дыхание» (снаружи; внутри мозга не качаем — укачивает)
-      pivot.scale.setScalar(still ? 1 : 1 + BREATH * (1 - zoom) * Math.sin((now / BREATH_MS) * Math.PI * 2))
       brain.position.lerp(sv.copy(center).negate(), still ? 1 : 0.05)
       // во время первого роста камера чуть подлетает
       const approach = intro && growTo > 0 && !still ? 1.6 * (1 - easeInOut(Math.min(1, grown / Math.max(1, growTo)))) : 0
@@ -1151,9 +1116,8 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       const el = 0.22 * (1 - zoom) + tiltX
       camera.position.set(Math.sin(tiltY) * dist * Math.cos(el), Math.sin(el) * dist, Math.cos(tiltY) * dist * Math.cos(el))
       camera.lookAt(0, 0, 0)
-      // туман по глубине: передние нейроны чёткие, задние темнеют и тонут в фоне — сразу видно, где перед, где зад
-      fog.near = dist - 1.6 + (1.5 - (dist - 1.6)) * zk
-      fog.far = dist + 3.4 + (9.5 - (dist + 3.4)) * zk
+      fog.near = dist - 2.6 + (1.5 - (dist - 2.6)) * zk
+      fog.far = dist + 4.2 + (9.5 - (dist + 4.2)) * zk
       scene.updateMatrixWorld()
       // внутри: ближние к камере нейроны тают (не закрывают обзор), свечение мельче
       glowMat.size = 0.22 * (1 - 0.45 * zk)
