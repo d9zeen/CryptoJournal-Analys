@@ -19,7 +19,8 @@ export const DEMO_PORTFOLIO: { symbol: string; share: number; cost?: number }[] 
   { symbol: 'LINK', share: 0.035, cost: 1.17 },
   { symbol: 'SUI', share: 0.03, cost: 1.32 },
   { symbol: 'DOGE', share: 0.02, cost: 0.84 },
-  { symbol: 'TON', share: 0.015, cost: 1.45 },
+  // Toncoin у CoinGecko теперь GRAM (биржи всё ещё пишут TON): по символу TON цены нет — монета выпадала из суммы
+  { symbol: 'GRAM', share: 0.015, cost: 1.45 },
   // стейблкоин — «сухой порох»; цена входа у стейблкоинов и так 1 $
   { symbol: 'USDT', share: 0.07 },
 ]

@@ -719,10 +719,29 @@ select pg_temp.expect_error($$select * from coin_misses$$, 'permission denied');
 select pg_temp.check(true, 'служебные функции портфеля из браузера не вызвать');
 insert into holdings (account, symbol, amount) values ('manual', 'NEWCOIN', 5);
 reset role;
-select pg_temp.check((select array_agg(x) from held_missing_symbols(10) x) = array['NEWCOIN'], 'сервер знает, какие монеты держат, а цены нет');
+-- (0027: в список попадают и монеты из сделок — здесь проверяем держимые; монеты сделок — ниже)
+select pg_temp.check('NEWCOIN' = any(array(select held_missing_symbols(50))), 'сервер знает, какие монеты держат, а цены нет');
 insert into coin_misses (symbol) values ('NEWCOIN');
-select pg_temp.check((select count(*) from held_missing_symbols(10)) = 0, 'монету, которую не нашли, сутки не ищем снова');
-select pg_temp.check((select array_agg(x order by x) from held_coin_ids() x) = array['bitcoin', 'ethereum'], 'цены держимых монет — по монете с лучшим rank');
+select pg_temp.check(not ('NEWCOIN' = any(array(select held_missing_symbols(50)))), 'монету, которую не нашли, сутки не ищем снова');
+select pg_temp.check((select array_agg(x order by x) from held_coin_ids() x) @> array['bitcoin', 'ethereum'], 'цены держимых монет — по монете с лучшим rank');
+-- 0027: тикер пары → монета (как coinKey на сайте) и монеты из сделок — сервер ищет и их (логотип и цена у любой монеты, которой торговали)
+select pg_temp.check(coin_symbol('BTCUSDT') = 'BTC' and coin_symbol('ETH-USDT-SWAP') = 'ETH' and coin_symbol('1000PEPEUSDT') = 'PEPE'
+  and coin_symbol('kPEPEUSDC') = 'PEPE' and coin_symbol('SHIB1000USDT') = 'SHIB' and coin_symbol('TONUSDT') = 'GRAM'
+  and coin_symbol('PUMPFUNUSDT') = 'PUMP' and coin_symbol('KAITOUSDT') = 'KAITO' and coin_symbol('USDT') = 'USDT' and coin_symbol('') is null, 'тикер пары → монета: те же правила, что на сайте');
+insert into trades (user_id, exchange, symbol, side, entry_at, entry_price, size_usd)
+  values ('eeeeeeee-0000-0000-0000-000000000005', 'bybit', 'NILUSDT', 'long', now() - interval '1 day', 1, 100),
+         ('eeeeeeee-0000-0000-0000-000000000005', 'bybit', 'NILUSDT', 'short', now() - interval '2 days', 1, 100),
+         ('eeeeeeee-0000-0000-0000-000000000005', 'bybit', 'ZZZTOKUSDT', 'long', now() - interval '3 days', 1, 100);
+select pg_temp.check(array_position(array(select held_missing_symbols(50)), 'NIL') < array_position(array(select held_missing_symbols(50)), 'ZZZTOK'), 'монеты из сделок без строки в coins — сервер ищет их, частые первыми');
+insert into coins (id, symbol, name, rank) values ('nillion', 'NIL', 'Nillion', 400);
+select pg_temp.check(not ('NIL' = any(array(select held_missing_symbols(50)))) and 'nillion' = any(array(select held_coin_ids())), 'нашлась монета из сделок — её цена и логотип обновляются');
+set role authenticated;
+set request.jwt.claim.sub = 'eeeeeeee-0000-0000-0000-000000000005';
+select pg_temp.expect_error($$select * from tracked_coin_symbols()$$, 'permission denied');
+select pg_temp.check(true, 'список монет всех людей из браузера не получить');
+reset role;
+delete from trades where symbol in ('NILUSDT', 'ZZZTOKUSDT');
+delete from coins where id = 'nillion';
 delete from net.calls;
 select dispatch_balances();
 select pg_temp.check((select count(*) from net.calls where body ->> 'mode' = 'balances' and body ->> 'connectionId' = :'e_conn') = 1, 'балансы Pro Plus — каждый час сервером');
