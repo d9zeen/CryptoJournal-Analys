@@ -100,6 +100,9 @@ const CAM_D = 10.2
 const CAM_IN = 0.9
 /** самовращение, рад/с — оборот примерно за 50 с */
 const AUTO_SPIN = 0.12
+/** «дыхание»: мозг спокойно расширяется и сжимается (±2 %, вдох-выдох за 6 с); внутри мозга и при «уменьшить движение» — нет */
+const BREATH = 0.02
+const BREATH_MS = 6000
 const easeOut = (k: number) => 1 - Math.pow(1 - k, 3)
 const easeInOut = (k: number) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2)
 
@@ -293,6 +296,108 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
     const hlMat = track(new THREE.LineBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false }))
     const hl = new THREE.LineSegments(new THREE.BufferGeometry(), hlMat)
     brain.add(hl)
+    // дымка (владелец 28.11.2026: «идея прикольная, но не мыльница посередине — объёмно и красиво»): облака у каждой доли монеты, её цвета,
+    // клубятся (медленно плывут, поворачиваются, дышат прозрачностью) — между долями глубина, при вращении облака проходят друг за другом.
+    // Своя шейдерная точка: текстура облака из шума (не круг), поворот спрайта, размер по расстоянию; внутри мозга ближние тают
+    const cloudTex = (() => {
+      const N = 128
+      const G = 8
+      const grid = (seed: number, g: number) => Array.from({ length: (g + 1) * (g + 1) }, (_, i) => hash(`c${seed}:${i}`, seed))
+      const oct = [grid(1, G), grid(2, G * 2), grid(3, G * 4), grid(4, G * 8)]
+      const val = (o: number[], g: number, x: number, y: number) => {
+        const fx = x * g
+        const fy = y * g
+        const ix = Math.min(g - 1, Math.floor(fx))
+        const iy = Math.min(g - 1, Math.floor(fy))
+        const tx = fx - ix
+        const ty = fy - iy
+        const sx = tx * tx * (3 - 2 * tx)
+        const sy = ty * ty * (3 - 2 * ty)
+        const at = (a: number, b: number) => o[b * (g + 1) + a]
+        const top = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * sx
+        const bot = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * sx
+        return top + (bot - top) * sy
+      }
+      const cv = document.createElement('canvas')
+      cv.width = cv.height = N
+      const x = cv.getContext('2d')!
+      const img = x.createImageData(N, N)
+      for (let j = 0; j < N; j++)
+        for (let i = 0; i < N; i++) {
+          const u = i / N
+          const v = j / N
+          let n = 0
+          let a = 0.5
+          oct.forEach((o, k) => {
+            n += a * val(o, G * 2 ** k, u, v)
+            a *= 0.5
+          })
+          const r = Math.hypot(u - 0.5, v - 0.5) * 2
+          const fall = Math.max(0, 1 - r)
+          const alpha = Math.max(0, Math.min(1, (n * Math.pow(fall, 1.2) - 0.12) * 2.2))
+          const o = (j * N + i) * 4
+          img.data[o] = img.data[o + 1] = img.data[o + 2] = 255
+          img.data[o + 3] = Math.round(alpha * 255)
+        }
+      x.putImageData(img, 0, 0)
+      return track(new THREE.CanvasTexture(cv))
+    })()
+    const hazeU = {
+      uTex: { value: cloudTex },
+      uTime: { value: 0 },
+      uOpacity: { value: 0.2 },
+      uScale: { value: 1 },
+      uShown: { value: 0 },
+    }
+    const hazeMat = track(
+      new THREE.ShaderMaterial({
+        uniforms: hazeU,
+        transparent: true,
+        depthWrite: false,
+        vertexShader: `
+          attribute vec3 aColor;
+          attribute float aSize;
+          attribute float aSeed;
+          attribute float aLobe;
+          uniform float uTime;
+          uniform float uScale;
+          uniform float uShown;
+          varying vec3 vColor;
+          varying float vA;
+          varying float vRot;
+          void main() {
+            float t = uTime * 0.001;
+            vec3 p = position + vec3(sin(t * 0.23 + aSeed * 6.28), sin(t * 0.19 + aSeed * 12.1), cos(t * 0.21 + aSeed * 3.7)) * 0.11;
+            vec4 mv = modelViewMatrix * vec4(p, 1.0);
+            gl_Position = projectionMatrix * mv;
+            float d = -mv.z;
+            gl_PointSize = aSize * uScale / max(d, 0.1);
+            vColor = aColor;
+            vA = clamp(uShown - aLobe, 0.0, 1.0) * smoothstep(0.8, 2.6, d) * (0.7 + 0.3 * sin(t * 0.4 + aSeed * 20.0));
+            vRot = aSeed * 6.2831 + t * 0.06 * (aSeed - 0.5) * 2.0;
+          }`,
+        fragmentShader: `
+          uniform sampler2D uTex;
+          uniform float uOpacity;
+          varying vec3 vColor;
+          varying float vA;
+          varying float vRot;
+          void main() {
+            vec2 c = gl_PointCoord - 0.5;
+            float s = sin(vRot);
+            float k = cos(vRot);
+            vec2 uv = vec2(k * c.x - s * c.y, s * c.x + k * c.y) + 0.5;
+            float a = texture2D(uTex, uv).a * vA * uOpacity;
+            if (a < 0.003) discard;
+            gl_FragColor = vec4(vColor, a);
+            #include <colorspace_fragment>
+          }`,
+      }),
+    )
+    const haze = new THREE.Points(new THREE.BufferGeometry(), hazeMat)
+    haze.renderOrder = -1 // за нейронами
+    haze.frustumCulled = false
+    brain.add(haze)
     /** цвет ядер, аксонов и примеси в связях: у мятной схемы — мята, у остальных — цвет кнопок */
     const hub = () => (scheme === 'accent' ? C.accent : C.primary)
     const blendFor = () => (C.light ? THREE.NormalBlending : THREE.AdditiveBlending)
@@ -304,7 +409,9 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       axonMat.color.copy(hub())
       axonMat.opacity = C.light ? 0.4 : 0.42
       hlMat.color.copy(C.primary)
-      for (const m of [glowMat, somaMat, linkMat, axonMat]) m.needsUpdate = true
+      hazeU.uOpacity.value = C.light ? 0.16 : 0.12
+      hazeMat.blending = blendFor()
+      for (const m of [glowMat, somaMat, linkMat, axonMat, hazeMat]) m.needsUpdate = true
     }
 
     type N = { tr: BrainTrade; p: THREE.Vector3; r: number; c: number; nb: number[]; next: number[] }
@@ -654,6 +761,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       sg.setAttribute('position', new THREE.BufferAttribute(sp, 3))
       somas.geometry = sg
       somaFirsts = somaOrder.map((c) => c.first)
+      buildHaze(somaOrder)
       hlFor = -2
       flashes.clear()
       recolorAll()
@@ -666,6 +774,47 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       host.dataset.brainCount = String(nodes.length)
     }
     let somaFirsts: number[] = []
+    /** облака дымки: у каждой доли 3–7 (крупнее доля — больше и крупнее), цвет — цвет монеты, приглушённый к цвету кнопок */
+    let hazeOrder: Cl[] = []
+    const buildHaze = (order: Cl[]) => {
+      hazeOrder = order
+      const total = Math.max(1, nodes.length)
+      const pos: number[] = []
+      const col: number[] = []
+      const size: number[] = []
+      const seed: number[] = []
+      const lobe: number[] = []
+      const v = new THREE.Vector3()
+      const c3 = new THREE.Color()
+      order.forEach((cl, k) => {
+        const share = cl.members.length / total
+        const n = 3 + Math.min(4, Math.floor(cl.members.length / 25))
+        const first = cl.members.length ? nodes[cl.members[0]] : null
+        if (first) baseOf(cl.members[0], c3)
+        else c3.copy(hub())
+        c3.lerp(hub(), 0.3)
+        // на светлой — гуще и темнее (светлое облако на кремовом фоне не видно)
+        if (C.light) c3.lerp(C.text, 0.12).multiplyScalar(0.9)
+        for (let j = 0; j < n; j++) {
+          const key = `${cl.label}:${j}`
+          dirOf(key, 11, 12, v).multiplyScalar(R * 0.3 * Math.pow(hash(key, 13), 0.5)).multiply(SHAPE).add(cl.p)
+          pos.push(v.x, v.y, v.z)
+          col.push(c3.r, c3.g, c3.b)
+          size.push(0.9 + 1.3 * Math.sqrt(share) + 0.5 * hash(key, 14))
+          seed.push(hash(key, 15))
+          lobe.push(k)
+        }
+      })
+      haze.geometry.dispose()
+      const g = new THREE.BufferGeometry()
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+      g.setAttribute('aColor', new THREE.Float32BufferAttribute(col, 3))
+      g.setAttribute('aSize', new THREE.Float32BufferAttribute(size, 1))
+      g.setAttribute('aSeed', new THREE.Float32BufferAttribute(seed, 1))
+      g.setAttribute('aLobe', new THREE.Float32BufferAttribute(lobe, 1))
+      haze.geometry = g
+    }
+    let hazeShownTo = 0
     /** аксоны, у которых уже появились оба «полушария» */
     const showAxons = (g: number, now: number) => {
       const n = axonList.filter((x) => x.at < g).length
@@ -778,6 +927,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       fog.color.copy(C.surface)
       paintMats()
       recolorAll()
+      buildHaze(hazeOrder)
     }
     paintMats()
     const mo = new MutationObserver(recolor)
@@ -987,7 +1137,8 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
         shownCount = g
         links.geometry.setDrawRange(0, (segAt[Math.min(g, segAt.length - 1)] ?? 0) * 2)
         glow.geometry.setDrawRange(0, g)
-        somas.geometry.setDrawRange(0, somaFirsts.filter((f) => f < g).length)
+        hazeShownTo = somaFirsts.filter((f) => f < g).length
+        somas.geometry.setDrawRange(0, hazeShownTo)
         showAxons(g, now)
         // вспышки нейронов, до которых добежал сигнал
         if (flashes.size) {
@@ -1083,6 +1234,10 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       tiltY += (ty - tiltY) * 0.05
       pivot.rotation.y = yaw
       pivot.rotation.x = pitch
+      pivot.scale.setScalar(still ? 1 : 1 + BREATH * (1 - zoom) * Math.sin((now / BREATH_MS) * Math.PI * 2))
+      // дымка: время (клубится; «уменьшить движение» — стоит), доли появляются — их облака проявляются за ~0,7 с
+      if (!still) hazeU.uTime.value = now
+      hazeU.uShown.value = still ? hazeShownTo : hazeU.uShown.value + (hazeShownTo - hazeU.uShown.value) * 0.05
       brain.position.lerp(sv.copy(center).negate(), still ? 1 : 0.05)
       // во время первого роста камера чуть подлетает
       const approach = intro && growTo > 0 && !still ? 1.6 * (1 - easeInOut(Math.min(1, grown / Math.max(1, growTo)))) : 0
@@ -1098,6 +1253,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       const el = 0.22 * (1 - zoom) + tiltX
       camera.position.set(Math.sin(tiltY) * dist * Math.cos(el), Math.sin(el) * dist, Math.cos(tiltY) * dist * Math.cos(el))
       camera.lookAt(0, 0, 0)
+      hazeU.uScale.value = (renderer.getPixelRatio() * size) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2))
       fog.near = dist - 2.6 + (1.5 - (dist - 2.6)) * zk
       fog.far = dist + 4.2 + (9.5 - (dist + 4.2)) * zk
       scene.updateMatrixWorld()
