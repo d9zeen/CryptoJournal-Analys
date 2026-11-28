@@ -3,7 +3,7 @@ import { DEMO_PORTFOLIO, DEMO_PORTFOLIO_USD, buildDemoPortfolio, demoSnapshots }
 import type { Coin } from '@/lib/calc/portfolio'
 
 const coin = (symbol: string, price: number | null, rank = 10): Coin => ({ id: symbol.toLowerCase(), symbol, name: symbol, rank, price, change_24h: 1, change_7d: 2, spark: null, icon: null })
-const PRICES: Record<string, number> = { BTC: 95000, ETH: 3200, SOL: 145, HYPE: 28, BNB: 900, XRP: 2.2, LINK: 14, SUI: 1.7, DOGE: 0.17, TON: 2.4, USDT: 1 }
+const PRICES: Record<string, number> = { BTC: 95000, ETH: 3200, SOL: 145, HYPE: 28, BNB: 900, XRP: 2.2, LINK: 14, SUI: 1.7, DOGE: 0.17, GRAM: 2.4, USDT: 1 }
 const COINS = Object.entries(PRICES).map(([s, p], i) => coin(s, p, i + 1))
 
 describe('демо-портфель гостя', () => {
@@ -27,9 +27,9 @@ describe('демо-портфель гостя', () => {
   })
 
   it('монеты без цены пропускаются, сумма всё равно около 12 500 $; у одноимённых — цена монеты с большей капитализацией', () => {
-    const coins = [...COINS.filter((c) => c.symbol !== 'TON' && c.symbol !== 'HYPE'), coin('HYPE', null), coin('SOL', 0.001, 900)]
+    const coins = [...COINS.filter((c) => c.symbol !== 'GRAM' && c.symbol !== 'HYPE'), coin('HYPE', null), coin('SOL', 0.001, 900)]
     const { holdings } = buildDemoPortfolio(coins)
-    expect(holdings.some((h) => h.symbol === 'TON' || h.symbol === 'HYPE')).toBe(false)
+    expect(holdings.some((h) => h.symbol === 'GRAM' || h.symbol === 'HYPE')).toBe(false)
     const total = holdings.reduce((s, h) => s + h.amount * PRICES[h.symbol], 0)
     expect(Math.abs(total - DEMO_PORTFOLIO_USD) / DEMO_PORTFOLIO_USD).toBeLessThan(0.01)
   })

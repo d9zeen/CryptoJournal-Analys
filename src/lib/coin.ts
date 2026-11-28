@@ -17,7 +17,22 @@ export function baseCoin(symbol: string): string {
   const raw = symbol.trim()
   if (/^k[A-Z]{2,}/.test(raw)) s = s.slice(1)
   else s = s.replace(MULT, (m) => (m === 'K' ? 'K' : ''))
+  // множитель в конце (Bybit SHIB1000USDT)
+  s = s.replace(/^([A-Z]{2,})(1000000|1000)$/, '$1')
   return s
+}
+
+/**
+ * Тикер биржи → тикер монеты в нашей базе (coins.symbol, CoinGecko), когда они расходятся (проверка 28.11.2026 по всем сделкам и портфелям):
+ * TON — CoinGecko переименовал Toncoin в GRAM, а биржи торгуют TONUSDT; PUMPFUN — у Bybit, у CoinGecko PUMP.
+ * Этот же список — в SQL (public.trade_coin_symbol, 0027): сервер цен ищет монеты из сделок по тем же правилам.
+ */
+export const COIN_ALIAS: Record<string, string> = { TON: 'GRAM', PUMPFUN: 'PUMP' }
+
+/** ключ монеты в базе (для логотипа, цвета, цены): BTCUSDT → BTC, TONUSDT → GRAM */
+export function coinKey(symbol: string): string {
+  const b = baseCoin(symbol)
+  return COIN_ALIAS[b] ?? b
 }
 
 const QUOTE_ONLY = /(?:^|[-_/:])?(USDT|USDC|FDUSD|BUSD|USDE|USD)$/

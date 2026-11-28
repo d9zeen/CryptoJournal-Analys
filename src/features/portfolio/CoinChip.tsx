@@ -5,7 +5,7 @@
  * Сделка Polymarket (есть title) — не монета: текст вопроса, как раньше.
  */
 import { useMemo } from 'react'
-import { baseCoin, quoteCoin } from '@/lib/coin'
+import { baseCoin, coinKey, quoteCoin } from '@/lib/coin'
 import { coinsBySymbol } from '@/lib/calc/portfolio'
 import { useCoins } from './api'
 import { CoinIcon } from './CoinIcon'
@@ -29,8 +29,9 @@ type Props = {
 export function CoinChip({ symbol, title, size = 'sm', className = '' }: Props) {
   const coins = useCoinMap()
   if (title) return <span className={`line-clamp-2 ${className}`}>{title}</span>
+  // тикер — как у биржи (TON), логотип — монеты в нашей базе (GRAM)
   const coin = baseCoin(symbol)
-  const icon = coins.get(coin)?.icon ?? null
+  const icon = coins.get(coinKey(symbol))?.icon ?? null
   // котировка пары (USDT / USDC) — маленьким логотипом поверх и «/ USDT» после тикера (владелец 28.11.2026: «а USDT где потерял?»)
   const quote = quoteCoin(symbol)
   const qIcon = quote ? (coins.get(quote)?.icon ?? null) : null

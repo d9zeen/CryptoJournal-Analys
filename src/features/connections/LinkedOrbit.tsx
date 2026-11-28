@@ -12,6 +12,7 @@ import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { fmt, useT } from '@/i18n'
 import { exchangeName } from '@/lib/exchanges'
+import { coinKey } from '@/lib/coin'
 import { formatDayShort, formatDuration, formatPercent, formatPnl, formatTimeIn } from '@/lib/format'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { radioKeys } from '@/lib/radioKeys'
@@ -58,7 +59,6 @@ function shortLabel(symbol: string, title?: string | null): string {
 }
 
 /** 1000PEPE → PEPE, kPEPE → PEPE: множитель в тикере бирж — не часть монеты */
-const baseCoin = (label: string) => label.replace(/^(1000000|100000|10000|1000|100|K)(?=[A-Z])/, '')
 
 export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing }: Props) {
   const t = useT()
@@ -118,8 +118,8 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing }
           exchange: tr.exchange,
           exName: exchangeName(tr.exchange, t.exchange.other),
           label,
-          icon: tr.market_type === 'prediction' ? null : coinIconUrl(icons.get(baseCoin(label))?.icon ?? null),
-          color: icons.get(baseCoin(label))?.color ?? null,
+          icon: tr.market_type === 'prediction' ? null : coinIconUrl(icons.get(coinKey(tr.symbol))?.icon ?? null),
+          color: tr.market_type === 'prediction' ? null : (icons.get(coinKey(tr.symbol))?.color ?? null),
           symbol: tr.title || tr.symbol,
           side: tr.side === 'short' ? t.side.short : t.side.long,
           pnl: Number(tr.pnl),

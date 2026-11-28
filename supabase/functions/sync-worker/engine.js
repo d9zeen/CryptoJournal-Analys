@@ -2834,6 +2834,17 @@ const STABLES = /* @__PURE__ */ new Set([
 	"RLUSD"
 ]);
 
+// src/lib/coin.ts
+/**
+* Тикер биржи → тикер монеты в нашей базе (coins.symbol, CoinGecko), когда они расходятся (проверка 28.11.2026 по всем сделкам и портфелям):
+* TON — CoinGecko переименовал Toncoin в GRAM, а биржи торгуют TONUSDT; PUMPFUN — у Bybit, у CoinGecko PUMP.
+* Этот же список — в SQL (public.trade_coin_symbol, 0027): сервер цен ищет монеты из сделок по тем же правилам.
+*/
+const COIN_ALIAS = {
+	TON: "GRAM",
+	PUMPFUN: "PUMP"
+};
+
 // src/lib/portfolio/balances.ts
 /**
 * Портфель: балансы подключённой биржи / кошелька → строки holdings (0019).
@@ -2854,12 +2865,16 @@ const n$1 = (v) => {
 	return Number.isFinite(x) ? x : 0;
 };
 const arr = (v) => Array.isArray(v) ? v : [];
-/** Обёртки Hyperliquid (UBTC, UETH…) — это те же монеты */
+/**
+* Обёртки Hyperliquid (UBTC, UETH…) — это те же монеты; плюс тикеры бирж, которые у CoinGecko другие (TON → GRAM, PUMPFUN → PUMP — lib/coin.ts):
+* иначе у монеты на балансе нет цены и она выпадает из суммы портфеля
+*/
 const ALIASES = {
 	UBTC: "BTC",
 	UETH: "ETH",
 	USOL: "SOL",
-	USDT0: "USDT"
+	USDT0: "USDT",
+	...COIN_ALIAS
 };
 /** Символ биржи → наш (BTC); мусор — null */
 function cleanSymbol(raw) {

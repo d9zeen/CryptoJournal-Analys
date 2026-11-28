@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { baseCoin, quoteCoin } from './coin'
+import { baseCoin, coinKey, quoteCoin } from './coin'
 
 describe('baseCoin — монета из тикера пары', () => {
   it.each([
@@ -15,6 +15,8 @@ describe('baseCoin — монета из тикера пары', () => {
     ['XAUT', 'XAUT'],
     ['USDT', 'USDT'],
     ['near', 'NEAR'],
+    ['SHIB1000USDT', 'SHIB'],
+    ['TONUSDT', 'TON'],
     ['', ''],
   ])('%s → %s', (input, out) => expect(baseCoin(input)).toBe(out))
 })
@@ -32,5 +34,14 @@ describe('quoteCoin — котировка пары', () => {
     ['USDT', null],
     ['USDC', null],
   ])('%s → %s', (input, out) => expect(quoteCoin(input)).toBe(out))
+})
+
+describe('coinKey — монета в нашей базе', () => {
+  it.each([
+    ['TONUSDT', 'GRAM'],
+    ['PUMPFUNUSDT', 'PUMP'],
+    ['BTCUSDT', 'BTC'],
+    ['kPEPEUSDC', 'PEPE'],
+  ])('%s → %s', (input, out) => expect(coinKey(input)).toBe(out))
 })
 

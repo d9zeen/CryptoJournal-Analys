@@ -61,7 +61,7 @@ test('вошёл по-настоящему — «Открыть демо» ве�
 })
 
 // демо-портфель: известные монеты по нынешним ценам (~12 500 $), цены входа, график за полгода
-const DEMO_PRICES: Record<string, number> = { BTC: 95000, ETH: 3200, SOL: 145, HYPE: 28, BNB: 900, XRP: 2.2, LINK: 14, SUI: 1.7, DOGE: 0.17, TON: 2.4, USDT: 1 }
+const DEMO_PRICES: Record<string, number> = { BTC: 95000, ETH: 3200, SOL: 145, HYPE: 28, BNB: 900, XRP: 2.2, LINK: 14, SUI: 1.7, DOGE: 0.17, GRAM: 2.4, USDT: 1 }
 export const DEMO_COINS = Object.entries(DEMO_PRICES).map(([symbol, price], i) => ({
   id: symbol.toLowerCase(), symbol, name: symbol, rank: i + 1, price, change_24h: i % 3 ? 2.4 : -1.8, change_7d: i % 2 ? 5 : -3,
   spark: Array.from({ length: 42 }, (_, k) => price * (1 + Math.sin(k / 5 + i) / 40)), icon: null,
@@ -76,7 +76,7 @@ test('демо: «Портфель» не пустой — известные м
   await expect(page).toHaveURL(/\/dashboard$/)
   // при входе в демо монеты легли одной пачкой: BTC, ETH, SOL, HYPE… и USDT
   expect(db.holdingInserts).toHaveLength(1)
-  expect(db.holdingInserts![0].map((h) => h.symbol)).toEqual(['BTC', 'ETH', 'SOL', 'HYPE', 'BNB', 'XRP', 'LINK', 'SUI', 'DOGE', 'TON', 'USDT'])
+  expect(db.holdingInserts![0].map((h) => h.symbol)).toEqual(['BTC', 'ETH', 'SOL', 'HYPE', 'BNB', 'XRP', 'LINK', 'SUI', 'DOGE', 'GRAM', 'USDT'])
   expect(db.holdingInserts![0].every((h) => h.account === 'manual')).toBe(true)
   expect(db.costs?.length).toBe(10)
 

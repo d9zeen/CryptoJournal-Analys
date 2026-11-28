@@ -22,20 +22,29 @@ import type { Coin, Holding, Snapshot, SpotFillLike } from '@/lib/calc/portfolio
 /** Балансы старше — обновить при открытии страницы */
 export const PORTFOLIO_STALE_MS = 15 * 60_000
 
+const COIN_PAGE = 1000
+
 export function useCoins() {
   const { user } = useAuth()
   return useQuery({
     queryKey: ['coins'],
     enabled: Boolean(user),
     staleTime: 5 * 60_000,
+    // все монеты, пачками по 1000 (Supabase больше за раз не отдаёт): монет станет больше тысячи — у лишних пропали бы цена и логотип,
+    // и сумма портфеля врала бы (проверка 28.11.2026, владелец: «монет будет 1141, недоработка может стоить денег»)
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('coins')
-        .select('id, symbol, name, rank, price, change_24h, change_7d, spark, icon, color')
-        .order('rank', { ascending: true, nullsFirst: false })
-        .limit(1000)
-      if (error) throw error
-      return (data ?? []) as Coin[]
+      const all: Coin[] = []
+      for (let from = 0; ; from += COIN_PAGE) {
+        const { data, error } = await supabase
+          .from('coins')
+          .select('id, symbol, name, rank, price, change_24h, change_7d, spark, icon, color')
+          .order('rank', { ascending: true, nullsFirst: false })
+          .order('id')
+          .range(from, from + COIN_PAGE - 1)
+        if (error) throw error
+        all.push(...((data ?? []) as Coin[]))
+        if (!data || data.length < COIN_PAGE || from > 50_000) return all
+      }
     },
   })
 }

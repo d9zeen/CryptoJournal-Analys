@@ -21,6 +21,9 @@ describe('общие правила', () => {
   it('символы: заглавными, обёртки Hyperliquid — те же монеты, мусор — прочь', () => {
     expect(cleanSymbol('btc')).toBe('BTC')
     expect(cleanSymbol('UBTC')).toBe('BTC')
+    // тикер биржи ≠ тикер CoinGecko: Toncoin теперь GRAM — иначе у TON на балансе нет цены
+    expect(cleanSymbol('TON')).toBe('GRAM')
+    expect(cleanSymbol('PUMPFUN')).toBe('PUMP')
     expect(cleanSymbol('<b>x</b>')).toBeNull()
     expect(cleanSymbol(5)).toBeNull()
   })
