@@ -100,6 +100,9 @@ const CAM_D = 10.2
 const CAM_IN = 0.9
 /** самовращение, рад/с — оборот примерно за 50 с */
 const AUTO_SPIN = 0.12
+/** «дыхание»: мозг спокойно расширяется и сжимается (±2 %, вдох-выдох за 6 с); внутри мозга и при «уменьшить движение» — нет */
+const BREATH = 0.02
+const BREATH_MS = 6000
 const easeOut = (k: number) => 1 - Math.pow(1 - k, 3)
 const easeInOut = (k: number) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2)
 
@@ -293,21 +296,37 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
     const hlMat = track(new THREE.LineBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false }))
     const hl = new THREE.LineSegments(new THREE.BufferGeometry(), hlMat)
     brain.add(hl)
-    // дымка (владелец 28.11.2026: «просто дымку, для начала»): едва заметные пылинки по всему объёму мозга, гуще к центру — видно глубину между долями
-    const dustMat = track(new THREE.PointsMaterial({ size: 0.11, map: glowTex, transparent: true, depthWrite: false, sizeAttenuation: true, fog: false }))
-    const dust = (() => {
-      const n = soft ? 500 : small ? 700 : 1200
+    // дымка (владелец 28.11.2026: «просто дымку»; точки-пылинки — «жирные точки, убери»): несколько больших мягких облаков внутри мозга,
+    // почти прозрачных, без точек — пространство между долями не пустое, видно глубину
+    const hazeTex = (() => {
+      const cv = document.createElement('canvas')
+      cv.width = cv.height = 128
+      const x = cv.getContext('2d')!
+      const g = x.createRadialGradient(64, 64, 0, 64, 64, 64)
+      g.addColorStop(0, 'rgba(255,255,255,0.55)')
+      g.addColorStop(0.35, 'rgba(255,255,255,0.28)')
+      g.addColorStop(0.7, 'rgba(255,255,255,0.07)')
+      g.addColorStop(1, 'rgba(255,255,255,0)')
+      x.fillStyle = g
+      x.fillRect(0, 0, 128, 128)
+      return track(new THREE.CanvasTexture(cv))
+    })()
+    const hazeMat = track(new THREE.PointsMaterial({ size: 4.2, map: hazeTex, transparent: true, depthWrite: false, sizeAttenuation: true, fog: false }))
+    const haze = (() => {
+      const n = 16
       const pos = new Float32Array(n * 3)
       const v = new THREE.Vector3()
       for (let i = 0; i < n; i++) {
-        dirOf(`dust${i}`, 7, 8, v).multiplyScalar(R * 1.02 * Math.pow(hash(`dust${i}`, 9), 0.45)).multiply(SHAPE)
+        dirOf(`haze${i}`, 7, 8, v).multiplyScalar(R * 0.62 * Math.pow(hash(`haze${i}`, 9), 0.5)).multiply(SHAPE)
         pos.set([v.x, v.y, v.z], i * 3)
       }
       const g = track(new THREE.BufferGeometry())
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-      return new THREE.Points(g, dustMat)
+      const p = new THREE.Points(g, hazeMat)
+      p.renderOrder = -1 // за нейронами
+      return p
     })()
-    pivot.add(dust)
+    pivot.add(haze)
     /** цвет ядер, аксонов и примеси в связях: у мятной схемы — мята, у остальных — цвет кнопок */
     const hub = () => (scheme === 'accent' ? C.accent : C.primary)
     const blendFor = () => (C.light ? THREE.NormalBlending : THREE.AdditiveBlending)
@@ -319,10 +338,10 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       axonMat.color.copy(hub())
       axonMat.opacity = C.light ? 0.4 : 0.42
       hlMat.color.copy(C.primary)
-      dustMat.color.copy(C.light ? C.muted : C.primary).lerp(C.text, C.light ? 0 : 0.35)
-      dustMat.opacity = C.light ? 0.45 : 0.6
-      dustMat.blending = blendFor()
-      for (const m of [glowMat, somaMat, linkMat, axonMat, dustMat]) m.needsUpdate = true
+      hazeMat.color.copy(C.primary).lerp(C.muted, C.light ? 0.4 : 0.2)
+      hazeMat.opacity = C.light ? 0.1 : 0.13
+      hazeMat.blending = blendFor()
+      for (const m of [glowMat, somaMat, linkMat, axonMat, hazeMat]) m.needsUpdate = true
     }
 
     type N = { tr: BrainTrade; p: THREE.Vector3; r: number; c: number; nb: number[]; next: number[] }
@@ -1101,6 +1120,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       tiltY += (ty - tiltY) * 0.05
       pivot.rotation.y = yaw
       pivot.rotation.x = pitch
+      pivot.scale.setScalar(still ? 1 : 1 + BREATH * (1 - zoom) * Math.sin((now / BREATH_MS) * Math.PI * 2))
       brain.position.lerp(sv.copy(center).negate(), still ? 1 : 0.05)
       // во время первого роста камера чуть подлетает
       const approach = intro && growTo > 0 && !still ? 1.6 * (1 - easeInOut(Math.min(1, grown / Math.max(1, growTo)))) : 0
