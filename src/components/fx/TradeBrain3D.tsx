@@ -409,7 +409,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       axonMat.color.copy(hub())
       axonMat.opacity = C.light ? 0.4 : 0.42
       hlMat.color.copy(C.primary)
-      hazeU.uOpacity.value = C.light ? 0.34 : 0.26
+      hazeU.uOpacity.value = C.light ? 0.16 : 0.12
       hazeMat.blending = blendFor()
       for (const m of [glowMat, somaMat, linkMat, axonMat, hazeMat]) m.needsUpdate = true
     }
@@ -800,7 +800,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
           dirOf(key, 11, 12, v).multiplyScalar(R * 0.3 * Math.pow(hash(key, 13), 0.5)).multiply(SHAPE).add(cl.p)
           pos.push(v.x, v.y, v.z)
           col.push(c3.r, c3.g, c3.b)
-          size.push(1.1 + 1.6 * Math.sqrt(share) + 0.6 * hash(key, 14))
+          size.push(0.9 + 1.3 * Math.sqrt(share) + 0.5 * hash(key, 14))
           seed.push(hash(key, 15))
           lobe.push(k)
         }
