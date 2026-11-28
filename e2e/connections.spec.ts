@@ -2,6 +2,9 @@
 import type { Page } from '@playwright/test'
 import { test, expect, fakeSupabase, makeTrade } from './fixtures'
 
+// адрес exchange-proxy: сайт зовёт его с ?forceFunctionRegion=eu-central-1 (регион), простой шаблон по пути хвост не ловит — подмена молча не срабатывала
+const PROXY_URL = /\/functions\/v1\/exchange-proxy(\?.*)?$/
+
 /** Карточки подключений с 17.11.2026 — в панели биржи: нажатие на биржу в сетке → «Подключено» */
 async function openConn(page: Page, ex: string) {
   await page.locator(`[data-exchanges] [data-exchange="${ex}"]`).click()
@@ -363,7 +366,7 @@ test('«Биржи»: без подключений — «Орбита» с ша
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
   // «Обновить»: пока идёт синхронизация — луч по рамке карточки и «Ищем новые сделки…»
-  await page.route('**/functions/v1/exchange-proxy', async (route) => {
+  await page.route(PROXY_URL, async (route) => {
     await new Promise((r) => setTimeout(r, 800))
     await route.fallback()
   })
@@ -379,7 +382,7 @@ test('«Подключено»: пока грузятся сделки — за�
   db.connections = [{ id: 'c1', exchange: 'bybit', label: null, api_key: 'AbCdEf123456', last_sync_at: new Date().toISOString(), cursor_at: new Date().toISOString(), last_error: null, created_at: '' }]
   db.trades = [makeTrade(1), makeTrade(2)]
   await fakeSupabase(page, db)
-  await page.route('**/functions/v1/exchange-proxy', (route) => route.fulfill({ status: 500, body: '' }))
+  await page.route(PROXY_URL, (route) => route.fulfill({ status: 500, body: '' }))
   let release!: () => void
   const gate = new Promise<void>((r) => (release = r))
   await page.route('**/rest/v1/trades**', async (route) => {
@@ -401,7 +404,7 @@ test('«Подключено»: на телефоне без прокрутки 
   db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
   db.connections = [{ id: 'c1', exchange: 'bybit', label: null, api_key: 'AbCdEf123456', last_sync_at: new Date().toISOString(), cursor_at: new Date().toISOString(), last_error: null, created_at: '' }]
   await fakeSupabase(page, db)
-  await page.route('**/functions/v1/exchange-proxy', (route) => route.fulfill({ status: 500, body: '' }))
+  await page.route(PROXY_URL, (route) => route.fulfill({ status: 500, body: '' }))
   await page.goto('import')
   const block = page.locator('[data-linked-orbit]')
   await expect(block).toContainText('Подключено: Bybit')
@@ -418,7 +421,7 @@ test('«Подключено»: пять бирж — все подсвечен�
   const all = ['bybit', 'binance', 'okx', 'bitget', 'bingx']
   db.connections = all.map((e, i) => ({ id: `c${i}`, exchange: e, label: null, api_key: `AbCdEf12345${i}`, last_sync_at: new Date().toISOString(), cursor_at: new Date().toISOString(), last_error: null, created_at: `2026-11-0${i + 1}T00:00:00Z` }))
   await fakeSupabase(page, db)
-  await page.route('**/functions/v1/exchange-proxy', (route) => route.fulfill({ status: 500, body: '' }))
+  await page.route(PROXY_URL, (route) => route.fulfill({ status: 500, body: '' }))
   await page.goto('import')
   const block = page.locator('[data-linked-orbit]')
   await expect(block).toContainText('Подключено: Bybit, Binance, OKX и ещё 2')
@@ -436,7 +439,7 @@ test('«Подключено»: кошелёк — на орбите и в за�
   await expect(block.locator('[data-brain-ex]')).toHaveCount(1)
 
   db.connections.push({ id: 'c1', exchange: 'bybit', label: null, api_key: 'AbCdEf123456', last_sync_at: new Date().toISOString(), cursor_at: new Date().toISOString(), last_error: null, created_at: '' })
-  await page.route('**/functions/v1/exchange-proxy', (route) => route.fulfill({ status: 500, body: '' }))
+  await page.route(PROXY_URL, (route) => route.fulfill({ status: 500, body: '' }))
   await page.reload()
   await expect(block).toContainText('Bybit')
   await expect(block.locator('[data-brain-ex]')).toHaveCount(2)
@@ -461,7 +464,7 @@ for (const ex of TRADE_EXCHANGES)
       makeTrade(2, { exchange: ex === 'binance' ? 'bybit' : 'binance', pnl: 99, source: 'import', entry_at: '2026-10-02T10:00:00Z', exit_at: '2026-10-02T11:00:00Z', external_id: 'b:2' }),
     ]
     await fakeSupabase(page, db)
-    await page.route('**/functions/v1/exchange-proxy', (route) => route.fulfill({ status: 500, body: '' }))
+    await page.route(PROXY_URL, (route) => route.fulfill({ status: 500, body: '' }))
     await page.route('https://api.hyperliquid.xyz/**', (route) => route.fulfill({ status: 500, body: '' }))
     await page.goto('import')
     const block = page.locator('[data-linked-orbit]')
@@ -473,7 +476,7 @@ test('«Подключено»: две биржи и кошелёк — ровн
   db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
   db.connections = [connRow('okx', 0), connRow('hyperliquid', 1), { ...connRow('evm', 2), api_key: '0x' + 'c'.repeat(40) }]
   await fakeSupabase(page, db)
-  await page.route('**/functions/v1/exchange-proxy', (route) => route.fulfill({ status: 500, body: '' }))
+  await page.route(PROXY_URL, (route) => route.fulfill({ status: 500, body: '' }))
   await page.route('https://api.hyperliquid.xyz/**', (route) => route.fulfill({ status: 500, body: '' }))
   await page.route('https://*.publicnode.com/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
   await page.goto('import')
@@ -498,7 +501,7 @@ test('«Мозг из сделок»: сделки за 30 дней, списо�
     makeTrade(4, { exchange: 'bybit', symbol: 'XRPUSDT', pnl: 999, entry_at: ago(24 * 40), exit_at: ago(24 * 40 - 1), source: 'api', external_id: 'a:4' }),
   ]
   await fakeSupabase(page, db)
-  await page.route('**/functions/v1/exchange-proxy', async (route) => {
+  await page.route(PROXY_URL, async (route) => {
     await new Promise((r) => setTimeout(r, 1500))
     await route.fulfill({ status: 500, body: '' })
   })
