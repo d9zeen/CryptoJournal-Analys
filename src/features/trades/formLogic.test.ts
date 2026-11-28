@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTrade, emptyForm, normalizeSymbol, type FormState } from './formLogic'
+import { buildTrade, computeDerived, emptyForm, normalizeSymbol, type FormState } from './formLogic'
 
 const base = { id: 'id-1', screenshot_path: null }
 const valid = (over: Partial<FormState> = {}) =>
@@ -71,4 +71,29 @@ describe('buildTrade', () => {
 
 describe('normalizeSymbol', () => {
   it('приводит к верхнему регистру и убирает пробелы', () => expect(normalizeSymbol(' eth usdt ')).toBe('ETHUSDT'))
+})
+
+describe('настройки торговли в форме (0028)', () => {
+  const base = { id: 'x', screenshot_path: null }
+  const f = emptyForm({ symbol: 'BTCUSDT', entryPrice: '100', exitPrice: '110', sizeUsd: '1000', entryAt: '2026-11-01T10:00', exitAt: '2026-11-01T11:00' })
+  it('пустая комиссия — по ставке из настроек, PnL с её учётом', () => {
+    const { trade } = buildTrade(f, base, { feeRatePct: 0.11 })
+    expect(trade!.fee).toBe(1.1)
+    expect(trade!.pnl).toBeCloseTo(100 - 1.1)
+  })
+  it('введённая комиссия (даже 0) важнее настроек', () => {
+    expect(buildTrade({ ...f, fee: '0' }, base, { feeRatePct: 0.11 }).trade!.fee).toBe(0)
+    expect(buildTrade({ ...f, fee: '3' }, base, { feeRatePct: 0.11 }).trade!.fee).toBe(3)
+  })
+  it('без стопа R от риска из настроек показывается, но в базу не пишется', () => {
+    const d = computeDerived(f, { riskUsd: 50 })
+    expect(d.riskAssumed).toBe(true)
+    expect(d.r).toBe(2)
+    expect(buildTrade(f, base, { riskUsd: 50 }).trade!.r_multiple).toBeNull()
+  })
+  it('со стопом — R от стопа, сохраняется', () => {
+    const d = computeDerived({ ...f, stopLoss: '95' }, { riskUsd: 50 })
+    expect(d.riskAssumed).toBe(false)
+    expect(buildTrade({ ...f, stopLoss: '95' }, base, { riskUsd: 50 }).trade!.r_multiple).toBe(2)
+  })
 })

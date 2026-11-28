@@ -19,7 +19,7 @@ import { AnimatedNumber } from '@/components/AnimatedNumber'
 import { useUsage } from '@/features/settings/api'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { exchangeName } from '@/lib/exchanges'
-import { formatDateTime, formatDuration, formatNumber, formatPercent, formatPnl, formatUsd, formatUsdPrice, pnlClass } from '@/lib/format'
+import { formatAmount, formatDateTime, formatDuration, formatPercent, formatPnl, formatUsd, formatUsdPrice, pnlClass } from '@/lib/format'
 import { parseDecimal } from '@/lib/parse'
 import { dbErrorMessage } from '@/lib/errors'
 import {
@@ -704,7 +704,7 @@ function Sources({ row, conns }: { row: PortfolioRow; conns: Connection[] }) {
         const label = id === null ? p.manual : c ? exchangeName(c.exchange, '') : '?'
         const detail = row.holdings
           .filter((h) => h.connection_id === id)
-          .map((h) => `${accountLabel(p, c?.exchange, h.account)}: ${formatNumber(h.amount, 8)}${h.note ? ` (${h.note})` : ''}`)
+          .map((h) => `${accountLabel(p, c?.exchange, h.account)}: ${formatAmount(h.amount)}${h.note ? ` (${h.note})` : ''}`)
           .join(', ')
         return (
           <span key={id ?? 'manual'} title={detail} className="rounded-full bg-surface-2 px-2 py-0.5 text-xs whitespace-nowrap text-muted">
@@ -800,7 +800,7 @@ function CoinTable({ rows, conns, costs }: { rows: PortfolioRow[]; conns: Connec
                 </div>
                 <div className="text-right">
                   <div className="num font-semibold">{r.value === null ? c.noPrice : formatUsd(r.value)}</div>
-                  <div className="num text-xs text-muted">{r.symbol === 'POLYMARKET' ? '' : `${formatNumber(r.amount, 8)} ${r.symbol}`}</div>
+                  <div className="num text-xs text-muted">{r.symbol === 'POLYMARKET' ? '' : `${formatAmount(r.amount)} ${r.symbol}`}</div>
                 </div>
               </div>
               {/* три колонки: цена за 24 ч, средняя цена входа, прибыль — подписи над значениями, ровно друг под другом у всех монет */}
@@ -894,7 +894,7 @@ function CoinTable({ rows, conns, costs }: { rows: PortfolioRow[]; conns: Connec
               <td className="px-3 py-3 text-right">
                 <div className="num font-semibold">{r.value === null ? '—' : formatUsd(r.value)}</div>
                 <div className="num text-xs text-muted">
-                  {r.symbol === 'POLYMARKET' ? `${c.share} ${formatPercent(r.share)}` : `${formatNumber(r.amount, 8)} ${r.symbol}`}
+                  {r.symbol === 'POLYMARKET' ? `${c.share} ${formatPercent(r.share)}` : `${formatAmount(r.amount)} ${r.symbol}`}
                 </div>
               </td>
               <td className="px-3 py-3">

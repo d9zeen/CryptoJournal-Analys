@@ -16,7 +16,13 @@ export function useProfile() {
   })
 }
 
-export type ProfilePatch = Partial<Pick<Profile, 'display_name' | 'timezone' | 'starting_balance' | 'palette'>>
+export type ProfilePatch = Partial<
+  Pick<
+    Profile,
+    | 'display_name' | 'timezone' | 'starting_balance' | 'palette'
+    | 'risk_unit' | 'risk_per_trade' | 'daily_loss_limit' | 'fee_maker' | 'fee_taker' | 'fee_entry' | 'fee_exit' | 'default_exchange' | 'default_leverage'
+  >
+>
 
 export function useUpdateProfile() {
   const qc = useQueryClient()

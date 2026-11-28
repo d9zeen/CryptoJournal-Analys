@@ -64,6 +64,27 @@ update profiles set timezone = 'Asia/Almaty', starting_balance = 1000;
 select pg_temp.check((select timezone from profiles) = 'Asia/Almaty', 'A меняет часовой пояс и депозит');
 select pg_temp.expect_error($$update profiles set timezone = 'Mars/Base'$$, 'check constraint');
 select pg_temp.check(true, 'несуществующий часовой пояс отклоняется');
+-- 0028: «Настройки → Торговля» — свои поля менять можно, мусор — нет, чужой профиль — нет
+update profiles set risk_unit = 'usd', risk_per_trade = 50, daily_loss_limit = 150, fee_maker = 0.02, fee_taker = 0.055, fee_entry = 'maker', fee_exit = 'taker', default_exchange = 'bybit', default_leverage = 10;
+select pg_temp.check((select risk_per_trade = 50 and fee_taker = 0.055 and default_exchange = 'bybit' and default_leverage = 10 from profiles), 'A сохраняет настройки торговли');
+select pg_temp.expect_error($$update profiles set risk_unit = 'pct', risk_per_trade = 150$$, 'profiles_risk_pct_range');
+select pg_temp.check(true, 'риск больше 100 % депозита отклоняется');
+select pg_temp.expect_error($$update profiles set fee_taker = 7$$, 'check constraint');
+select pg_temp.check(true, 'комиссия больше 5 % отклоняется');
+select pg_temp.expect_error($$update profiles set fee_entry = 'market'$$, 'check constraint');
+select pg_temp.check(true, 'неизвестный тип ордера отклоняется');
+select pg_temp.expect_error($$update profiles set default_leverage = 0$$, 'check constraint');
+select pg_temp.check(true, 'плечо меньше 1 отклоняется');
+select pg_temp.expect_error($$update profiles set default_exchange = 'Bybit; drop'$$, 'check constraint');
+select pg_temp.check(true, 'биржа — только код из букв и цифр');
+select pg_temp.expect_error($$update profiles set risk_per_trade = -1$$, 'check constraint');
+select pg_temp.check(true, 'отрицательный риск отклоняется');
+update profiles set risk_per_trade = 77 where id = 'bbbbbbbb-0000-0000-0000-000000000002';
+reset role;
+select pg_temp.check((select risk_per_trade from profiles where id = 'bbbbbbbb-0000-0000-0000-000000000002') is null, 'A не меняет настройки торговли B');
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+update profiles set risk_unit = 'pct', risk_per_trade = null, daily_loss_limit = null, fee_maker = null, fee_taker = null, fee_entry = 'taker', fee_exit = 'taker', default_exchange = null, default_leverage = null;
 -- Палитра (0015): на Basic — три бесплатные, остальные под замком
 select pg_temp.expect_error($$update profiles set palette = 'cyan_wine'$$, 'PALETTE_NEEDS_PRO');
 select pg_temp.check(true, 'на Basic платную палитру выбрать нельзя');

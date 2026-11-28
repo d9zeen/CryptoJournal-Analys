@@ -11,6 +11,7 @@ import { useIsAdmin } from '@/features/admin/api'
 import { useAutoSync } from '@/features/connections/api'
 import { ActivityToast } from '@/components/ActivityToast'
 import { DemoBanner } from '@/features/demo/DemoBanner'
+import { LossLimitBanner } from '@/features/settings/LossLimitBanner'
 import { useProfile, useUsage } from '@/features/settings/api'
 import { applyPalette, canUsePalette, isPalette } from '@/lib/palette'
 import { useEffect } from 'react'
@@ -90,6 +91,8 @@ export function AppLayout() {
       <main className="mx-auto max-w-[2200px] px-4 py-6 lg:px-8 lg:py-8">
         {/* гость «Открыть демо»: это демо-счёт + «Создать свой аккаунт» */}
         <DemoBanner />
+        {/* убыток за сегодня дошёл до дневного лимита («Настройки → Торговля») */}
+        <LossLimitBanner />
         <Outlet />
       </main>
 

@@ -16,6 +16,7 @@ import { BASENAME } from '@/lib/url'
 import { FullPageSpinner } from '@/components/ui/Spinner'
 import { PageSkeleton } from '@/components/Skeleton'
 import { useLang, useT } from '@/i18n'
+import { useAmountsHidden } from '@/lib/privacy'
 
 /**
  * Страницы приложения грузятся отдельными файлами, когда на них заходят:
@@ -107,13 +108,14 @@ const router = createBrowserRouter(
 )
 
 export function App() {
-  // смена языка перерисовывает все страницы целиком (key): тексты, числа и даты — в новом формате; кэш данных остаётся
+  // смена языка и «скрыть суммы» перерисовывают все страницы целиком (key): тексты, числа и даты — в новом формате; кэш данных остаётся
   const lang = useLang()
+  const hidden = useAmountsHidden()
   if (!isSupabaseConfigured) return <SetupNeeded />
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <RouterProvider key={lang} router={router} />
+        <RouterProvider key={`${lang}${hidden ? '-h' : ''}`} router={router} />
       </AuthProvider>
     </QueryClientProvider>
   )

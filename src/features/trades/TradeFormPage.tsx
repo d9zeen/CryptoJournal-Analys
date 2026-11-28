@@ -6,14 +6,16 @@ import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent, type Reac
 import { Link, useNavigate, useParams } from 'react-router'
 import { fmt, useT } from '@/i18n'
 import { useDeleteTrade, useSaveTrade, useTrade } from './api'
-import { buildTrade, computeDerived, emptyForm, formFromTrade, type FormErrors, type FormState } from './formLogic'
+import { buildTrade, computeDerived, emptyForm, formFromTrade, type FormDefaults, type FormErrors, type FormState } from './formLogic'
 import { ListSelect } from './ListSelect'
 import { MistakePicker } from './MistakePicker'
 import { ScreenshotsField } from './ScreenshotsField'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { GuestLine } from '@/features/demo/DemoBanner'
 import type { TradeScreenshot } from '@/types/db'
-import { useUsage } from '@/features/settings/api'
+import { useProfile, useUsage } from '@/features/settings/api'
+import { defaultFeeRatePct, riskPerTradeUsd } from '@/lib/calc/tradingSettings'
+import type { Profile } from '@/types/db'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Alert } from '@/components/ui/Alert'
@@ -32,11 +34,18 @@ const TradeChart = lazy(() => import('./TradeChart').then((m) => ({ default: m.T
 
 const LAST_KEY = 'cj:lastTradeDefaults'
 
-function loadDefaults(): Partial<FormState> {
+/** Новая сделка: биржа, рынок и плечо — как в прошлой; биржа и плечо из «Настройки → Торговля» (0028) важнее */
+function loadDefaults(profile: Profile | undefined): Partial<FormState> {
+  let last: Partial<FormState> = {}
   try {
-    return JSON.parse(localStorage.getItem(LAST_KEY) ?? '{}')
+    last = JSON.parse(localStorage.getItem(LAST_KEY) ?? '{}')
   } catch {
-    return {}
+    /* нет хранилища */
+  }
+  return {
+    ...last,
+    ...(profile?.default_exchange ? { exchange: profile.default_exchange } : {}),
+    ...(profile?.default_leverage ? { leverage: String(profile.default_leverage) } : {}),
   }
 }
 function saveDefaults(f: FormState) {
@@ -52,8 +61,10 @@ export function TradeFormPage() {
   const isNew = !id
   const t = useT()
   const { data: existing, isLoading } = useTrade(id)
+  // новая сделка — ждём профиль: из него биржа, плечо и комиссия по умолчанию
+  const { isLoading: profileLoading } = useProfile()
 
-  if (!isNew && isLoading) return <p className="text-muted">{t.common.loading}</p>
+  if ((!isNew && isLoading) || (isNew && profileLoading)) return <p className="text-muted">{t.common.loading}</p>
   if (!isNew && !existing) {
     return (
       <Card>
@@ -73,7 +84,13 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
   const navigate = useNavigate()
   const isNew = !existing
   const [tradeId] = useState(() => existing?.id ?? crypto.randomUUID())
-  const [form, setForm] = useState<FormState>(() => (existing ? formFromTrade(existing) : emptyForm(loadDefaults())))
+  const { data: profile } = useProfile()
+  const [form, setForm] = useState<FormState>(() => (existing ? formFromTrade(existing) : emptyForm(loadDefaults(profile))))
+  // комиссия по ставке из настроек — только для новой сделки (у старой пустое поле = комиссия 0, не меняем задним числом)
+  const defaults: FormDefaults = useMemo(
+    () => ({ feeRatePct: isNew ? defaultFeeRatePct(profile, form.isClosed) : null, riskUsd: riskPerTradeUsd(profile) }),
+    [isNew, profile, form.isClosed],
+  )
   const [errors, setErrors] = useState<FormErrors>({})
   const [addShots, setAddShots] = useState<Blob[]>([])
   const [removeShots, setRemoveShots] = useState<TradeScreenshot[]>([])
@@ -103,7 +120,7 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
     if (form.marketType === 'spot') setForm((f) => ({ ...f, side: 'long', leverage: '1' }))
   }, [form.marketType])
 
-  const d = useMemo(() => computeDerived(form), [form])
+  const d = useMemo(() => computeDerived(form, defaults), [form, defaults])
   const lev = Number(form.leverage.replace(',', '.')) || 1
   const margin = d.sizeUsd ? marginUsd(d.sizeUsd, lev) : null
   const qty = d.sizeUsd && d.entryPrice && form.marketType !== 'inverse' ? qtyCoins(d.sizeUsd, d.entryPrice) : null
@@ -113,7 +130,7 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setSubmitError(null)
-    const { trade, errors } = buildTrade(form, { id: tradeId, screenshot_path: null }) // старое одиночное поле: файлы уже в trade_screenshots (миграция 0003)
+    const { trade, errors } = buildTrade(form, { id: tradeId, screenshot_path: null }, defaults) // старое одиночное поле: файлы уже в trade_screenshots (миграция 0003)
     setErrors(errors)
     if (!trade) {
       setSubmitError(t.tradeForm.errors.form)
@@ -267,7 +284,7 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
                   stopWrong ? (
                     <span className="text-warning">{t.tradeForm.stopWrongSide}</span>
                   ) : d.risk !== null ? (
-                    fmt(t.tradeForm.risk, { risk: formatUsd(d.risk) })
+                    fmt(d.riskAssumed ? t.tradeForm.riskAssumed : t.tradeForm.risk, { risk: formatUsd(d.risk) })
                   ) : undefined
                 }
               />
@@ -277,7 +294,18 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
                 onChange={(e) => set('takeProfit', e.target.value)}
                 error={err('takeProfit')}
               />
-              <NumberField label={t.tradeForm.fee} placeholder="0" value={form.fee} onChange={(e) => set('fee', e.target.value)} error={err('fee')} />
+              <NumberField
+                label={t.tradeForm.fee}
+                placeholder={d.feeDefault !== null ? formatNumber(d.feeDefault) : '0'}
+                value={form.fee}
+                onChange={(e) => set('fee', e.target.value)}
+                error={err('fee')}
+                hint={
+                  d.feeDefault !== null
+                    ? fmt(t.tradeForm.feeDefault, { fee: formatUsd(d.feeDefault), rate: formatNumber(defaults.feeRatePct ?? 0, 4) })
+                    : undefined
+                }
+              />
               <NumberField
                 label={t.tradeForm.funding}
                 placeholder="0"
