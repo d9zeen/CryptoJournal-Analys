@@ -556,9 +556,15 @@ test('страница тарифов: Basic, Pro, Pro Plus; цены тольк
   }
   await expect(page.getByRole('heading', { name: 'Тарифы' })).toBeVisible()
   for (const name of ['Basic', 'Pro', 'Pro Plus']) await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+  // срок по умолчанию — год: цена в месяц со скидкой 15 % и сумма за год
   const head = page.locator('thead')
-  await expect(head).toContainText('$10')
-  await expect(head).toContainText('$15')
+  await expect(head).toContainText(/10,17\s\$/)
+  await expect(head).toContainText(/16,17\s\$/)
+  await expect(head).toContainText(/194\s\$ за 12 месяцев · экономия 34\s\$/)
+  await page.getByRole('radiogroup', { name: 'Срок подписки' }).getByRole('radio', { name: /1 месяц/ }).click()
+  await expect(head).toContainText(/12\s\$/)
+  await expect(head).toContainText(/19\s\$/)
+  await expect(head).toContainText('оплата помесячно')
   await expect(page.getByText('Твой тариф')).toBeVisible()
   if (!phone) await expect(page.getByText('Всё автоматически')).toBeVisible()
   await expect(page.getByText('Сделок в месяц', { exact: true }).locator('visible=true')).toBeVisible()
@@ -706,7 +712,7 @@ test('пробный Pro Plus: в окошке тарифа у логотипа 
     const menu = page.getByRole('dialog', { name: 'Тариф' })
     await expect(menu.locator('[data-plan-term]')).toContainText('Pro Plus — пробный, осталось 2 дня')
     await expect(menu.getByText('Твой тариф')).toBeVisible()
-    await expect(menu.getByRole('link', { name: /^Pro \$10/ })).toBeVisible()
+    await expect(menu.getByRole('link', { name: /^Pro 12\s\$/ })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(menu).toBeHidden()
   }
@@ -800,9 +806,20 @@ test('тарифы на главной: вперёд выходит карточ
   await expect(card('free').getByRole('link')).toHaveClass(/bg-primary/)
   await page.mouse.move(2, 2)
   await expect(card('pro_plus')).toHaveAttribute('data-pos', 'active')
-  // оплаты за год пока нет: тумблера нет, цены — в месяц
-  await expect(page.getByRole('switch')).toHaveCount(0)
-  await expect(card('pro_plus')).toContainText('$15')
+  // срок подписки (30.11.2026): по умолчанию год — цена в месяц со скидкой и сумма за год; 1 месяц — полная цена; 3 месяца — сумма за 3
+  const periods = page.getByRole('radiogroup', { name: 'Срок подписки' })
+  await expect(periods.getByRole('radio', { name: /12 месяцев/ })).toHaveAttribute('aria-checked', 'true')
+  await expect(card('pro_plus').locator('[data-price]')).toContainText(/16,17\s\$/)
+  await expect(card('pro_plus').locator('[data-period-line]')).toContainText(/194\s\$ за 12 месяцев · экономия 34\s\$/)
+  await periods.getByRole('radio', { name: /1 месяц/ }).click()
+  await expect(card('pro_plus').locator('[data-price]')).toContainText(/19\s\$/)
+  await expect(card('pro').locator('[data-period-line]')).toContainText('оплата помесячно')
+  // стрелка вправо — следующий срок (3 месяца)
+  await page.keyboard.press('ArrowRight')
+  await expect(periods.getByRole('radio', { name: /3 месяца/ })).toHaveAttribute('aria-checked', 'true')
+  await expect(card('pro').locator('[data-period-line]')).toContainText(/34\s\$ за 3 месяца · экономия 2\s\$/)
+  // у Basic строка срока пустая, но той же высоты — карточки ровные
+  await expect(card('free').locator('[data-period-line]')).toHaveText('\u00a0')
 })
 
 test('тарифы на главной: карточки не заезжают друг на друга ни на одной ширине и ни при каком наведении', async ({ page, db, isMobile }) => {

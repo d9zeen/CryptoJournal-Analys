@@ -36,6 +36,12 @@ function masked(sign = ''): string {
   return prefix ? `${sign}$${HIDDEN}` : `${sign}${HIDDEN}\u00a0$`
 }
 
+/** Цена тарифа: ровная — без копеек ($12 · 12 $), иначе с центами ($10.17 · 10,17 $). «Скрыть суммы» не прячет — это не деньги пользователя */
+export function formatPlanPrice(n: number): string {
+  const d = Number.isInteger(n) ? 0 : 2
+  return nf({ style: 'currency', currency: 'USD', minimumFractionDigits: d, maximumFractionDigits: d }).format(n)
+}
+
 /** 1 234,56 $ (ru) · $1,234.56 (en) */
 export function formatUsd(n: number | null | undefined): string {
   if (n === null || n === undefined) return '—'

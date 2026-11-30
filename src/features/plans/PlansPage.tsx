@@ -1,16 +1,18 @@
 /**
  * Тарифы: Basic (бесплатно), Pro, Pro Plus — одна таблица сравнения (строки — возможности, колонки — тарифы).
- * Цены — только за месяц (оплаты за год пока нет; годовые цены лежат в lib/plans.ts и вернутся вместе с оплатой). Оплаты на сайте пока нет (будет отдельным шагом). Pro Plus — главный (выделен);
+ * Над таблицей — срок подписки 1 / 3 / 6 / 12 мес (PeriodSwitch, по умолчанию год): цена в месяц за срок, под ней «$122 за 12 месяцев · экономия $22».
+ * Оплаты на сайте пока нет (будет отдельным шагом), тариф на срок выдаёт админ. Pro Plus — главный (выделен);
  * колонка текущего тарифа подписана «Твой тариф».
  */
 import { intlLocale } from '@/lib/locale'
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { fmt, plural, useT } from '@/i18n'
 import { useProfile, useUsage } from '@/features/settings/api'
 import { Card } from '@/components/ui/Card'
-import { MAIN_PLAN, PLANS, planTerm, type PlanInfo } from '@/lib/plans'
+import { DEFAULT_MONTHS, MAIN_PLAN, PLANS, planTerm, type Months, type PlanInfo } from '@/lib/plans'
 import type { Plan } from '@/types/db'
 import { PlanPrice } from './PlanPrice'
+import { PeriodSwitch } from './PeriodSwitch'
 
 export function PlansPage() {
   const t = useT()
@@ -18,6 +20,7 @@ export function PlansPage() {
   const { data: usage } = useUsage()
   const { data: profile } = useProfile()
   const term = planTerm(profile, usage?.plan)
+  const [months, setMonths] = useState<Months>(DEFAULT_MONTHS)
 
   return (
     <div className="flex flex-col gap-4">
@@ -25,7 +28,9 @@ export function PlansPage() {
         <h1 className="text-xl font-semibold">{p.title}</h1>
         <p className="mt-1 text-sm text-muted">{p.hint}</p>
       </div>
+      <PeriodSwitch value={months} onChange={setMonths} className="self-start" />
       <PlansTable
+        months={months}
         current={usage?.plan}
         currentNote={
           term
@@ -40,7 +45,7 @@ export function PlansPage() {
 }
 
 /** Таблица сравнения тарифов */
-export function PlansTable({ current, currentNote = null }: { current?: Plan; currentNote?: string | null }) {
+export function PlansTable({ current, currentNote = null, months = 1 }: { current?: Plan; currentNote?: string | null; months?: Months }) {
   const t = useT()
   const p = t.plans
   const f = p.features
@@ -81,7 +86,7 @@ export function PlansTable({ current, currentNote = null }: { current?: Plan; cu
                 )}
                 <h2 className="text-base font-bold">{p.names[plan.id]}</h2>
                 <div className="mt-0.5">
-                  <PlanPrice plan={plan} />
+                  <PlanPrice plan={plan} months={months} />
                 </div>
                 {current === plan.id && (
                   <p className="mt-1 text-xs text-primary">
