@@ -32,6 +32,8 @@ function useNavItems() {
     { to: '/trades', label: t.nav.trades, icon: 'M4 6h16M4 12h16M4 18h10' },
     { to: '/analysis', label: t.nav.analysis, icon: 'M4 20V11m6 9V5m6 15v-6m5 6H3' },
     { to: '/import', label: t.nav.import, icon: 'M12 3v12m0 0l-4-4m4 4l4-4M4 17v3h16v-3' },
+    // «Подписка» (01.12.2026, владелец): отдельная вкладка между «Биржи» и «Настройки» — твой тариф, срок, сравнение
+    { to: '/plans', label: t.nav.plans, icon: 'M3 7.5A1.5 1.5 0 014.5 6h15A1.5 1.5 0 0121 7.5v9a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 16.5v-9zM3 10h18M7 15h4' },
     { to: '/settings', label: t.nav.settings, icon: SETTINGS_ICON },
   ]
   // «Админка» — только у админа (доступ всё равно проверяет база)

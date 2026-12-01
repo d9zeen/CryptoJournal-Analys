@@ -17,6 +17,7 @@ export const en: Dict = {
     calendar: 'Calendar',
     analysis: 'Review',
     import: 'Exchanges',
+    plans: 'Subscription',
     settings: 'Settings',
     admin: 'Admin',
     logout: 'Log out',

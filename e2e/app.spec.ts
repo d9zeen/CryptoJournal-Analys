@@ -1240,6 +1240,15 @@ test('верхнее меню — капсула строго по центру 
   }
   await capsule.getByRole('link', { name: 'Сделки' }).click()
   await expect(page).toHaveURL(/\/trades$/)
+  // «Подписка» (01.12.2026) — отдельная вкладка между «Биржи» и «Настройки»: твой тариф сверху, ниже сравнение тарифов
+  const names = await capsule.getByRole('link').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
+  expect(names.slice(names.indexOf('Биржи'), names.indexOf('Биржи') + 3)).toEqual(['Биржи', 'Подписка', 'Настройки'])
+  await capsule.getByRole('link', { name: 'Подписка' }).click()
+  await expect(page).toHaveURL(/\/plans$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Подписка' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Тарифы' })).toBeVisible()
+  await expect(page.locator('[data-payment-placeholder]')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Сравнить тарифы' })).toHaveCount(0) // таблица и так ниже
 })
 
 test.describe('скриншот графика из буфера обмена', () => {
