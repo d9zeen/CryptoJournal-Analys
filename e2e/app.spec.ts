@@ -442,7 +442,7 @@ test.describe('настройки: вкладки', () => {
     await page.getByRole('dialog', { name: 'Тариф' }).getByRole('link', { name: 'Тариф в настройках' }).click()
     await expect(page).toHaveURL(/\/settings#plan$/)
     await expect(page.getByRole('tab', { name: 'Тариф' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.locator('[data-payment-placeholder]')).toBeVisible()
+    await expect(page.locator('[data-pay-box]')).toBeVisible()
   })
 })
 
@@ -888,7 +888,7 @@ test('«Разбор»: при малом числе сделок строки-�
   await expect(page.locator('[data-shot="insight"]')).toHaveCount(0)
 })
 
-test('настройки: «Светлая» первой, оплата — «скоро» и дата пробного периода, удаление — красный контур', async ({ page, db }) => {
+test('настройки: «Светлая» первой, оплата не включена — «скоро» и дата пробного периода, удаление — красный контур', async ({ page, db }) => {
   db.planTrial = true
   db.planUntil = new Date(Date.now() + 5 * 86_400_000).toISOString()
   db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
@@ -898,7 +898,7 @@ test('настройки: «Светлая» первой, оплата — «с
   await expect(theme.getByRole('radio').first()).toHaveText('Светлая')
   await page.getByRole('tab', { name: 'Тариф' }).click()
   await expect(page).toHaveURL(/\/settings#plan$/)
-  const pay = page.locator('[data-payment-placeholder]')
+  const pay = page.locator('[data-pay-box]')
   await expect(pay).toContainText('Оплата на сайте скоро появится.')
   await expect(pay).toContainText(/Сейчас у тебя пробный Pro Plus до \d{2}\.\d{2}\.\d{4}\./)
   await expect(page.getByText(/владелец/)).toHaveCount(0)

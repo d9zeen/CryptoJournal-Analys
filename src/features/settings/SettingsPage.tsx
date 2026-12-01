@@ -22,6 +22,9 @@ import type { SaveState } from '@/components/SaveButton'
 import { pause } from '@/lib/motion'
 import { FormActions } from '@/components/FormActions'
 import { useIsAdmin } from '@/features/admin/api'
+import { PayDialog, payAmount } from '@/features/pay/PayDialog'
+import { availableMethods, usePayments, usePaySettings } from '@/features/pay/api'
+import type { Plan } from '@/types/db'
 import { SettingsOverview } from './SettingsOverview'
 import { TradingCard } from './TradingCard'
 import { Switch } from '@/components/ui/Switch'
@@ -335,19 +338,62 @@ function PlanCard() {
           </div>
         )}
       </div>
-      {/* заглушка: оплата на сайте появится здесь (отдельный PR); идёт пробный период — до какого числа */}
-      <div data-payment-placeholder className="self-start rounded-lg border border-dashed border-border px-3 py-2.5 text-sm">
-        <div className="font-medium">{t.settings.payment.title}</div>
-        <p className="mt-0.5 text-muted">{t.settings.payment.soon}</p>
-        {term?.kind === 'trial' && (
-          <p className="mt-0.5">
-            {fmt(t.settings.payment.trial, {
-              date: formatDateShort(term.until),
-            })}
-          </p>
-        )}
-      </div>
+      {/* оплата (0029): «Оплатить» / «Продлить» → окно оплаты; ниже — мои оплаты. Оплата не включена — «скоро» */}
+      <PayBox plan={usage.plan} trialUntil={term?.kind === 'trial' ? term.until : null} />
     </Card>
+  )
+}
+
+function PayBox({ plan, trialUntil }: { plan: Plan; trialUntil: Date | null }) {
+  const t = useT()
+  const p = t.pay
+  const { isGuest } = useAuth()
+  const { data: settings } = usePaySettings()
+  const { data: payments = [] } = usePayments()
+  const [paying, setPaying] = useState<Exclude<Plan, 'free'> | null>(null)
+  const canPay = !isGuest && availableMethods(settings).length > 0
+  const target: Exclude<Plan, 'free'> = plan === 'pro' ? 'pro' : 'pro_plus'
+  const other: Exclude<Plan, 'free'> = target === 'pro' ? 'pro_plus' : 'pro'
+  return (
+    <div data-pay-box className="flex flex-col gap-3 self-start rounded-lg border border-border px-3 py-3 text-sm">
+      <div className="font-medium">{t.settings.payment.title}</div>
+      {isGuest ? (
+        <p className="text-muted">{p.guest}</p>
+      ) : canPay ? (
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => setPaying(target)}>
+            {plan === target && !trialUntil ? p.renew : `${p.button} ${t.plans.names[target]}`}
+          </Button>
+          <Button variant="secondary" onClick={() => setPaying(other)}>
+            {`${p.button} ${t.plans.names[other]}`}
+          </Button>
+        </div>
+      ) : (
+        <p className="text-muted">{t.settings.payment.soon}</p>
+      )}
+      {trialUntil && <p>{fmt(t.settings.payment.trial, { date: formatDateShort(trialUntil) })}</p>}
+      {payments.length > 0 && (
+        <div className="flex flex-col gap-1 border-t border-border pt-3">
+          <div className="text-xs text-muted">{p.history}</div>
+          <ul data-pay-history className="flex flex-col gap-1">
+            {payments.map((inv) => (
+              <li key={inv.id} className="flex items-baseline justify-between gap-3">
+                <span>
+                  {fmt(p.historyRow, {
+                    plan: t.plans.names[inv.plan],
+                    period: inv.period === 'year' ? p.year : p.month,
+                    amount: payAmount(inv.amount),
+                    token: inv.token,
+                  })}
+                </span>
+                <span className="num shrink-0 text-xs text-muted">{inv.paid_at ? formatDateShort(inv.paid_at) : ''}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {paying && <PayDialog plan={paying} onClose={() => setPaying(null)} />}
+    </div>
   )
 }
 

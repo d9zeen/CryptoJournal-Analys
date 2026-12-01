@@ -1,7 +1,8 @@
 /**
  * Тарифы: Basic (бесплатно), Pro, Pro Plus — одна таблица сравнения (строки — возможности, колонки — тарифы).
- * Цены — только за месяц (оплаты за год пока нет; годовые цены лежат в lib/plans.ts и вернутся вместе с оплатой). Оплаты на сайте пока нет (будет отдельным шагом). Pro Plus — главный (выделен);
- * колонка текущего тарифа подписана «Твой тариф».
+ * Цены в таблице — за месяц; оплата (0029, криптой на кошелёк владельца) — кнопки «Оплатить» / «Продлить» внизу колонок Pro и Pro Plus
+ * → окно PayDialog (там же срок: месяц или год). ?pay=pro_plus в адресе — сразу открыть окно (так ведёт плашка «тариф заканчивается»).
+ * Pro Plus — главный (выделен); колонка текущего тарифа подписана «Твой тариф».
  */
 import { intlLocale } from '@/lib/locale'
 import { Fragment, type ReactNode } from 'react'
@@ -11,6 +12,12 @@ import { Card } from '@/components/ui/Card'
 import { MAIN_PLAN, PLANS, planTerm, type PlanInfo } from '@/lib/plans'
 import type { Plan } from '@/types/db'
 import { PlanPrice } from './PlanPrice'
+import { useSearchParams } from 'react-router'
+import { useState } from 'react'
+import { useAuth } from '@/features/auth/AuthProvider'
+import { PayDialog } from '@/features/pay/PayDialog'
+import { availableMethods, usePaySettings } from '@/features/pay/api'
+import { Button } from '@/components/ui/Button'
 
 export function PlansPage() {
   const t = useT()
@@ -18,6 +25,17 @@ export function PlansPage() {
   const { data: usage } = useUsage()
   const { data: profile } = useProfile()
   const term = planTerm(profile, usage?.plan)
+  const { isGuest } = useAuth()
+  const { data: settings } = usePaySettings()
+  const canPay = !isGuest && availableMethods(settings).length > 0
+  const [params, setParams] = useSearchParams()
+  const asked = params.get('pay')
+  const [paying, setPaying] = useState<Exclude<Plan, 'free'> | null>(null)
+  const open = paying ?? (canPay && (asked === 'pro' || asked === 'pro_plus') ? asked : null)
+  const close = () => {
+    setPaying(null)
+    if (asked) setParams({}, { replace: true })
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -26,6 +44,7 @@ export function PlansPage() {
         <p className="mt-1 text-sm text-muted">{p.hint}</p>
       </div>
       <PlansTable
+        onPay={canPay ? setPaying : undefined}
         current={usage?.plan}
         currentNote={
           term
@@ -35,12 +54,13 @@ export function PlansPage() {
             : null
         }
       />
+      {open && <PayDialog plan={open} onClose={close} />}
     </div>
   )
 }
 
 /** Таблица сравнения тарифов */
-export function PlansTable({ current, currentNote = null }: { current?: Plan; currentNote?: string | null }) {
+export function PlansTable({ current, currentNote = null, onPay }: { current?: Plan; currentNote?: string | null; onPay?: (plan: Exclude<Plan, 'free'>) => void }) {
   const t = useT()
   const p = t.plans
   const f = p.features
@@ -108,7 +128,7 @@ export function PlansTable({ current, currentNote = null }: { current?: Plan; cu
                 {PLANS.map((plan) => (
                   <td
                     key={plan.id}
-                    className={`px-3 pt-1 pb-3 md:border-t md:border-t-border md:px-4 md:pt-3 ${col(plan, i === rows.length - 1 ? 'bottom' : undefined)}`}
+                    className={`px-3 pt-1 pb-3 md:border-t md:border-t-border md:px-4 md:pt-3 ${col(plan, i === rows.length - 1 && !onPay ? 'bottom' : undefined)}`}
                   >
                     {r.cell(plan)}
                   </td>
@@ -116,6 +136,26 @@ export function PlansTable({ current, currentNote = null }: { current?: Plan; cu
               </tr>
             </Fragment>
           ))}
+          {/* оплата: «Оплатить» / «Продлить» внизу колонок платных тарифов */}
+          {onPay && (
+            <tr data-pay-row>
+              <td className="hidden border-t border-border md:table-cell" />
+              {PLANS.map((plan) => (
+                <td key={plan.id} className={`px-3 pt-2 pb-4 md:border-t md:border-t-border md:px-4 md:pt-3 ${plan.id === MAIN_PLAN ? 'border-x border-b border-primary/60 rounded-b-lg bg-surface-2/40' : ''}`}>
+                  {plan.id !== 'free' && (
+                    <Button
+                      variant={plan.id === MAIN_PLAN ? 'primary' : 'secondary'}
+                      className="w-full"
+                      data-pay={plan.id}
+                      onClick={() => onPay(plan.id as Exclude<Plan, 'free'>)}
+                    >
+                      {current === plan.id ? t.pay.renew : t.pay.button}
+                    </Button>
+                  )}
+                </td>
+              ))}
+            </tr>
+          )}
         </tbody>
       </table>
     </Card>

@@ -22,7 +22,7 @@ export function PlanEndingBanner() {
   return (
     <div data-plan-ending className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-border bg-surface-2/60 px-4 py-3 text-sm">
       <span>{text}</span>
-      <Link to="/plans" className="font-medium text-primary hover:underline">
+      <Link to={`/plans?pay=${term.plan === 'pro' ? 'pro' : 'pro_plus'}`} className="font-medium text-primary hover:underline">
         {term.kind === 'trial' ? p.title : p.term.renew}
       </Link>
     </div>
