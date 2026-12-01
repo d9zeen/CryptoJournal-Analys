@@ -19,6 +19,8 @@ import { dailyLossLimitUsd, defaultFeeRatePct, riskPerTradeUsd } from '@/lib/cal
 import { Switch } from '@/components/ui/Switch'
 import { useIsAdmin } from '@/features/admin/api'
 import type { SettingsTab } from './SettingsPage'
+import { PLANE } from '@/components/SupportLink'
+import { SUPPORT_EMAIL, SUPPORT_URL } from '@/lib/links'
 
 const EYE_OFF = 'M3 3l18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4.5 10 7a12.6 12.6 0 0 1-3 4.2M6.6 6.6C4.3 8 2.7 10.2 2 12c1 2.5 5 7 10 7 1.7 0 3.3-.5 4.6-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2'
 const EXCHANGE_ICON = 'M4 7h13l-3-3M20 17H7l3 3'
@@ -178,6 +180,37 @@ export function SettingsOverview({ icons }: { icons: Record<SettingsTab, string>
           </Link>
         ))}
       </nav>
+
+      {/* поддержка: Telegram-бот (+ почта, если задана в src/lib/links.ts). На телефоне это единственное место в приложении */}
+      <section data-settings-support className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-surface px-4 py-3.5 sm:px-5">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-muted">
+            <svg viewBox="0 0 24 24" className="size-4" fill="currentColor" aria-hidden>
+              <path d={PLANE} />
+            </svg>
+          </span>
+          <div className="min-w-0">
+            <h2 className="font-medium">{o.supportTitle}</h2>
+            <p className="mt-0.5 max-w-[70ch] text-sm text-muted">{o.supportHint}</p>
+            {SUPPORT_EMAIL && (
+              <p className="mt-1 text-sm text-muted">
+                {o.supportEmail.split('{email}')[0]}
+                <a href={`mailto:${SUPPORT_EMAIL}`} className="text-text underline-offset-2 hover:underline">
+                  {SUPPORT_EMAIL}
+                </a>
+              </p>
+            )}
+          </div>
+        </div>
+        <a
+          href={SUPPORT_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded-lg border border-border bg-surface-2 px-4 py-2 text-sm font-medium text-text transition-colors hover:border-muted/60"
+        >
+          {o.supportTelegram}
+        </a>
+      </section>
     </div>
   )
 }

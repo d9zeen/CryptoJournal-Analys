@@ -10,6 +10,7 @@ import { Logo } from '@/components/Logo'
 import { EyeMark } from '@/components/EyeMark'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { SupportLink } from '@/components/SupportLink'
+import { SUPPORT_EMAIL } from '@/lib/links'
 import { LangSwitch } from '@/components/LangSwitch'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { KpiRow } from '@/features/dashboard/Widgets'
@@ -293,6 +294,11 @@ export function LandingPage() {
           <span>{l.footer}</span>
           <div className="flex flex-wrap items-center gap-4">
             <SupportLink />
+            {SUPPORT_EMAIL && (
+              <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-text">
+                {SUPPORT_EMAIL}
+              </a>
+            )}
             <Link to="/privacy" className="hover:text-text">
               {t.privacy.link}
             </Link>

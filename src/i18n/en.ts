@@ -21,6 +21,7 @@ export const en: Dict = {
     settings: 'Settings',
     admin: 'Admin',
     logout: 'Log out',
+    support: 'Support',
     toLight: 'Light theme',
     toDark: 'Dark theme',
     main: 'Main menu',
@@ -545,6 +546,10 @@ export const en: Dict = {
     title: 'Settings',
     overview: {
       label: 'Settings overview',
+      supportTitle: 'Support',
+      supportHint: 'A question, a bug or an idea — message us. We reply right there, usually within a day.',
+      supportTelegram: 'Message us on Telegram',
+      supportEmail: 'Or by email: {email}',
       hideTitle: 'Hide amounts',
       hideHint: 'Every $ amount on the site turns into “••••”. Percentages and R stay. For streams and screenshots; remembered in this browser.',
       deposit: 'Deposit {sum}',
