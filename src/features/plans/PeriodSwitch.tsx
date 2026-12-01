@@ -7,7 +7,18 @@ import { PERIODS, type Months } from '@/lib/plans'
  * Выбранный — цвета кнопок. Главная (PlanCards) и «Тарифы» (PlansPage). Стрелки — lib/radioKeys.
  * На телефоне (уже 640px) подписи короткие («3 мес»), чтобы капсула стояла в одну строку; имя для чтецов — всегда полное (aria-label).
  */
-export function PeriodSwitch({ value, onChange, className = '' }: { value: Months; onChange: (m: Months) => void; className?: string }) {
+export function PeriodSwitch({
+  value,
+  onChange,
+  className = '',
+  compact = false,
+}: {
+  value: Months
+  onChange: (m: Months) => void
+  className?: string
+  /** короткие подписи «3 мес» на любой ширине — в узком окне «Купить» */
+  compact?: boolean
+}) {
   const p = useT().plans
   return (
     <div
@@ -35,8 +46,8 @@ export function PeriodSwitch({ value, onChange, className = '' }: { value: Month
               on ? 'bg-primary text-on-primary' : 'text-muted hover:text-text'
             }`}
           >
-            <span className="sm:hidden">{p.periods.short[key]}</span>
-            <span className="hidden sm:inline">{p.periods.names[key]}</span>
+            <span className={compact ? '' : 'sm:hidden'}>{p.periods.short[key]}</span>
+            {!compact && <span className="hidden sm:inline">{p.periods.names[key]}</span>}
             {off && <span className={`num text-xs font-bold ${on ? 'text-on-primary/85' : 'text-accent'}`}>{off}</span>}
           </button>
         )
