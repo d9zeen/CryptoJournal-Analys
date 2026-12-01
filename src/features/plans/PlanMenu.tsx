@@ -8,7 +8,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { fmt, plural, useT } from '@/i18n'
 import { useProfile, useUsage } from '@/features/settings/api'
-import { PLANS, monthlyPrice, planTerm } from '@/lib/plans'
+import { PLANS, planTerm } from '@/lib/plans'
+import { formatPlanPrice } from '@/lib/format'
 import { formatDateShort } from '@/lib/format'
 import type { Plan } from '@/types/db'
 
@@ -105,7 +106,7 @@ export function PlanMenu({ align = 'left' }: { align?: 'left' | 'right' }) {
           <ul className="flex flex-col gap-0.5 border-t border-border pt-2" aria-label={p.picker.choose}>
             {PLANS.map((plan) => {
               const isCurrent = plan.id === current
-              const price = plan.price === 0 ? p.free : `$${monthlyPrice(plan, 'month')} ${p.month}`
+              const price = plan.price === 0 ? p.free : `${formatPlanPrice(plan.price)} ${p.month}`
               const body = (
                 <>
                   <span className="flex items-baseline justify-between gap-2">

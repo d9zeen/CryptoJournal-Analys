@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeConnections, canConnect, connectBlock, monthlyPrice, planFor, planInfo, planTerm, yearDiscount } from './plans'
+import { activeConnections, canConnect, connectBlock, periodMonthly, periodSaving, periodTotal, planFor, planInfo, planTerm } from './plans'
 
 describe('тарифы', () => {
   it('лимиты сделок: Basic 50, Pro и Pro Plus без лимита', () => {
@@ -9,13 +9,16 @@ describe('тарифы', () => {
     expect(['free', 'pro', 'pro_plus'].map((p) => planInfo(p as 'free').connections)).toEqual([0, 1, 5])
     expect(['free', 'pro', 'pro_plus'].map((p) => planInfo(p as 'free').screenshots)).toEqual([2, 10, 10])
   })
-  it('цены: месяц и год, за год −20 % ($8 и $12 в месяц)', () => {
-    expect([planInfo('pro').price, planInfo('pro').priceYear, planInfo('pro_plus').price, planInfo('pro_plus').priceYear]).toEqual([10, 96, 15, 144])
-    expect(monthlyPrice(planInfo('pro'), 'year')).toBe(8)
-    expect(monthlyPrice(planInfo('pro_plus'), 'year')).toBe(12)
-    expect(monthlyPrice(planInfo('pro_plus'), 'month')).toBe(15)
-    expect(monthlyPrice(planInfo('free'), 'year')).toBe(0)
-    expect([yearDiscount(planInfo('pro')), yearDiscount(planInfo('pro_plus')), yearDiscount(planInfo('free'))]).toEqual([20, 20, 0])
+  it('цены: Pro $12, Pro Plus $19 в месяц; за 3 / 6 / 12 мес — скидка 5 / 10 / 15 %, до целого доллара', () => {
+    const pro = planInfo('pro'), plus = planInfo('pro_plus'), free = planInfo('free')
+    expect([pro.price, plus.price, free.price]).toEqual([12, 19, 0])
+    expect([1, 3, 6, 12].map((m) => periodTotal(pro, m as 1))).toEqual([12, 34, 65, 122])
+    expect([1, 3, 6, 12].map((m) => periodTotal(plus, m as 1))).toEqual([19, 54, 103, 194])
+    expect(periodMonthly(pro, 12)).toBe(10.17)
+    expect(periodMonthly(plus, 12)).toBe(16.17)
+    expect(periodMonthly(plus, 1)).toBe(19)
+    expect([periodSaving(pro, 12), periodSaving(plus, 12), periodSaving(plus, 1)]).toEqual([22, 34, 0])
+    expect([periodTotal(free, 12), periodMonthly(free, 3)]).toEqual([0, 0])
   })
   it('Polymarket — только Pro Plus; биржи и кошельки — с Pro', () => {
     expect(canConnect('polymarket', 'pro')).toBe(false)

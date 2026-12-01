@@ -151,9 +151,12 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       const b = body() as Record<string, unknown>
       ;(db.payCalls ??= []).push({ fn: 'create_invoice', body: b })
       if (!db.pay?.enabled) return json({ message: 'PAY_DISABLED', code: 'P0001' }, 400)
-      const price = { pro: { month: 10, year: 96 }, pro_plus: { month: 15, year: 144 } }[b.p_plan as 'pro' | 'pro_plus'][b.p_period as 'month' | 'year']
+      // как plan_price в базе: Pro $12, Pro Plus $19; 3 / 6 / 12 мес — скидка 5 / 10 / 15 %, до целого доллара
+      const months = Number(b.p_months)
+      const disc = { 1: 0, 3: 0.05, 6: 0.1, 12: 0.15 }[months as 1 | 3 | 6 | 12] ?? 0
+      const price = Math.round((b.p_plan === 'pro' ? 12 : 19) * months * (1 - disc))
       const inv = {
-        id: `inv-${(db.invoices ?? []).length + 1}`, plan: b.p_plan, period: b.p_period, network: b.p_network, token: b.p_token,
+        id: `inv-${(db.invoices ?? []).length + 1}`, plan: b.p_plan, months, network: b.p_network, token: b.p_token,
         amount: (price + 0.0047).toFixed(6), address: b.p_network === 'tron' ? db.pay.tron_address : db.pay.evm_address,
         status: 'pending', created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 3600_000).toISOString(), paid_at: null, tx_hash: null, paid_until: null,
       }

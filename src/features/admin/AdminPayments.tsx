@@ -13,7 +13,7 @@ import { TextField, SelectField } from '@/components/ui/Field'
 import { Switch } from '@/components/ui/Switch'
 import { formatDateTime } from '@/lib/format'
 import { dbErrorMessage } from '@/lib/errors'
-import { payAmount } from '@/features/pay/PayDialog'
+import { payAmount } from '@/features/pay/PayFlow'
 import { usePaySettings, type Invoice } from '@/features/pay/api'
 
 type AdminInvoice = Invoice & { email: string | null }

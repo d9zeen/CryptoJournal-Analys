@@ -1,18 +1,27 @@
 /**
- * Тарифы на главной — как Prism UI «Pricing» (21st.dev): три карточки. Тумблера «за год» нет: оплаты за год пока нет (решение владельца 11.11.2026).
- * Карточка: название, крупная цена в месяц, описание (text-sm), список возможностей, черта, кнопка у самого низа.
+ * Тарифы на главной — как Prism UI «Pricing» (21st.dev): три карточки. Над ними — срок подписки 1 / 3 / 6 / 12 мес со скидкой 0 / 5 / 10 / 15 %
+ * (PeriodSwitch, владелец 30.11.2026; по умолчанию год). Карточка: название, крупная цена в месяц за срок, под ней «$122 за 12 месяцев · экономия $22»
+ * (у Basic — пустая строка той же высоты), описание (text-sm), список возможностей, черта, кнопка у самого низа.
  * Список во всех трёх карточках один и тот же, в одном порядке (как у Pro Plus): включённое — галочкой цвета кнопок,
  * то, чего в тарифе нет, — бледным, с ✕ и зачёркнутым (для экранных чтецов — «не входит»); строки, где тарифы отличаются числом, — значением.
  * Все три карточки одной высоты при любом положении «активной» (grid items-stretch → Reveal flex → карточка h-full).
  * Правка владельца: «главная» карточка — та, что под мышкой (или в фокусе с клавиатуры), без мышки — Pro Plus.
  * Главная поднята на 20px, рамка 2px цвета кнопок, кнопка залита; остальные 94 % и придвинуты к ней (.plan-card[data-pos] в theme.css).
- * Значок «★ Всё автоматически» — всегда у Pro Plus, как «Popular» в образце. Страница /plans — таблица (PlansTable).
+ * Значок «★ Всё автоматически» — всегда у Pro Plus, как «Popular» в образце.
+ * Смена срока — цена прокручивается (RollNumber: старая уходит вверх, новая приходит снизу).
+ * Те же карточки — во вкладке «Подписка» (/plans, владелец 01.12.2026 «сделай как на welcome»): проп app — над кнопкой «Твой тариф · пробный · 5 дней»,
+ * кнопка «Купить» (у текущего платного — «Продлить») открывает окно оформления (CheckoutDialog); у текущего без срока и у Basic — неактивная.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Link } from 'react-router'
 import { useSpotlight } from '@/lib/motion'
 import { fmt, plural, useT } from '@/i18n'
-import { MAIN_PLAN, PLANS, type PlanInfo } from '@/lib/plans'
+import { DEFAULT_MONTHS, MAIN_PLAN, PLANS, periodMonthly, type Months, type PlanInfo, type PlanTerm } from '@/lib/plans'
+import type { Plan } from '@/types/db'
+import { formatDateShort, formatPlanPrice } from '@/lib/format'
+import { RollNumber } from '@/components/RollNumber'
+import { PeriodSwitch } from '@/features/plans/PeriodSwitch'
+import { PeriodLine } from '@/features/plans/PlanPrice'
 import { Reveal } from './Reveal'
 
 const CHECK = 'M4 10.5l3.5 3.5L16 5.5'
@@ -67,14 +76,19 @@ function useAlignedRows(ref: RefObject<HTMLElement | null>) {
   }, [ref])
 }
 
-export function PlanCards({ to, label }: { to: string; label: string }) {
+/** вкладка «Подписка»: текущий тариф, его срок и что делать по «Купить» */
+export type PlanCardsApp = { current: Plan | undefined; term: PlanTerm | null; onBuy: (plan: PlanInfo, months: Months) => void }
+
+export function PlanCards({ to = '/register', label = '', app }: { to?: string; label?: string; app?: PlanCardsApp }) {
   const [hover, setHover] = useState<number | null>(null)
   const spotRef = useRef<HTMLDivElement>(null)
   useSpotlight(spotRef)
   useAlignedRows(spotRef)
   const front = hover ?? MAIN_INDEX
+  const [months, setMonths] = useState<Months>(DEFAULT_MONTHS)
   return (
     <div className="flex flex-col items-center">
+      <PeriodSwitch value={months} onChange={setMonths} className="mb-6 md:mb-4" />
       <div
         ref={spotRef}
         className="grid w-full max-w-[1180px] grid-cols-1 gap-4 md:grid-cols-3 md:items-stretch md:gap-6 md:pt-5"
@@ -88,10 +102,12 @@ export function PlanCards({ to, label }: { to: string; label: string }) {
           <Reveal key={plan.id} delay={i * 110} className="flex">
             <Card
               plan={plan}
+              months={months}
               pos={i === front ? 'active' : i < front ? 'before' : 'after'}
               onEnter={() => setHover(i)}
               to={to}
               label={label}
+              app={app}
             />
           </Reveal>
         ))}
@@ -102,16 +118,20 @@ export function PlanCards({ to, label }: { to: string; label: string }) {
 
 function Card({
   plan,
+  months,
   pos,
   onEnter,
   to,
   label,
+  app,
 }: {
   plan: PlanInfo
+  months: Months
   pos: 'active' | 'before' | 'after'
   onEnter: () => void
   to: string
   label: string
+  app?: PlanCardsApp
 }) {
   const t = useT()
   const p = t.plans
@@ -149,7 +169,7 @@ function Card({
               длинное слово («Бесплатно») — мельче и по ширине карточки (container query), чтобы строка не переносилась и не вылезала */}
           <div data-price className="mt-6 flex h-14 flex-wrap content-center items-center justify-center gap-x-2 whitespace-nowrap">
             {paid ? (
-              <span className="num text-5xl leading-none font-bold tracking-tight">${plan.price}</span>
+              <RollNumber className="num text-5xl leading-none font-bold tracking-tight" text={formatPlanPrice(periodMonthly(plan, months))} token={months} />
             ) : (
               <span
                 className={`leading-none font-bold tracking-tight ${p.free.length > 6 ? 'text-2xl @[17rem]:text-3xl @[20rem]:text-4xl' : 'text-4xl @[16rem]:text-5xl'}`}
@@ -159,6 +179,10 @@ function Card({
             )}
             <span className="text-sm leading-6 font-semibold tracking-wide text-muted">{paid ? p.month : c.forever}</span>
           </div>
+          {/* за срок: «$122 за 12 месяцев · экономия $22» / «оплата помесячно»; у Basic — пустая строка той же высоты (карточки ровные) */}
+          <p data-period-line className="mt-1 h-5 text-sm whitespace-nowrap text-muted">
+            {paid ? months === 1 ? p.billedMonthly : <PeriodLine plan={plan} months={months} /> : '\u00a0'}
+          </p>
           {/* описание — сразу под ценой, когда карточки рядом — не меньше 2 строк (на планшете — 3): список во всех карточках начинается с одной высоты;
               список растягивается, кнопка прижата к низу — кнопки на одной линии */}
           <p className="mt-3 text-sm text-muted md:min-h-[3lh] lg:min-h-[2lh]">{c.desc[plan.id]}</p>
@@ -185,17 +209,56 @@ function Card({
             ))}
           </ul>
           <hr className="my-4 w-full border-border" />
-          {/* кнопка как в образце: контур, при наведении заливается; у карточки впереди — сразу залита */}
-          <Link
-            to={to}
-            className={`inline-flex w-full items-center justify-center rounded-lg border px-4 py-2.5 text-lg font-semibold tracking-tight transition-all duration-300 ease-out hover:bg-primary hover:text-on-primary hover:ring-2 hover:ring-primary hover:ring-offset-1 hover:ring-offset-surface focus-visible:outline-2 focus-visible:outline-primary ${
-              active ? 'border-primary bg-primary text-on-primary' : 'border-border bg-surface text-text'
-            }`}
-          >
-            {label}
-          </Link>
+          {app ? (
+            <AppAction plan={plan} months={months} active={active} app={app} />
+          ) : (
+            <Link to={to} className={btnClass(active)}>
+              {label}
+            </Link>
+          )}
         </div>
       </div>
     </div>
+  )
+}
+
+/** кнопка как в образце: контур, при наведении заливается; у карточки впереди — сразу залита */
+const btnClass = (active: boolean) =>
+  `inline-flex w-full items-center justify-center rounded-lg border px-4 py-2.5 text-lg font-semibold tracking-tight transition-all duration-300 ease-out hover:bg-primary hover:text-on-primary hover:ring-2 hover:ring-primary hover:ring-offset-1 hover:ring-offset-surface focus-visible:outline-2 focus-visible:outline-primary ${
+    active ? 'border-primary bg-primary text-on-primary' : 'border-border bg-surface text-text'
+  }`
+
+/**
+ * Низ карточки во вкладке «Подписка»: строка «Твой тариф · пробный · 5 дней» (у остальных — пустая той же высоты, кнопки на одной линии)
+ * и кнопка: «Купить» → окно оформления; у текущего платного со сроком — «Продлить»; текущий без срока (бессрочный, админ) и Basic — неактивная надпись.
+ */
+function AppAction({ plan, months, active, app }: { plan: PlanInfo; months: Months; active: boolean; app: PlanCardsApp }) {
+  const p = useT().plans
+  const mine = app.current === plan.id
+  const term = mine ? app.term : null
+  const note = mine
+    ? [p.current, term?.kind === 'trial' ? `${p.trial} · ${plural(term.daysLeft, p.daysN)}` : term ? fmt(p.until, { date: formatDateShort(term.until) }) : null]
+        .filter(Boolean)
+        .join(' · ')
+    : '\u00a0'
+  const still = plan.price === 0 || (mine && !term)
+  return (
+    <>
+      <p data-current={mine || undefined} className="mb-2 h-5 text-sm font-medium whitespace-nowrap text-primary">
+        {note}
+      </p>
+      {still ? (
+        <span
+          aria-disabled
+          className="inline-flex w-full items-center justify-center rounded-lg border border-dashed border-border px-4 py-2.5 text-lg font-semibold tracking-tight text-muted"
+        >
+          {mine ? p.current : p.cards.freeAlways}
+        </span>
+      ) : (
+        <button type="button" data-buy={plan.id} onClick={() => app.onBuy(plan, months)} className={btnClass(active)}>
+          {mine && term?.kind === 'paid' ? p.cards.renew : p.cards.buy}
+        </button>
+      )}
+    </>
   )
 }

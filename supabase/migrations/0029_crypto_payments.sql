@@ -2,12 +2,12 @@
 -- 0029 — оплата тарифов криптой прямо на кошелёк владельца (владелец 30.11.2026: «мой кошелёк»; без касс, регистраций и комиссий).
 --  * payment_settings — адреса кошельков владельца (TRON — USDT TRC-20; EVM 0x… — BNB Chain (USDT, USDC), Base (USDC); Arbitrum — публичный узел не отдаёт переводы, позже) и «оплата включена»;
 --    адреса публичные (их видит покупатель), меняет только админ (admin_set_payment_settings).
---  * payment_invoices — счёт: тариф, срок, сеть, монета и ТОЧНАЯ сумма с уникальным хвостом (15,0047 USDT) — по ней сервер
+--  * payment_invoices — счёт: тариф, срок (1 / 3 / 6 / 12 мес, как «Подписка»), сеть, монета и ТОЧНАЯ сумма с уникальным хвостом (15,0047 USDT) — по ней сервер
 --    понимает, кто заплатил. Создаёт только create_invoice (цена — из базы, не из браузера), живёт 1 час.
 --  * pay-watcher (серверная функция, pg_cron каждую минуту, только пока есть открытые счета) смотрит входящие переводы на адреса
 --    и отдаёт каждый в pay_record_transfer: нашёлся счёт с этой суммой — тариф включается / продлевается сам; не нашёлся —
 --    перевод остаётся в payment_transfers, админ привязывает его к счёту (admin_attach_transfer).
---  * Продление: тот же тариф ещё действует — срок прибавляется к его концу; иначе — от сейчас. Месяц = 30 дней, год = 365.
+--  * Продление: тот же тариф ещё действует — срок (календарные месяцы) прибавляется к его концу; иначе — от сейчас.
 -- =====================================================================
 
 -- ---------- настройки: кошельки владельца ----------
@@ -30,7 +30,7 @@ create table public.payment_invoices (
   id          uuid primary key default gen_random_uuid(),
   user_id     uuid not null references auth.users(id) on delete cascade default auth.uid(),
   plan        public.plan_type not null check (plan in ('pro', 'pro_plus')),
-  period      text not null check (period in ('month', 'year')),
+  months      int not null check (months in (1, 3, 6, 12)),
   network     text not null check (network in ('tron', 'bsc', 'base')),
   token       text not null check (token in ('USDT', 'USDC')),
   amount      numeric(18, 6) not null check (amount > 0),
@@ -81,24 +81,22 @@ create policy payment_cursor_mfa on public.payment_cursor as restrictive for all
 revoke all on public.payment_settings, public.payment_invoices, public.payment_transfers, public.payment_cursor from anon, authenticated;
 grant select on public.payment_settings, public.payment_invoices to authenticated;
 
--- ---------- цена тарифа (как src/lib/plans.ts: Pro 10 $ / 96 $, Pro Plus 15 $ / 144 $) ----------
-create or replace function public.plan_price(p_plan public.plan_type, p_period text)
+-- ---------- цена тарифа за срок (как src/lib/plans.ts periodTotal: Pro $12, Pro Plus $19 в месяц; 3 / 6 / 12 мес — скидка 5 / 10 / 15 %, до целого доллара) ----------
+create or replace function public.plan_price(p_plan public.plan_type, p_months int)
 returns numeric
 language sql
 immutable
 set search_path = ''
 as $$
-  select case
-    when p_plan = 'pro' and p_period = 'month' then 10
-    when p_plan = 'pro' and p_period = 'year' then 96
-    when p_plan = 'pro_plus' and p_period = 'month' then 15
-    when p_plan = 'pro_plus' and p_period = 'year' then 144
-  end::numeric;
+  select round(
+    (case p_plan when 'pro' then 12 when 'pro_plus' then 19 end)::numeric * p_months
+    * (1 - case p_months when 1 then 0 when 3 then 0.05 when 6 then 0.10 when 12 then 0.15 end)
+  );
 $$;
-grant execute on function public.plan_price(public.plan_type, text) to authenticated, service_role;
+grant execute on function public.plan_price(public.plan_type, int) to authenticated, service_role;
 
 -- ---------- создать счёт ----------
-create or replace function public.create_invoice(p_plan public.plan_type, p_period text, p_network text, p_token text)
+create or replace function public.create_invoice(p_plan public.plan_type, p_months int, p_network text, p_token text)
 returns public.payment_invoices
 language plpgsql
 volatile
@@ -116,7 +114,7 @@ declare
 begin
   if uid is null then raise exception 'NOT_AUTHENTICATED' using errcode = '42501'; end if;
   if public.is_guest() then raise exception 'GUEST_FORBIDDEN' using errcode = '42501'; end if;
-  price := public.plan_price(p_plan, p_period);
+  price := public.plan_price(p_plan, p_months);
   if price is null then raise exception 'BAD_PLAN' using errcode = '22023'; end if;
   if not ((p_network = 'tron' and p_token = 'USDT')
        or (p_network = 'bsc' and p_token in ('USDT', 'USDC'))
@@ -129,7 +127,7 @@ begin
 
   -- тот же открытый счёт — отдаём его же (обновил страницу, нажал ещё раз)
   select * into inv from public.payment_invoices
-   where user_id = uid and status = 'pending' and plan = p_plan and period = p_period and network = p_network and token = p_token
+   where user_id = uid and status = 'pending' and plan = p_plan and months = p_months and network = p_network and token = p_token
      and expires_at > now() + interval '10 minutes' and address = addr
    order by created_at desc limit 1;
   if found then return inv; end if;
@@ -148,14 +146,14 @@ begin
     if tries > 30 then raise exception 'NO_FREE_AMOUNT' using errcode = 'P0001'; end if;
   end loop;
 
-  insert into public.payment_invoices (user_id, plan, period, network, token, amount, address)
-  values (uid, p_plan, p_period, p_network, p_token, amt, addr)
+  insert into public.payment_invoices (user_id, plan, months, network, token, amount, address)
+  values (uid, p_plan, p_months, p_network, p_token, amt, addr)
   returning * into inv;
   return inv;
 end;
 $$;
-revoke execute on function public.create_invoice(public.plan_type, text, text, text) from public, anon;
-grant execute on function public.create_invoice(public.plan_type, text, text, text) to authenticated;
+revoke execute on function public.create_invoice(public.plan_type, int, text, text) from public, anon;
+grant execute on function public.create_invoice(public.plan_type, int, text, text) to authenticated;
 
 -- ---------- провести оплату счёта: включить / продлить тариф ----------
 create or replace function public.apply_invoice(p_invoice uuid, p_tx text)
@@ -176,7 +174,7 @@ begin
   select * into p from public.profiles where id = inv.user_id for update;
   -- тот же тариф ещё действует (и пробный тоже) — продлеваем от его конца, иначе — от сейчас
   base := case when p.plan = inv.plan and p.plan_until is not null and p.plan_until > now() then p.plan_until else now() end;
-  until := base + case when inv.period = 'year' then interval '365 days' else interval '30 days' end;
+  until := base + make_interval(months => inv.months);
   update public.profiles set plan = inv.plan, plan_until = until, plan_trial = false where id = inv.user_id;
   update public.payment_invoices set status = 'paid', paid_at = now(), tx_hash = p_tx, paid_until = until where id = inv.id;
   return until;
@@ -268,7 +266,7 @@ begin
   return jsonb_build_object(
     'invoices', coalesce((
       select jsonb_agg(x order by x.created_at desc) from (
-        select i.id, i.user_id, u.email::text as email, i.plan, i.period, i.network, i.token, i.amount, i.status,
+        select i.id, i.user_id, u.email::text as email, i.plan, i.months, i.network, i.token, i.amount, i.status,
                i.created_at, i.expires_at, i.paid_at, i.tx_hash, i.paid_until
           from public.payment_invoices i join auth.users u on u.id = i.user_id
          order by i.created_at desc limit 200

@@ -15,6 +15,8 @@ export const ru = {
     calendar: 'Календарь',
     analysis: 'Разбор',
     import: 'Биржи',
+    /** вкладка верхнего меню (владелец 01.12.2026): между «Биржи» и «Настройки», ведёт на /plans */
+    plans: 'Подписка',
     settings: 'Настройки',
     admin: 'Админка',
     logout: 'Выйти',
@@ -395,6 +397,10 @@ export const ru = {
     names: { free: 'Basic', pro: 'Pro', pro_plus: 'Pro Plus' },
     free: 'Бесплатно',
     perMonth: '${price} / мес',
+    /** срок подписки (30.11.2026): переключатель 1 / 3 / 6 / 12 мес на главной и в «Тарифах» */
+    periods: { label: 'Срок подписки', names: { '1': '1 месяц', '3': '3 месяца', '6': '6 месяцев', '12': '12 месяцев' }, off: '−{d} %', short: { '1': '1 мес', '3': '3 мес', '6': '6 мес', '12': '12 мес' } },
+    billedMonthly: 'оплата помесячно',
+    billedPeriod: '{total} за {period} · экономия {save}',
     current: 'Твой тариф',
     until: 'до {date}',
     trial: 'пробный',
@@ -402,10 +408,25 @@ export const ru = {
     yes: 'есть',
     no: 'нет',
     /** карточки тарифов на главной (образец — Prism UI «Pricing»): forever — в строке цены у Basic на месте «/ мес», описание под ценой */
+    /** окно «Купить» (оплаты на сайте ещё нет: кнопка оплаты неактивна, честно «скоро») */
+    checkout: {
+      title: 'Оформление подписки',
+      plan: 'Тариф',
+      perMonth: 'В месяц',
+      save: 'Экономия',
+      total: 'К оплате',
+      pay: 'Перейти к оплате',
+      soon: 'Оплата на сайте появится совсем скоро — эта кнопка заработает первой.',
+      close: 'Закрыть',
+    },
     cards: {
       forever: '/ навсегда',
       /** для экранных чтецов у строки, которой нет в тарифе (✕, зачёркнуто) */
       notIncluded: 'не входит',
+      /** кнопки карточек во вкладке «Подписка» (01.12.2026, владелец: «нету кнопки купить») */
+      buy: 'Купить',
+      renew: 'Продлить',
+      freeAlways: 'Всегда бесплатно',
       /** строки, которых в тарифе нет совсем (у Basic) */
       connectionsNone: 'Подключение бирж и кошельков',
       syncNone: 'Синхронизация сделок с биржей',
@@ -503,6 +524,8 @@ export const ru = {
     free: 'Basic',
     never: '—',
     giveMonth: '1 мес',
+    giveQuarter: '3 мес',
+    giveHalf: '6 мес',
     giveYear: '1 год',
     giveForever: 'бессрочно',
     trialBadge: 'пробный',
@@ -570,15 +593,9 @@ export const ru = {
   pay: {
     button: 'Оплатить',
     renew: 'Продлить',
-    title: 'Оплата {plan}',
-    period: 'Срок',
-    month: '1 месяц',
-    year: '1 год',
-    yearSave: 'выгоднее на 20 %',
     method: 'Чем платишь',
     methods: { 'tron:USDT': 'USDT · TRON (TRC-20)', 'bsc:USDT': 'USDT · BNB Chain (BEP-20)', 'bsc:USDC': 'USDC · BNB Chain (BEP-20)', 'base:USDC': 'USDC · Base' },
     networks: { tron: 'TRON (TRC-20)', bsc: 'BNB Chain (BEP-20)', base: 'Base' },
-    create: 'Показать, куда платить',
     send: 'Переведи ровно',
     to: 'На адрес',
     copy: 'Скопировать',
@@ -592,8 +609,6 @@ export const ru = {
     again: 'Новый счёт',
     paid: 'Оплачено! {plan} до {date}',
     done: 'Готово',
-    close: 'Закрыть',
-    soon: 'Оплата скоро появится.',
     guest: 'Оплата — в своём аккаунте, не в демо.',
     history: 'Оплаты',
     historyRow: '{plan} · {period} · {amount} {token}',

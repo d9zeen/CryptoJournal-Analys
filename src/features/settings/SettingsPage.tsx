@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { fmt, plural, setLang, useLang, useT, type Lang } from '@/i18n'
-import { planTerm } from '@/lib/plans'
-import { formatDateShort } from '@/lib/format'
+import { fmt, setLang, useLang, useT, type Lang } from '@/i18n'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useProfile, useUpdateProfile, useUsage } from './api'
+import { useProfile, useUpdateProfile } from './api'
 import { ListEditor } from './ListEditor'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -22,11 +20,9 @@ import type { SaveState } from '@/components/SaveButton'
 import { pause } from '@/lib/motion'
 import { FormActions } from '@/components/FormActions'
 import { useIsAdmin } from '@/features/admin/api'
-import { PayDialog, payAmount } from '@/features/pay/PayDialog'
-import { availableMethods, usePayments, usePaySettings } from '@/features/pay/api'
-import type { Plan } from '@/types/db'
 import { SettingsOverview } from './SettingsOverview'
 import { TradingCard } from './TradingCard'
+import { CurrentPlanCard } from '@/features/plans/CurrentPlanCard'
 import { Switch } from '@/components/ui/Switch'
 import { setAmountsHidden, useAmountsHidden } from '@/lib/privacy'
 
@@ -77,7 +73,7 @@ export function SettingsPage() {
             </div>
           )}
           {tab === 'data' && <DataCard />}
-          {tab === 'plan' && <PlanCard />}
+          {tab === 'plan' && <CurrentPlanCard />}
         </div>
       </div>
       {/* админка — внизу страницы на телефоне (в нижнем меню её нет), только для админа */}
@@ -284,116 +280,6 @@ function ProfileCard() {
         <FormActions dirty={dirty} state={saveState} onCancel={reset} />
       </form>
     </Card>
-  )
-}
-
-function PlanCard() {
-  const t = useT()
-  const { data: usage } = useUsage()
-  const { data: profile } = useProfile()
-  if (!usage) return <Card className="text-muted">{t.common.loading}</Card>
-  const isPro = usage.plan !== 'free'
-  const term = planTerm(profile, usage.plan)
-  const pct = usage.trade_limit ? Math.min(100, (usage.trades_created / usage.trade_limit) * 100) : 0
-  return (
-    <Card className="grid gap-5 md:grid-cols-2">
-      <div className="flex flex-col gap-3">
-        <h2 className="font-medium">{t.settings.plan}</h2>
-        <div className="flex items-baseline gap-2">
-          <span className={`rounded-md px-2 py-0.5 text-sm font-semibold ${isPro ? 'bg-primary/15 text-primary' : 'bg-surface-2'}`}>
-            {t.plans.names[usage.plan]}
-          </span>
-          <Link to="/plans" className="ml-auto text-sm text-primary hover:underline">
-            {t.settings.plansLink}
-          </Link>
-        </div>
-        {term && (
-          <p className="text-sm">
-            {term.kind === 'trial'
-              ? fmt(t.plans.term.trial, {
-                  days: plural(term.daysLeft, t.plans.daysN),
-                })
-              : fmt(t.plans.term.until, {
-                  plan: t.plans.names[term.plan],
-                  date: formatDateShort(term.until),
-                })}
-          </p>
-        )}
-        <p className="text-sm text-muted">
-          {usage.trade_limit === null
-            ? fmt(t.settings.usagePro, { used: usage.trades_created })
-            : fmt(t.settings.usageFree, {
-                used: usage.trades_created,
-                limit: usage.trade_limit,
-              })}
-        </p>
-        {usage.trade_limit !== null && (
-          <div
-            className="h-2 overflow-hidden rounded-full bg-surface-2"
-            role="progressbar"
-            aria-valuenow={usage.trades_created}
-            aria-valuemax={usage.trade_limit}
-          >
-            <div className={`h-full ${pct >= 100 ? 'bg-loss' : 'bg-primary'}`} style={{ width: `${pct}%` }} />
-          </div>
-        )}
-      </div>
-      {/* оплата (0029): «Оплатить» / «Продлить» → окно оплаты; ниже — мои оплаты. Оплата не включена — «скоро» */}
-      <PayBox plan={usage.plan} trialUntil={term?.kind === 'trial' ? term.until : null} />
-    </Card>
-  )
-}
-
-function PayBox({ plan, trialUntil }: { plan: Plan; trialUntil: Date | null }) {
-  const t = useT()
-  const p = t.pay
-  const { isGuest } = useAuth()
-  const { data: settings } = usePaySettings()
-  const { data: payments = [] } = usePayments()
-  const [paying, setPaying] = useState<Exclude<Plan, 'free'> | null>(null)
-  const canPay = !isGuest && availableMethods(settings).length > 0
-  const target: Exclude<Plan, 'free'> = plan === 'pro' ? 'pro' : 'pro_plus'
-  const other: Exclude<Plan, 'free'> = target === 'pro' ? 'pro_plus' : 'pro'
-  return (
-    <div data-pay-box className="flex flex-col gap-3 self-start rounded-lg border border-border px-3 py-3 text-sm">
-      <div className="font-medium">{t.settings.payment.title}</div>
-      {isGuest ? (
-        <p className="text-muted">{p.guest}</p>
-      ) : canPay ? (
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={() => setPaying(target)}>
-            {plan === target && !trialUntil ? p.renew : `${p.button} ${t.plans.names[target]}`}
-          </Button>
-          <Button variant="secondary" onClick={() => setPaying(other)}>
-            {`${p.button} ${t.plans.names[other]}`}
-          </Button>
-        </div>
-      ) : (
-        <p className="text-muted">{t.settings.payment.soon}</p>
-      )}
-      {trialUntil && <p>{fmt(t.settings.payment.trial, { date: formatDateShort(trialUntil) })}</p>}
-      {payments.length > 0 && (
-        <div className="flex flex-col gap-1 border-t border-border pt-3">
-          <div className="text-xs text-muted">{p.history}</div>
-          <ul data-pay-history className="flex flex-col gap-1">
-            {payments.map((inv) => (
-              <li key={inv.id} className="flex items-baseline justify-between gap-3">
-                <span>
-                  {fmt(p.historyRow, {
-                    plan: t.plans.names[inv.plan],
-                    period: inv.period === 'year' ? p.year : p.month,
-                    amount: payAmount(inv.amount),
-                    token: inv.token,
-                  })}
-                </span>
-                <span className="num shrink-0 text-xs text-muted">{inv.paid_at ? formatDateShort(inv.paid_at) : ''}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {paying && <PayDialog plan={paying} onClose={() => setPaying(null)} />}
-    </div>
   )
 }
 

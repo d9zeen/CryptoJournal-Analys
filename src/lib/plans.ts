@@ -1,5 +1,6 @@
 /**
- * Тарифы (сетка ноября 2026). Оплаты на сайте пока нет — тариф выдаёт админ. Те же правила проверяет база (0016):
+ * Тарифы (сетка ноября 2026; цены и сроки — 30.11.2026, владелец: Pro $12, Pro Plus $19, сроки 1 / 3 / 6 / 12 мес со скидкой 0 / 5 / 10 / 15 %).
+ * Оплата — криптой на кошелёк владельца (0029, features/pay; цена за срок — та же формула в базе plan_price); админ тоже выдаёт тариф (на 1, 3, 6, 12 мес или бессрочно). Те же правила проверяет база (0016):
  * лимит сделок — plan_trade_limit, подключения — connection_plan_ok + plan_connection_limit (add_exchange_connection,
  * connection_active), скриншоты — plan_screenshot_limit, синхронизация на сервере — dispatch_sync (только Pro Plus).
  */
@@ -7,10 +8,8 @@ import type { Plan } from '@/types/db'
 
 export type PlanInfo = {
   id: Plan
-  /** $ в месяц при оплате помесячно, 0 — бесплатно */
+  /** $ в месяц при оплате помесячно, 0 — бесплатно; за 3 / 6 / 12 мес — со скидкой (periodTotal) */
   price: number
-  /** $ за год (null — бесплатно) */
-  priceYear: number | null
   /** сделок в месяц, null — без лимита */
   tradeLimit: number | null
   /** сколько подключений (бирж и кошельков вместе) */
@@ -25,9 +24,9 @@ export type PlanInfo = {
 }
 
 export const PLANS: PlanInfo[] = [
-  { id: 'free', price: 0, priceYear: null, tradeLimit: 50, connections: 0, exchanges: false, polymarket: false, serverSync: false, screenshots: 2 },
-  { id: 'pro', price: 10, priceYear: 96, tradeLimit: null, connections: 1, exchanges: true, polymarket: false, serverSync: false, screenshots: 10 },
-  { id: 'pro_plus', price: 15, priceYear: 144, tradeLimit: null, connections: 5, exchanges: true, polymarket: true, serverSync: true, screenshots: 10 },
+  { id: 'free', price: 0, tradeLimit: 50, connections: 0, exchanges: false, polymarket: false, serverSync: false, screenshots: 2 },
+  { id: 'pro', price: 12, tradeLimit: null, connections: 1, exchanges: true, polymarket: false, serverSync: false, screenshots: 10 },
+  { id: 'pro_plus', price: 19, tradeLimit: null, connections: 5, exchanges: true, polymarket: true, serverSync: true, screenshots: 10 },
 ]
 
 /** Главный тариф — выделяется на странице тарифов и на главной */
@@ -35,16 +34,32 @@ export const MAIN_PLAN: Plan = 'pro_plus'
 
 export const planInfo = (plan: Plan | undefined): PlanInfo => PLANS.find((p) => p.id === plan) ?? PLANS[0]
 
-export type Billing = 'month' | 'year'
+/** Сроки подписки и скидка за срок (владелец 30.11.2026: «на год, как обычно, скидка, допустим, 15 %») */
+export const PERIODS = [
+  { months: 1, discount: 0 },
+  { months: 3, discount: 0.05 },
+  { months: 6, discount: 0.1 },
+  { months: 12, discount: 0.15 },
+] as const
+export type Months = (typeof PERIODS)[number]['months']
+/** Какой срок выбран, когда человек открыл тарифы: год — самая выгодная цена в месяц */
+export const DEFAULT_MONTHS: Months = 12
 
-/** Цена в месяц: помесячно — как есть, при оплате за год — годовая / 12 */
-export function monthlyPrice(p: PlanInfo, billing: Billing): number {
-  return billing === 'year' && p.priceYear !== null ? p.priceYear / 12 : p.price
+export const periodDiscount = (months: Months): number => PERIODS.find((x) => x.months === months)?.discount ?? 0
+
+/** Сколько платить за весь срок: цена × месяцы со скидкой, до целого доллара ($12 → 3 мес $34, 6 мес $65, год $122) */
+export function periodTotal(p: PlanInfo, months: Months): number {
+  return p.price === 0 ? 0 : Math.round(p.price * months * (1 - periodDiscount(months)))
 }
 
-/** Скидка за год в процентах (Pro и Pro Plus — 20 %) */
-export function yearDiscount(p: PlanInfo): number {
-  return p.priceYear === null || p.price === 0 ? 0 : Math.round((1 - p.priceYear / (p.price * 12)) * 100)
+/** Цена в месяц при оплате за срок (до цента): $122 за год → $10,17 */
+export function periodMonthly(p: PlanInfo, months: Months): number {
+  return Math.round((periodTotal(p, months) / months) * 100) / 100
+}
+
+/** Сколько экономит оплата за срок против помесячной */
+export function periodSaving(p: PlanInfo, months: Months): number {
+  return p.price * months - periodTotal(p, months)
 }
 
 /** Тип подключения разрешён на тарифе: Polymarket — только Pro Plus, биржи и кошельки — Pro и Pro Plus */

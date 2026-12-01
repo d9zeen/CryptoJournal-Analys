@@ -84,7 +84,7 @@ export function AdminPage() {
         </div>
       )
     const small = '!px-2.5 !py-1.5 text-xs'
-    // срок: месяц и год — от сегодня (календарные), бессрочно — без даты
+    // срок: 1, 3, 6, 12 мес — от сегодня (календарные; как сроки подписки в lib/plans PERIODS), бессрочно — без даты
     const addMonths = (n: number) => {
       const d = new Date()
       d.setMonth(d.getMonth() + n)
@@ -97,6 +97,12 @@ export function AdminPage() {
         <span className="text-xs font-semibold text-text">{t.plans.names[giveTo]}:</span>
         <Button className={small} disabled={busy} onClick={() => give(addMonths(1))}>
           {a.giveMonth}
+        </Button>
+        <Button className={small} disabled={busy} onClick={() => give(addMonths(3))}>
+          {a.giveQuarter}
+        </Button>
+        <Button className={small} disabled={busy} onClick={() => give(addMonths(6))}>
+          {a.giveHalf}
         </Button>
         <Button className={small} disabled={busy} onClick={() => give(addMonths(12))}>
           {a.giveYear}

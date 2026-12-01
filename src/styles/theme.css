@@ -249,9 +249,10 @@
 
   /* Подсветка и блик в светлой теме ярче: шире круг, плотнее фиолетовый, рамка светится дальше от курсора, блик — белый */
   --spot-ring-r: 260px;
-  --spot-glow-r: 220px;
-  --color-spot-glow: color-mix(in srgb, var(--color-primary) 32%, transparent);
-  --color-spot-glow-mid: color-mix(in srgb, var(--color-primary) 8%, transparent);
+  /* пятно под курсором — шире и тише (владелец 01.12.2026: «слишком большой блик, сделай более рассеянным и не таким видным»; было 220px и 32 % / 8 %) */
+  --spot-glow-r: 340px;
+  --color-spot-glow: color-mix(in srgb, var(--color-primary) 13%, transparent);
+  --color-spot-glow-mid: color-mix(in srgb, var(--color-primary) 5%, transparent);
   --sheen-r: 340px;
   --color-sheen: color-mix(in srgb, white 75%, transparent);
   --color-glare: color-mix(in srgb, white 35%, transparent);
@@ -419,7 +420,7 @@
   --spot-glow-stops: var(--color-spot-glow), transparent 70%;
 }
 :root[data-theme='light'] {
-  --spot-glow-stops: var(--color-spot-glow), var(--color-spot-glow-mid) 55%, transparent 80%;
+  --spot-glow-stops: var(--color-spot-glow), var(--color-spot-glow-mid) 45%, transparent 100%;
 }
 .spot-frame {
   --spot-ring-stops: var(--color-primary), var(--spot-rest, var(--color-border)) 70%;
@@ -455,6 +456,13 @@
     border-radius: inherit;
     pointer-events: none;
     background: radial-gradient(var(--spot-glow-r) circle at var(--x) var(--y), var(--spot-glow-stops));
+    /* свечение — только у карточки под курсором (владелец 01.12.2026: «выходит за поля» — соседние карточки светились от того же курсора и пятно казалось одним, через зазор);
+       рамка (.spot-frame) по-прежнему подсвечивается и у соседей — это тонкая линия, а не пятно */
+    opacity: 0;
+    transition: opacity 0.35s ease;
+  }
+  .spot-frame:hover .spot-card::before {
+    opacity: 1;
   }
 }
 

@@ -6,10 +6,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/features/auth/AuthProvider'
 import type { Plan } from '@/types/db'
+import type { Months } from '@/lib/plans'
 
 export type PayNetwork = 'tron' | 'bsc' | 'base'
 export type PayToken = 'USDT' | 'USDC'
-export type PayPeriod = 'month' | 'year'
 /** сеть + монета, которые принимаем (так же проверяет create_invoice в базе) */
 export const PAY_METHODS: { network: PayNetwork; token: PayToken; evm: boolean }[] = [
   { network: 'tron', token: 'USDT', evm: false },
@@ -22,7 +22,8 @@ export type PaySettings = { tron_address: string | null; evm_address: string | n
 export type Invoice = {
   id: string
   plan: Exclude<Plan, 'free'>
-  period: PayPeriod
+  /** срок: 1 / 3 / 6 / 12 мес (как «Подписка», lib/plans PERIODS) */
+  months: Months
   network: PayNetwork
   token: PayToken
   amount: number | string
@@ -56,8 +57,8 @@ export function usePaySettings() {
 export function useCreateInvoice() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (a: { plan: Exclude<Plan, 'free'>; period: PayPeriod; network: PayNetwork; token: PayToken }) => {
-      const { data, error } = await supabase.rpc('create_invoice', { p_plan: a.plan, p_period: a.period, p_network: a.network, p_token: a.token })
+    mutationFn: async (a: { plan: Exclude<Plan, 'free'>; months: Months; network: PayNetwork; token: PayToken }) => {
+      const { data, error } = await supabase.rpc('create_invoice', { p_plan: a.plan, p_months: a.months, p_network: a.network, p_token: a.token })
       if (error) throw error
       return data as Invoice
     },
