@@ -34,8 +34,12 @@ async function call(step: Step, headerId: number | null): Promise<{ ok: boolean;
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
-    const data = (await res.json().catch(() => null)) as { ok?: boolean; result?: { message_id?: number } } | null
+    const data = (await res.json().catch(() => null)) as
+      | { ok?: boolean; result?: { message_id?: number }; parameters?: { migrate_to_chat_id?: number } }
+      | null
     if (!data?.ok) console.error('telegram', step.method, res.status, JSON.stringify(data)?.slice(0, 300))
+    const moved = data?.parameters?.migrate_to_chat_id
+    if (moved) console.error(`Чат поддержки стал супергруппой: впишите TG_SUPPORT_CHAT_ID = ${moved}`)
     return { ok: !!data?.ok, messageId: data?.result?.message_id ?? null }
   } catch (e) {
     console.error('telegram', step.method, String(e))
@@ -52,10 +56,16 @@ Deno.serve(async (req) => {
   if (!update) return new Response('ok')
 
   let headerId: number | null = null
+  let failed = false
   for (const step of plan(update, SUPPORT)) {
+    // 👀 / 👍 и копия под заголовком — только если всё до них прошло; иначе пользователь решит, что вопрос дошёл
+    if (step.afterOk && failed) continue
     const r = await call(step, headerId)
     if (step.method === 'sendMessage' && headerId === null) headerId = r.messageId
-    if (!r.ok && step.onFail) await call(step.onFail, null)
+    if (!r.ok) {
+      failed = true
+      if (step.onFail) await call(step.onFail, null)
+    }
   }
   // Telegram ждёт 200, иначе будет присылать то же обновление снова
   return new Response('ok')

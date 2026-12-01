@@ -39,22 +39,29 @@ describe('plan: пользователь → поддержка', () => {
   })
   it('текст — одним сообщением с меткой, пользователю 👀', () => {
     const s = plan(dm({ text: 'Не грузится импорт' }), SUPPORT)
-    expect(s[0]).toEqual({ method: 'sendMessage', body: { chat_id: SUPPORT, text: '#u555 · Иван Петров (@ivan) · ru\n\nНе грузится импорт' } })
-    expect(s[1]).toMatchObject({ method: 'setMessageReaction', body: { chat_id: 555, message_id: 10 } })
+    expect(s[0]).toMatchObject({ method: 'sendMessage', body: { chat_id: SUPPORT, text: '#u555 · Иван Петров (@ivan) · ru\n\nНе грузится импорт' } })
+    expect(s[1]).toMatchObject({ method: 'setMessageReaction', afterOk: true, body: { chat_id: 555, message_id: 10 } })
     expect(s).toHaveLength(2)
+  })
+  it('не дошло до поддержки — пользователю «не получилось» на его языке, 👀 только после успеха', () => {
+    const s = plan(dm({ text: 'вопрос' }), SUPPORT)
+    expect(s[0].onFail).toEqual({ method: 'sendMessage', body: { chat_id: 555, text: texts.notForwarded.ru } })
+    expect(s[1].afterOk).toBe(true)
   })
   it('фото — копия с подписью «метка + подпись»', () => {
     const s = plan(dm({ photo: [{}], caption: 'вот ошибка' }), SUPPORT)
-    expect(s[0]).toEqual({
+    expect(s[0]).toMatchObject({
       method: 'copyMessage',
       body: { chat_id: SUPPORT, from_chat_id: 555, message_id: 10, caption: '#u555 · Иван Петров (@ivan) · ru\n\nвот ошибка' },
     })
+    expect(s[0].onFail?.body.text).toBe(texts.notForwarded.ru)
   })
   it('стикер (без подписи) — заголовок, затем копия ответом на него', () => {
     const s = plan(dm({}), SUPPORT)
     expect(s[0].method).toBe('sendMessage')
     expect(String(s[0].body.text).startsWith('#u555')).toBe(true)
-    expect(s[1]).toMatchObject({ method: 'copyMessage', replyToHeader: true, body: { chat_id: SUPPORT, from_chat_id: 555 } })
+    expect(s[1]).toMatchObject({ method: 'copyMessage', replyToHeader: true, afterOk: true, body: { chat_id: SUPPORT, from_chat_id: 555 } })
+    expect(s[2]).toMatchObject({ method: 'setMessageReaction', afterOk: true })
   })
   it('очень длинный текст — тоже заголовок + копия (лимит Telegram 4096)', () => {
     const s = plan(dm({ text: 'а'.repeat(4000) }), SUPPORT)
@@ -73,7 +80,13 @@ describe('plan: поддержка → пользователь', () => {
     const s = plan(inSupport({ text: 'Перезапустите импорт', reply_to_message: tagged }), SUPPORT)
     expect(s[0]).toMatchObject({ method: 'copyMessage', body: { chat_id: 555, from_chat_id: SUPPORT, message_id: 20 } })
     expect(s[0].onFail?.body.text).toBe(texts.notDelivered)
-    expect(s[1]).toMatchObject({ method: 'setMessageReaction', body: { chat_id: SUPPORT, message_id: 20 } })
+    expect(s[1]).toMatchObject({ method: 'setMessageReaction', afterOk: true, body: { chat_id: SUPPORT, message_id: 20 } })
+  })
+  it('«Ответить» на сообщение бота без метки (копия стикера) — подсказка', () => {
+    const copy = { message_id: 16, chat: { id: SUPPORT, type: 'supergroup' }, from: { id: 99, is_bot: true } }
+    const s = plan(inSupport({ text: 'держи', reply_to_message: copy }), SUPPORT)
+    expect(s).toHaveLength(1)
+    expect(s[0].body).toMatchObject({ chat_id: SUPPORT, text: texts.replyHint, reply_parameters: { message_id: 20 } })
   })
   it('сообщение без ответа — молчим; команда — подсказка', () => {
     expect(plan(inSupport({ text: 'обсуждаем между собой' }), SUPPORT)).toEqual([])
@@ -88,6 +101,13 @@ describe('plan: настройка', () => {
   it('/id — номер чата (и в группе с @ботом)', () => {
     expect(plan(dm({ text: '/id' }), SUPPORT)[0].body).toEqual({ chat_id: 555, text: 'Номер этого чата: 555' })
     expect(plan(inSupport({ text: '/id@RikiJournal_bot' }), SUPPORT)[0].body.text).toBe(`Номер этого чата: ${SUPPORT}`)
+  })
+  it('группа поддержки стала супергруппой — бот пишет новый номер', () => {
+    const upd: TgUpdate = {
+      update_id: 3,
+      message: { message_id: 1, chat: { id: -1009999, type: 'supergroup' }, from: { id: 1, first_name: 'Admin' }, migrate_from_chat_id: SUPPORT },
+    }
+    expect(plan(upd, SUPPORT)).toEqual([{ method: 'sendMessage', body: { chat_id: -1009999, text: texts.migrated.replace('{id}', '-1009999') } }])
   })
   it('чат поддержки не задан — на всё отвечает номером чата', () => {
     const s = plan(dm({ text: 'привет' }), null)
