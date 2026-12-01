@@ -16,9 +16,9 @@ export const FALLBACK_PRICE: Record<string, number> = {
 /** Ошибки демо → стартовые теги ошибок нового пользователя (handle_new_user) */
 export const MISTAKE_TAG: Record<DemoMistake, string> = { late: 'Поздний вход', nostop: 'Без стопа', hold: 'Двинул стоп' }
 /** Сетапы и эмоции по кругу — из стартовых списков нового пользователя */
-const SETUPS = ['Пробой уровня', 'Отбой от уровня', 'Ретест', 'По тренду']
-const CALM = ['Спокоен', 'Уверен']
-const NERVOUS = ['Страх', 'Жадность', 'Азарт', 'Тильт']
+export const SETUPS = ['Пробой уровня', 'Отбой от уровня', 'Ретест', 'По тренду']
+export const CALM = ['Спокоен', 'Уверен']
+export const NERVOUS = ['Страх', 'Жадность', 'Азарт', 'Тильт']
 
 /** Риск на сделку в $ (как в превью: R = PnL / 90) */
 const RISK_USD = 90

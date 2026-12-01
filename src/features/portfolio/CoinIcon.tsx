@@ -30,7 +30,8 @@ export function CoinIcon({ symbol, icon, size = 32 }: { symbol: string; icon: st
       className="num grid shrink-0 place-items-center rounded-full bg-surface-2 font-bold text-muted"
       style={{ ...box, fontSize: Math.max(10, Math.round(size * 0.32)) }}
     >
-      {symbol.slice(0, 3)}
+      {/* в маленьком кружке три буквы не помещаются и наползают на тикер — там одна */}
+      {symbol.slice(0, size < 24 ? 1 : 3)}
     </span>
   )
 }
