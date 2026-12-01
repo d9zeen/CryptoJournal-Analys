@@ -956,6 +956,111 @@ select pg_temp.check((select account_uid from exchange_connections where id = :'
 select pg_temp.check((select account_uid from exchange_connections where id = :'okx2') is null, 'второе подключение A без номера');
 delete from exchange_connections where api_key in ('OKXKEY-ONE', 'OKXKEY-TWO', 'OKXKEY-B');
 
+-- 0029: оплата криптой на кошелёк владельца
+reset role;
+reset request.jwt.claims;
+update profiles set plan = 'free', plan_until = null, plan_trial = false where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+delete from admins where user_id in ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002');
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+select pg_temp.expect_error($$select create_invoice('pro_plus', 'month', 'tron', 'USDT')$$, 'PAY_DISABLED');
+select pg_temp.check(true, 'оплата выключена — счёт не создаётся');
+select pg_temp.expect_error($$update payment_settings set enabled = true$$, 'permission denied');
+select pg_temp.check(true, 'пользователь не включает оплату сам');
+select pg_temp.expect_error($$select admin_set_payment_settings('TXYZ', null, true)$$, 'NOT_ADMIN');
+select pg_temp.check(true, 'не админ не меняет кошельки');
+reset role;
+insert into admins (user_id) values ('bbbbbbbb-0000-0000-0000-000000000002') on conflict do nothing;
+set role authenticated;
+set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
+select pg_temp.expect_error($$select admin_set_payment_settings('not-an-address', null, true)$$, 'check constraint');
+select pg_temp.check(true, 'кривой адрес TRON не сохраняется');
+select admin_set_payment_settings('TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', '0x1111111111111111111111111111111111111111', true);
+select pg_temp.check((select enabled and evm_address like '0x1111%' from payment_settings), 'админ сохранил кошельки и включил оплату');
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+select pg_temp.expect_error($$select create_invoice('pro_plus', 'month', 'tron', 'USDC')$$, 'BAD_NETWORK');
+select pg_temp.check(true, 'USDC в TRON не принимаем');
+select pg_temp.expect_error($$select create_invoice('free', 'month', 'bsc', 'USDT')$$, 'BAD_PLAN');
+select pg_temp.check(true, 'Basic не продаётся');
+select (create_invoice('pro_plus', 'month', 'tron', 'USDT')).id as inv1 \gset
+select pg_temp.check((select amount > 15 and amount < 16 and address = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t' and status = 'pending' from payment_invoices where id = :'inv1'), 'счёт: 15,xxxx USDT на адрес TRON владельца');
+select pg_temp.check((select (create_invoice('pro_plus', 'month', 'tron', 'USDT')).id) = :'inv1', 'повторное нажатие — тот же счёт');
+select (create_invoice('pro', 'year', 'bsc', 'USDC')).id as inv2 \gset
+select pg_temp.check((select amount > 96 and amount < 97 and address like '0x1111%' from payment_invoices where id = :'inv2'), 'Pro на год: 96,xxxx USDC на EVM-адрес');
+select pg_temp.expect_error($$insert into payment_invoices (plan, period, network, token, amount, address) values ('pro_plus', 'year', 'tron', 'USDT', 0.01, 'x')$$, 'permission denied');
+select pg_temp.check(true, 'счёт с ценой из браузера не вставить');
+select pg_temp.expect_error(format('update payment_invoices set status = %L where id = %L', 'paid', :'inv1'), 'permission denied');
+select pg_temp.check(true, 'счёт «оплаченным» из браузера не сделать');
+select pg_temp.expect_error($$select count(*) from payment_transfers$$, 'permission denied');
+select pg_temp.check(true, 'переводы из браузера не читаются');
+select pg_temp.expect_error($$select pay_record_transfer('tron', 'USDT', 'x', 0, 'a', 'b', 1)$$, 'permission denied');
+select pg_temp.check(true, 'провести оплату из браузера нельзя');
+set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
+select pg_temp.check((select count(*) from payment_invoices) = 0, 'B не видит счета A');
+reset role;
+-- уникальные суммы: 200 открытых счетов в одной сети — ни одной одинаковой суммы
+do $$
+declare i int;
+begin
+  perform set_config('role', 'authenticated', true);
+  for i in 1..60 loop
+    perform set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000001', true);
+    begin
+      perform create_invoice(case when i % 2 = 0 then 'pro'::plan_type else 'pro_plus'::plan_type end, case when i % 3 = 0 then 'year' else 'month' end, 'bsc', 'USDT');
+    exception when others then null; -- лимит 10 счетов в час — ок
+    end;
+  end loop;
+end $$;
+reset role;
+select pg_temp.check((select count(*) = count(distinct amount) from payment_invoices where network = 'bsc' and token = 'USDT' and status = 'pending'), 'у открытых счетов в одной сети суммы не повторяются');
+select pg_temp.check((select count(*) <= 10 from payment_invoices where user_id = 'aaaaaaaa-0000-0000-0000-000000000001' and created_at > now() - interval '1 hour'), 'не больше 10 счетов в час');
+-- сервер увидел перевод ровно на сумму счёта — тариф включился на 30 дней
+select amount as amt1 from payment_invoices where id = :'inv1' \gset
+select pg_temp.check(pay_record_transfer('tron', 'USDT', 'tx-1', 0, 'Tfrom', 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', :'amt1', now()) = :'inv1', 'перевод с точной суммой найден по счёту');
+select pg_temp.check((select plan = 'pro_plus' and plan_until between now() + interval '29 days' and now() + interval '31 days' and not plan_trial from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'оплатил — Pro Plus на 30 дней');
+select pg_temp.check((select status = 'paid' and tx_hash = 'tx-1' from payment_invoices where id = :'inv1'), 'счёт оплачен, хеш записан');
+select pg_temp.check(pay_record_transfer('tron', 'USDT', 'tx-1', 0, 'Tfrom', 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', :'amt1', now()) is null, 'тот же перевод второй раз — ничего');
+-- продление: второй счёт Pro Plus на месяц — срок прибавляется к концу, а не от сегодня
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+reset role;
+delete from payment_invoices where user_id = 'aaaaaaaa-0000-0000-0000-000000000001' and network = 'bsc' and token = 'USDT';
+set role authenticated;
+select (create_invoice('pro_plus', 'month', 'tron', 'USDT')).id as inv3 \gset
+reset role;
+select amount as amt3 from payment_invoices where id = :'inv3' \gset
+select pay_record_transfer('tron', 'USDT', 'tx-3', 0, 'Tfrom', 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', :'amt3', now());
+select pg_temp.check((select plan_until between now() + interval '59 days' and now() + interval '61 days' from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'продление: ещё 30 дней к концу срока');
+-- не та сумма — перевод ждёт админа; админ привязывает — тариф включается
+select pg_temp.check(pay_record_transfer('bsc', 'USDC', 'tx-2', 5, '0xfrom', '0x1111111111111111111111111111111111111111', 96, null) is null, 'ровно 96 вместо 96,xxxx — счёт не найден');
+select pg_temp.check((select count(*) from payment_transfers where tx_hash = 'tx-2' and invoice_id is null) = 1, 'перевод без счёта сохранён для админа');
+select pg_temp.check(pay_record_transfer('bsc', 'USDC', 'tx-9', 0, '0xfrom', '0x2222222222222222222222222222222222222222', (select amount from payment_invoices where id = :'inv2'), null) is null, 'сумма та, но на чужой адрес — не засчитывается');
+select id as tr2 from payment_transfers where tx_hash = 'tx-2' \gset
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+select pg_temp.expect_error(format('select admin_attach_transfer(%L, %L)', :'tr2', :'inv2'), 'NOT_ADMIN');
+select pg_temp.check(true, 'не админ не привязывает перевод');
+set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
+select pg_temp.check((select jsonb_array_length(admin_list_payments() -> 'orphans') >= 1), 'админ видит переводы без счёта');
+select admin_attach_transfer(:'tr2', :'inv2');
+reset role;
+select pg_temp.check((select status = 'paid' from payment_invoices where id = :'inv2') and (select plan = 'pro' from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'админ привязал — счёт оплачен, тариф Pro (другой тариф — от сегодня)');
+-- гость не платит
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+set request.jwt.claims = '{"is_anonymous":true}';
+select pg_temp.expect_error($$select create_invoice('pro_plus', 'month', 'tron', 'USDT')$$, 'GUEST_FORBIDDEN');
+select pg_temp.check(true, 'гость демо не создаёт счёт');
+reset request.jwt.claims;
+reset role;
+delete from admins where user_id = 'bbbbbbbb-0000-0000-0000-000000000002';
+update profiles set plan = 'free', plan_until = null, plan_trial = false where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+update payment_settings set enabled = false, tron_address = null, evm_address = null;
+insert into admins (user_id) values ('aaaaaaaa-0000-0000-0000-000000000001') on conflict do nothing;
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+
 -- Удаление аккаунта чистит всё
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
