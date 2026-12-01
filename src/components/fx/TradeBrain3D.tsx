@@ -943,6 +943,10 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
     let yawV = 0
     let pitch = 0
     let pitchV = 0
+    // наклон вверх-вниз (владелец 01.12.2026: «крутятся только вправо-влево, а вверх-вниз нельзя»): тянешь мышью по вертикали — мозг наклоняется
+    // к тебе / от тебя почти до вида сверху / снизу и остаётся так (с инерцией); к ровному виду возвращается сам только после «Весь мозг»
+    const PITCH_MAX = 1.45
+    let levelBack = false
     let zoom = 0
     let zoomT = 0
     let lastInner = false
@@ -974,10 +978,9 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
         drag.y = e.clientY
         yawV = dx * 0.006
         yaw += yawV
-        if (zoom > 0.3) {
-          pitchV = dy * 0.004
-          pitch = Math.max(-1.1, Math.min(1.1, pitch + pitchV))
-        }
+        pitchV = dy * 0.005
+        pitch = Math.max(-PITCH_MAX, Math.min(PITCH_MAX, pitch + pitchV))
+        levelBack = false
       }
     }
     const onDown = (e: PointerEvent) => {
@@ -1199,6 +1202,8 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       // выбрана монета — мозг поворачивается к её доле и чуть приближается; потянул мышью — дальше крутишь сам
       const ci = coinNow ? cls.findIndex((c) => c.label === coinNow) : -1
       if (coinNow !== lastCoin) {
+        // «Весь мозг» после монеты — плавно обратно к ровному виду
+        if (lastCoin && !coinNow) levelBack = true
         lastCoin = coinNow
         steer = ci >= 0
         if (ci >= 0 && zoomT > 0.5) zoomT = 0
@@ -1207,7 +1212,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       if (steer && ci >= 0 && !drag) {
         const cp = sv.copy(cls[ci].p).sub(center)
         const ty = Math.atan2(-cp.x, cp.z)
-        const tp = Math.max(-1.1, Math.min(1.1, Math.atan2(cp.y, Math.hypot(cp.x, cp.z))))
+        const tp = Math.max(-PITCH_MAX, Math.min(PITCH_MAX, Math.atan2(cp.y, Math.hypot(cp.x, cp.z))))
         const k = still ? 1 : 0.07
         yaw += (nearAngle(yaw, ty) - yaw) * k
         pitch += (tp - pitch) * k
@@ -1218,16 +1223,21 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
         yawV *= 0.94
         yaw += yawV
         pitchV *= 0.9
+        pitch = Math.max(-PITCH_MAX, Math.min(PITCH_MAX, pitch + pitchV))
         if (!still && hit < 0 && !live.current.sel && !live.current.focus && ci < 0) yaw += AUTO_SPIN * dt * (1 - zoom * 0.6)
       }
       zoom += (zoomT - zoom) * (still ? 1 : 0.07)
-      if (zoom < 0.3 && !(steer && ci >= 0)) pitch *= 0.92
+      if (levelBack && !drag && !(steer && ci >= 0)) {
+        pitch *= still ? 0 : 0.92
+        if (Math.abs(pitch) < 0.002) levelBack = false
+      }
       const inn = zoomT > 0.5
       if (inn !== lastInner) {
         lastInner = inn
         setInner(inn)
       }
       host.dataset.brainZoom = zoom > 0.5 ? 'in' : 'out'
+      host.dataset.brainPitch = pitch > 0.15 ? 'down' : pitch < -0.15 ? 'up' : 'level'
       const tx = inside ? ndc.y * 0.08 : 0
       const ty = inside ? ndc.x * 0.12 : 0
       tiltX += (tx - tiltX) * 0.05
@@ -1330,7 +1340,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
 
       renderer.render(scene, camera)
       calm =
-        grown >= growTo && !sparks.length && !flashes.size && !ghostInst && !drag && !inside && target < 0 && !focusEx && Math.abs(yawV) < 0.0005 && Math.abs(zoomT - zoom) < 0.01 && Math.abs(coinK - (ci >= 0 ? 1 : 0)) < 0.01
+        grown >= growTo && !sparks.length && !flashes.size && !ghostInst && !drag && !inside && target < 0 && !focusEx && Math.abs(yawV) < 0.0005 && Math.abs(pitchV) < 0.0005 && !levelBack && Math.abs(zoomT - zoom) < 0.01 && Math.abs(coinK - (ci >= 0 ? 1 : 0)) < 0.01
 
       // подписи монет у самых больших долей; выбрана монета — только её подпись (рамкой цвета кнопок)
       const shown = ci >= 0 ? clusters.filter((c) => c.label === coinNow) : clusters
