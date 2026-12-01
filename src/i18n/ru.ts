@@ -15,6 +15,8 @@ export const ru = {
     calendar: 'Календарь',
     analysis: 'Разбор',
     import: 'Биржи',
+    /** вкладка верхнего меню (владелец 01.12.2026): между «Биржи» и «Настройки», ведёт на /plans */
+    plans: 'Подписка',
     settings: 'Настройки',
     admin: 'Админка',
     logout: 'Выйти',
@@ -392,6 +394,10 @@ export const ru = {
     names: { free: 'Basic', pro: 'Pro', pro_plus: 'Pro Plus' },
     free: 'Бесплатно',
     perMonth: '${price} / мес',
+    /** срок подписки (30.11.2026): переключатель 1 / 3 / 6 / 12 мес на главной и в «Тарифах» */
+    periods: { label: 'Срок подписки', names: { '1': '1 месяц', '3': '3 месяца', '6': '6 месяцев', '12': '12 месяцев' }, off: '−{d} %', short: { '1': '1 мес', '3': '3 мес', '6': '6 мес', '12': '12 мес' } },
+    billedMonthly: 'оплата помесячно',
+    billedPeriod: '{total} за {period} · экономия {save}',
     current: 'Твой тариф',
     until: 'до {date}',
     trial: 'пробный',
@@ -482,6 +488,8 @@ export const ru = {
     free: 'Basic',
     never: '—',
     giveMonth: '1 мес',
+    giveQuarter: '3 мес',
+    giveHalf: '6 мес',
     giveYear: '1 год',
     giveForever: 'бессрочно',
     trialBadge: 'пробный',

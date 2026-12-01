@@ -1,6 +1,7 @@
 /**
- * Тарифы на главной — как Prism UI «Pricing» (21st.dev): три карточки. Тумблера «за год» нет: оплаты за год пока нет (решение владельца 11.11.2026).
- * Карточка: название, крупная цена в месяц, описание (text-sm), список возможностей, черта, кнопка у самого низа.
+ * Тарифы на главной — как Prism UI «Pricing» (21st.dev): три карточки. Над ними — срок подписки 1 / 3 / 6 / 12 мес со скидкой 0 / 5 / 10 / 15 %
+ * (PeriodSwitch, владелец 30.11.2026; по умолчанию год). Карточка: название, крупная цена в месяц за срок, под ней «$122 за 12 месяцев · экономия $22»
+ * (у Basic — пустая строка той же высоты), описание (text-sm), список возможностей, черта, кнопка у самого низа.
  * Список во всех трёх карточках один и тот же, в одном порядке (как у Pro Plus): включённое — галочкой цвета кнопок,
  * то, чего в тарифе нет, — бледным, с ✕ и зачёркнутым (для экранных чтецов — «не входит»); строки, где тарифы отличаются числом, — значением.
  * Все три карточки одной высоты при любом положении «активной» (grid items-stretch → Reveal flex → карточка h-full).
@@ -12,7 +13,10 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Link } from 'react-router'
 import { useSpotlight } from '@/lib/motion'
 import { fmt, plural, useT } from '@/i18n'
-import { MAIN_PLAN, PLANS, type PlanInfo } from '@/lib/plans'
+import { DEFAULT_MONTHS, MAIN_PLAN, PLANS, periodMonthly, type Months, type PlanInfo } from '@/lib/plans'
+import { formatPlanPrice } from '@/lib/format'
+import { PeriodSwitch } from '@/features/plans/PeriodSwitch'
+import { PeriodLine } from '@/features/plans/PlanPrice'
 import { Reveal } from './Reveal'
 
 const CHECK = 'M4 10.5l3.5 3.5L16 5.5'
@@ -73,8 +77,10 @@ export function PlanCards({ to, label }: { to: string; label: string }) {
   useSpotlight(spotRef)
   useAlignedRows(spotRef)
   const front = hover ?? MAIN_INDEX
+  const [months, setMonths] = useState<Months>(DEFAULT_MONTHS)
   return (
     <div className="flex flex-col items-center">
+      <PeriodSwitch value={months} onChange={setMonths} className="mb-6 md:mb-4" />
       <div
         ref={spotRef}
         className="grid w-full max-w-[1180px] grid-cols-1 gap-4 md:grid-cols-3 md:items-stretch md:gap-6 md:pt-5"
@@ -88,6 +94,7 @@ export function PlanCards({ to, label }: { to: string; label: string }) {
           <Reveal key={plan.id} delay={i * 110} className="flex">
             <Card
               plan={plan}
+              months={months}
               pos={i === front ? 'active' : i < front ? 'before' : 'after'}
               onEnter={() => setHover(i)}
               to={to}
@@ -102,12 +109,14 @@ export function PlanCards({ to, label }: { to: string; label: string }) {
 
 function Card({
   plan,
+  months,
   pos,
   onEnter,
   to,
   label,
 }: {
   plan: PlanInfo
+  months: Months
   pos: 'active' | 'before' | 'after'
   onEnter: () => void
   to: string
@@ -149,7 +158,7 @@ function Card({
               длинное слово («Бесплатно») — мельче и по ширине карточки (container query), чтобы строка не переносилась и не вылезала */}
           <div data-price className="mt-6 flex h-14 flex-wrap content-center items-center justify-center gap-x-2 whitespace-nowrap">
             {paid ? (
-              <span className="num text-5xl leading-none font-bold tracking-tight">${plan.price}</span>
+              <span className="num text-5xl leading-none font-bold tracking-tight">{formatPlanPrice(periodMonthly(plan, months))}</span>
             ) : (
               <span
                 className={`leading-none font-bold tracking-tight ${p.free.length > 6 ? 'text-2xl @[17rem]:text-3xl @[20rem]:text-4xl' : 'text-4xl @[16rem]:text-5xl'}`}
@@ -159,6 +168,10 @@ function Card({
             )}
             <span className="text-sm leading-6 font-semibold tracking-wide text-muted">{paid ? p.month : c.forever}</span>
           </div>
+          {/* за срок: «$122 за 12 месяцев · экономия $22» / «оплата помесячно»; у Basic — пустая строка той же высоты (карточки ровные) */}
+          <p data-period-line className="mt-1 h-5 text-sm whitespace-nowrap text-muted">
+            {paid ? months === 1 ? p.billedMonthly : <PeriodLine plan={plan} months={months} /> : '\u00a0'}
+          </p>
           {/* описание — сразу под ценой, когда карточки рядом — не меньше 2 строк (на планшете — 3): список во всех карточках начинается с одной высоты;
               список растягивается, кнопка прижата к низу — кнопки на одной линии */}
           <p className="mt-3 text-sm text-muted md:min-h-[3lh] lg:min-h-[2lh]">{c.desc[plan.id]}</p>
