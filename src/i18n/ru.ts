@@ -511,10 +511,8 @@ export const ru = {
     /** строка-вывод над таблицами — из тех же цифр (показывается от 10 сделок за период) */
     insightBest: 'Лучше всего работает: {name} ({pnl}).',
     insightWorst: 'Дороже всего обходится: {name} ({pnl}).',
-    /** сводка Long / Short наверху: «сделок: 25 · винрейт 60 %» */
-    sideLine: '{trades} · винрейт {winrate}',
     /** вкладки над таблицей «Разбора» (в адресе ?tab=…) */
-    tabs: { setups: 'Сетапы', mistakes: 'Ошибки', pairs: 'Пары', emotions: 'Эмоции' },
+    tabs: { setups: 'Сетапы', mistakes: 'Ошибки', pairs: 'Пары', emotions: 'Эмоции', side: 'Long / Short' },
     tabsLabel: 'Разрез',
     total: 'Итого',
     sortBy: 'Сортировать: {col}',

@@ -1,6 +1,7 @@
 /**
  * «Разбор» — таблицы, где видно, на чём зарабатываешь и теряешь: сетапы, топ ошибок, пары, эмоции.
- * Long / Short — компактная сводка наверху рядом с периодом; над таблицами — одна строка-вывод (лучший сетап, самая дорогая ошибка).
+ * Long / Short — пятая вкладка (владелец 01.12.2026: сводка в шапке рядом с периодом «выглядит очень плохо»);
+ * над таблицами — одна строка-вывод (лучший сетап, самая дорогая ошибка).
  * Тот же период и те же расчёты, что на дашборде.
  */
 import { useMemo, useRef, useState } from 'react'
@@ -14,7 +15,7 @@ import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Alert } from '@/components/ui/Alert'
 import { SideBadge } from '@/components/SideBadge'
-import { formatPercent, formatPnl, pnlClass } from '@/lib/format'
+import { formatPnl } from '@/lib/format'
 import { useTimeZone } from '@/lib/useTimeZone'
 import { rangeFor, type CustomRange, type PeriodPreset } from '@/lib/period'
 import { byEmotion, bySetup, bySide, bySymbol, closedTrades, groupTotal, topMistakes, type ClosedTrade, type Group, type StatTrade } from '@/lib/calc/stats'
@@ -22,8 +23,8 @@ import { GroupTable, type Row } from '@/features/dashboard/GroupTable'
 import { GroupTrades } from './GroupTrades'
 import { CoinChip } from '@/features/portfolio/CoinChip'
 
-/** Вкладки «Разбора» — капсулой по центру (как верхнее меню). «Время суток» и «Плечо» владелец убрал 15.11.2026 */
-const TABS = ['setups', 'mistakes', 'pairs', 'emotions'] as const
+/** Вкладки «Разбора» — капсулой по центру (как верхнее меню). «Время суток» и «Плечо» владелец убрал 15.11.2026; «Long / Short» — 01.12.2026 (была сводкой в шапке) */
+const TABS = ['setups', 'mistakes', 'pairs', 'emotions', 'side'] as const
 type Tab = (typeof TABS)[number]
 
 /** В какие строки таблицы вкладки попадает сделка (те же ключи, что у таблиц: «—» — без сетапа / эмоции) */
@@ -37,36 +38,13 @@ function rowKeys(tab: Tab, tr: ClosedTrade): string[] {
       return tr.tagIds
     case 'pairs':
       return [tr.symbol]
+    case 'side':
+      return [tr.side]
   }
 }
 
 /** С какого числа сделок за период показывать строку-вывод */
 const MIN_INSIGHT = 10
-
-/** Long / Short — две строки: сделок, винрейт, PnL */
-function SideSummary({ groups }: { groups: Group<'long' | 'short'>[] }) {
-  const t = useT()
-  return (
-    <section data-shot="side-summary" aria-labelledby="side-summary" className="rounded-lg border border-border bg-surface px-3 py-2">
-      <h2 id="side-summary" className="sr-only">
-        {t.dashboard.tables.side}
-      </h2>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm">
-        {groups.map((g) => (
-          <div key={g.key} className="contents">
-            <dt>
-              <SideBadge side={g.key} />
-            </dt>
-            <dd className="text-xs whitespace-nowrap text-muted">
-              {fmt(t.analysis.sideLine, { trades: fmt(t.dashboard.tooltipTrades, { n: g.count }), winrate: formatPercent(g.winrate, 0) })}
-            </dd>
-            <dd className={`num text-right font-semibold whitespace-nowrap ${pnlClass(g.pnl)}`}>{g.count ? formatPnl(g.pnl) : '—'}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  )
-}
 
 export function AnalysisPage() {
   const t = useT()
@@ -149,6 +127,13 @@ export function AnalysisPage() {
         return { title: t.analysis.tabs.pairs, rows: stats.symbols.map((g) => ({ id: g.key, label: stats.titles.get(g.key) ?? g.key, node: <CoinChip symbol={g.key} title={stats.titles.get(g.key)} />, group: g })), total: stats.total }
       case 'emotions':
         return { title: t.analysis.tabs.emotions, rows: toRows(stats.emotions, names(emotions), c.noEmotion), total: stats.total }
+      case 'side':
+        // только направления, по которым были сделки (bySide отдаёт обе строки всегда)
+        return {
+          title: t.analysis.tabs.side,
+          rows: stats.side.filter((g) => g.count > 0).map((g) => ({ id: g.key, label: g.key === 'long' ? 'Long' : 'Short', node: <SideBadge side={g.key} />, group: g })),
+          total: stats.total,
+        }
     }
   })()
   const selectedRow = tableProps.rows.find((r) => r.id === selected) ?? null
@@ -162,6 +147,7 @@ export function AnalysisPage() {
     mistakes: stats.mistakes.length,
     pairs: stats.symbols.length,
     emotions: stats.emotions.filter((g) => g.key !== null).length,
+    side: stats.side.filter((g) => g.count > 0).length,
   }
   // одна строка «Без сетапа» / «Не указана» — таблица ничего не сравнивает: вместо неё объяснение, что делать
   const unmarked = (tab === 'setups' || tab === 'emotions') && tableProps.rows.length === 1 && tableProps.rows[0].id === '—'
@@ -173,10 +159,7 @@ export function AnalysisPage() {
           <h1 className="text-xl font-semibold">{t.analysis.title}</h1>
           <p className="mt-1 text-sm text-muted">{t.analysis.hint}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {stats.closed.length > 0 && <SideSummary groups={stats.side} />}
-          <PeriodFilter preset={preset} custom={custom} onPreset={setPreset} onCustom={setCustom} />
-        </div>
+        <PeriodFilter preset={preset} custom={custom} onPreset={setPreset} onCustom={setCustom} />
       </div>
 
       {error && <Alert tone="error">{t.errors.loadFailed}</Alert>}
@@ -206,7 +189,7 @@ export function AnalysisPage() {
             role="tablist"
             aria-label={t.analysis.tabsLabel}
             data-shot="analysis-tabs"
-            className="flex max-w-full items-center gap-0.5 overflow-x-auto overflow-y-hidden rounded-full border border-border bg-surface p-1 shadow-sm"
+            className="flex max-w-full items-center gap-0 overflow-x-auto overflow-y-hidden rounded-full sm:gap-0.5 border border-border bg-surface p-1 shadow-sm"
           >
             {TABS.map((k) => (
               <button
@@ -215,13 +198,13 @@ export function AnalysisPage() {
                 role="tab"
                 aria-selected={tab === k}
                 onClick={() => setTab(k)}
-                className={`relative flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors sm:px-4 ${
+                className={`relative flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors sm:px-4 sm:text-sm ${
                   tab === k ? 'bg-surface-2 text-text' : 'text-muted hover:text-text'
                 }`}
               >
                 {tab === k && <span className="absolute -top-1 left-1/2 h-1 w-6 -translate-x-1/2 rounded-full bg-primary" aria-hidden />}
                 {t.analysis.tabs[k]}
-                {/* число групп — от 640px: на телефоне иначе четыре вкладки не помещаются */}
+                {/* число групп — от 640px; на телефоне подписи 12px и отступы меньше: иначе пять вкладок не помещаются на 390px */}
                 <span className={`num hidden rounded-full px-1.5 text-xs sm:inline ${tab === k ? 'bg-primary/15 text-primary' : 'bg-surface-2 text-muted'}`}>{tabCount[k]}</span>
               </button>
             ))}
