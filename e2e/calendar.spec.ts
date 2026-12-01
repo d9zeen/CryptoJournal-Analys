@@ -1,8 +1,15 @@
 /** Календарь прибыли на дашборде: дни месяца, итог недели и месяца, листание месяцев */
 import { test, expect, fakeSupabase, makeTrade } from './fixtures'
 
+/**
+ * «Сейчас» в поясе профиля (фейковый профиль — Europe/Moscow): календарь показывает месяц по поясу профиля,
+ * а не по часам машины с тестами. Иначе в последние часы месяца по UTC тест ждал прошлый месяц (CI 30.11.2026 22:06 UTC = 1 декабря в Москве).
+ * Поля даты = время в Москве; день / час сделок ниже — в пределах того же дня и там, и там.
+ */
+const nowInProfileTz = () => new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Moscow' }))
+
 test('календарь прибыли: дни, итоги и листание месяцев', async ({ page, db }) => {
-  const now = new Date()
+  const now = nowInProfileTz()
   const day = (d: number, h: number) => new Date(now.getFullYear(), now.getMonth(), d, h).toISOString()
   db.trades = [
     makeTrade(1, { entry_at: day(2, 10), exit_at: day(2, 12), pnl: 120 }),
@@ -78,7 +85,7 @@ for (const [width, height] of [
   test(`календарь ${width}px: «Итог месяца» первой карточкой справа, низ колонки ≈ низ календаря, палитра под календарём`, async ({ page, db, isMobile }) => {
     test.skip(isMobile, 'на телефоне «Итог месяца» под сеткой, панели — ниже календаря')
     await page.setViewportSize({ width, height })
-    const now = new Date()
+    const now = nowInProfileTz()
     db.trades = Array.from({ length: 16 }, (_, i) => {
       const at = new Date(now.getFullYear(), now.getMonth(), 1 + (i % 9), 12).toISOString()
       return makeTrade(i, { entry_at: at, exit_at: at, pnl: i % 2 ? 140 + i * 31.5 : -(90 + i * 11.2) })
@@ -115,7 +122,7 @@ for (const [width, height] of [
 
 test('календарь на телефоне: «Итог месяца» — сразу под сеткой', async ({ page, db }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  const now = new Date()
+  const now = nowInProfileTz()
   db.trades = [makeTrade(0, { entry_at: new Date(now.getFullYear(), now.getMonth(), 2, 12).toISOString(), exit_at: new Date(now.getFullYear(), now.getMonth(), 2, 12).toISOString() })]
   await fakeSupabase(page, db)
   await page.goto('calendar')
