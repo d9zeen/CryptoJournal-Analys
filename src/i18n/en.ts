@@ -1050,6 +1050,8 @@ export const en: Dict = {
     alloc: {
       title: 'Allocation',
       other: 'Other',
+      otherShow: 'show coins',
+      otherHide: 'hide coins',
       best: 'Best in 24h',
       worst: 'Worst in 24h',
       empty: 'No coins with a price — nothing to split yet.',
@@ -1230,6 +1232,11 @@ export const en: Dict = {
       textPro: 'Trades and balances arrive on their own — on the server every 3 hours, even when the site is closed. Status, refresh and disconnect are in the exchange card below.',
       textFree: 'Trades and balances arrive on their own while the site is open. Status, refresh and disconnect are in the exchange card below.',
       cta: 'Connect another',
+      demoTitle: 'Brain of the demo trades',
+      demoText: 'This is how your trades will look once you connect an exchange: each trade is a neuron, each coin has its own lobe. Hover a neuron to see the trade, click to open it.',
+      demoList: 'Exchanges in the demo trades',
+      demoStatus: 'demo trades',
+      demoCta: 'Connect your exchange',
     },
     planet: {
       scene: 'Brain of trades: {range}',

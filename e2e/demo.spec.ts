@@ -1,5 +1,5 @@
 // «Открыть демо» без регистрации (0024): вход гостем, демо-счёт из превью главной, плашка, ограничения гостя, выход в регистрацию
-import { test, expect, fakeSupabase } from './fixtures'
+import { test, expect, fakeSupabase, makeTrade } from './fixtures'
 
 test('главная → «Открыть демо»: гость сразу в дневнике с 60 демо-сделками', async ({ page, db }) => {
   db.usage = { plan: 'pro_plus', trades_created: 0, trade_limit: null }
@@ -108,4 +108,19 @@ test('демо, открытое раньше (портфеля ещё не бы
   await expect(page.locator('[data-portfolio-empty]')).toHaveCount(0)
   expect(db.holdingInserts).toHaveLength(1)
   await expect(page.getByText('BTC').first()).toBeVisible()
+})
+
+test('демо: на «Биржах» — мозг из демо-сделок, а не пустая «Орбита»; биржи справа — из сделок, без статуса ключа', async ({ page, db }) => {
+  db.usage = { plan: 'pro_plus', trades_created: 0, trade_limit: null }
+  db.guest = true
+  db.trades = Array.from({ length: 12 }, (_, i) => makeTrade(i))
+  await fakeSupabase(page, db)
+  await page.goto('import')
+  const brain = page.locator('[data-linked-orbit]')
+  await expect(brain).toBeVisible()
+  await expect(page.locator('[data-empty-orbit]')).toHaveCount(0)
+  await expect(brain).toContainText('Мозг из сделок демо-счёта')
+  await expect(brain.locator('[data-brain-ex]').first()).toBeVisible()
+  await expect(brain.locator('[data-planet-legend]')).toHaveCount(0)
+  await expect(brain.locator('[data-brain-stats]')).toContainText('12')
 })

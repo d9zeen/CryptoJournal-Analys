@@ -465,6 +465,10 @@ export function Allocation({ rows, amounts = true }: { rows: PortfolioRow[]; amo
   const parts = allocation(rows, 4).filter((s, _, all) => all.length === 1 || s.share >= 0.0005)
   const m = movers(rows)
   const [hover, setHover] = useState<string | null>(null)
+  // «Другое» раскрывается списком монет (владелец 01.12.2026: «что значит другое — заполни его полностью»): те же монеты, что вошли в серый кусок
+  const [otherOpen, setOtherOpen] = useState(false)
+  const tail = rows.filter((r) => r.value !== null && r.value > 0).slice(4)
+  const otherListId = `${useId().replace(/:/g, '')}-other`
   const maskId = `alloc-ring-${useId().replace(/:/g, '')}`
   const key = (s: { symbol: string | null }) => s.symbol ?? 'other'
   const tone = (s: { symbol: string | null }, i: number) => (s.symbol === null ? 'other' : String(i + 1))
@@ -538,7 +542,8 @@ export function Allocation({ rows, amounts = true }: { rows: PortfolioRow[]; amo
                     data-on={hover === key(s) ? '' : undefined}
                     onMouseEnter={() => setHover(key(s))}
                     onMouseLeave={() => setHover(null)}
-                    className="alloc-seg ring-seg"
+                    onClick={s.symbol === null ? () => setOtherOpen((v) => !v) : undefined}
+                    className={`alloc-seg ring-seg ${s.symbol === null ? 'cursor-pointer' : ''}`}
                     style={{ transform: hover === key(s) ? `translate(${dx}px, ${dy}px)` : undefined }}
                   >
                     <circle
@@ -605,6 +610,72 @@ export function Allocation({ rows, amounts = true }: { rows: PortfolioRow[]; amo
           <ul className="alloc-legend flex flex-col" data-hover={hover ?? undefined}>
             {parts.map((s, i) => {
               const row = rows.find((r) => r.symbol === s.symbol)
+              if (s.symbol === null)
+                return (
+                  <li key="other" data-seg="other" data-on={hover === 'other' ? '' : undefined} className="alloc-seg border-b border-border text-sm last:border-0">
+                    <button
+                      type="button"
+                      data-alloc-other
+                      aria-expanded={otherOpen}
+                      aria-controls={otherListId}
+                      onClick={() => setOtherOpen((v) => !v)}
+                      onMouseEnter={() => setHover('other')}
+                      onMouseLeave={() => setHover(null)}
+                      className="grid w-full cursor-pointer grid-cols-[10px_24px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-md py-2 text-left transition-colors hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-primary"
+                    >
+                      <i aria-hidden className="ring-coin-bg size-2.5 rounded-[3px]" style={colorFor(s, i)} />
+                      {/* вместо пустого кружка — сетка 2 × 2 из логотипов первых монет внутри «Другого» */}
+                      <span aria-hidden className="grid size-6 grid-cols-2 gap-px">
+                        {/* без логотипа в базе — просто кружок (буквы в 11px не читаются) */}
+                        {tail.slice(0, 4).map((r) =>
+                          r.coin?.icon ? (
+                            <CoinIcon key={r.symbol} symbol={r.symbol} icon={r.coin.icon} size={11} />
+                          ) : (
+                            <span key={r.symbol} className="size-[11px] rounded-full bg-surface-2 ring-1 ring-border" />
+                          ),
+                        )}
+                      </span>
+                      <span className="flex min-w-0 items-baseline gap-2">
+                        <b className="truncate font-semibold">{name(s)}</b>
+                        <span className="truncate text-xs text-muted">{plural(rest, t.portfolio.kpi.coins)}</span>
+                      </span>
+                      <span className="num flex items-center gap-1.5 text-right whitespace-nowrap">
+                        {amounts && formatUsd(s.value)}
+                        <span data-share className={`${amounts ? 'ml-0.5 text-xs text-muted' : ''} inline-block min-w-[3.25rem] text-right`}>{formatPercent(s.share)}</span>
+                        <svg aria-hidden viewBox="0 0 20 20" className={`size-4 text-muted transition-transform duration-200 ${otherOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M5 8l5 5 5-5" />
+                        </svg>
+                        <span className="sr-only">{otherOpen ? a.otherHide : a.otherShow}</span>
+                      </span>
+                    </button>
+                    {/* что внутри «Другого»: каждая монета строкой (логотип, тикер, название, сумма, доля); длинный список — со своей прокруткой */}
+                    {otherOpen && (
+                      <div className="grid animate-rows-open">
+                        <ul id={otherListId} data-alloc-other-list className="max-h-72 overflow-y-auto pb-2 pl-[calc(10px+0.625rem)]">
+                          {tail.map((r) => (
+                            <li
+                              key={r.symbol}
+                              data-other-coin={r.symbol}
+                              onMouseEnter={() => setHover('other')}
+                              onMouseLeave={() => setHover(null)}
+                              className="grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-2.5 py-1.5"
+                            >
+                              <CoinIcon symbol={r.symbol} icon={r.coin?.icon} size={20} />
+                              <span className="flex min-w-0 items-baseline gap-2">
+                                <b className="truncate font-semibold">{r.symbol === 'POLYMARKET' ? t.portfolio.polymarket : r.symbol}</b>
+                                <span className="truncate text-xs text-muted">{r.coin?.name ?? ''}</span>
+                              </span>
+                              <span className="num text-right whitespace-nowrap">
+                                {amounts && formatUsd(r.value)}
+                                <span className={`${amounts ? 'ml-2 text-xs text-muted' : ''} inline-block min-w-[3.25rem] text-right`}>{formatPercent(r.share)}</span>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </li>
+                )
               return (
                 <li
                   key={key(s)}

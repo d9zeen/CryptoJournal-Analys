@@ -4,6 +4,7 @@
  *    камни на нити времени; навёл — сделка, нажал — её страница; «Обновить» в углу сцены — все работающие подключения разом.
  *    Пока грузятся сделки и сцена — тихая заготовка (BrainPlaceholder); плоская «Орбита» — только если WebGL нет;
  *    Нажал на подпись монеты в сцене — мозг поворачивается к её доле, справа карточка монеты (сделки, винрейт, результат) и «Весь мозг».
+ *  - демо-счёт (гость, подключений нет; владелец 01.12.2026): тот же мозг из демо-сделок, справа — «Мозг из сделок демо-счёта» и биржи из сделок, без статуса ключа.
  *  - справа — «Подключено: Bybit, OKX…», как приходят сделки, итог за 30 дней, список подключённых бирж (точка статуса; наведение — горят
  *    только сделки этой биржи и виден статус, нажатие — панель биржи) и «Подключить ещё».
  * Проблемы с ключом — строками под блоком (ConnectionsCard).
@@ -49,6 +50,8 @@ type Props = {
   /** «Обновить» в сцене — все работающие подключения */
   onRefresh: () => void
   refreshing: boolean
+  /** демо-счёт (гость): подключений нет — мозг из демо-сделок, биржи справа — из самих сделок, без статуса ключа */
+  demo?: boolean
 }
 
 /** BTCUSDT → BTC, ETH-USDT-SWAP → ETH, Polymarket — начало вопроса */
@@ -60,7 +63,7 @@ function shortLabel(symbol: string, title?: string | null): string {
 
 /** 1000PEPE → PEPE, kPEPE → PEPE: множитель в тикере бирж — не часть монеты */
 
-export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing }: Props) {
+export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, demo = false }: Props) {
   const t = useT()
   const c = t.connections
   const navigate = useNavigate()
@@ -69,10 +72,6 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing }
   const mid = useMediaQuery('(min-width: 768px)')
   const [noGl, setNoGl] = useState(false)
   const [focus, setFocus] = useState<string | null>(null)
-  // одна биржа двумя ключами — одна; в порядке подключения
-  const ids = useMemo(() => [...new Set(conns.map((cn) => cn.exchange))], [conns])
-  const lit = useMemo(() => new Set(ids), [ids])
-  const names = ids.slice(0, 3).map((ex) => exchangeName(ex, ex)).join(', ') + (ids.length > 3 ? ` ${fmt(c.linked.more, { n: ids.length - 3 })}` : '')
 
   // сделки за выбранный диапазон (по закрытию), в поясе пользователя
   const { data: profile } = useProfile()
@@ -83,6 +82,13 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing }
   const { data: trades } = useTrades(range)
   const loading = trades === undefined
   const { data: allTrades } = useTrades(ALL_TIME)
+  // одна биржа двумя ключами — одна; в порядке подключения; в демо подключений нет — биржи из демо-сделок
+  const ids = useMemo(
+    () => (demo ? [...new Set((allTrades ?? []).map((tr) => tr.exchange))] : [...new Set(conns.map((cn) => cn.exchange))]),
+    [demo, allTrades, conns],
+  )
+  const lit = useMemo(() => new Set(ids), [ids])
+  const names = ids.slice(0, 3).map((ex) => exchangeName(ex, ex)).join(', ') + (ids.length > 3 ? ` ${fmt(c.linked.more, { n: ids.length - 3 })}` : '')
   // порядок монет — по первой закрытой сделке за всё время
   const coinOrder = useMemo(() => {
     const seen = new Set<string>()
@@ -149,9 +155,10 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing }
       const ago = last ? now - last : null
       const when = ago === null ? c.neverSynced : ago < 60_000 ? c.updatedNow : fmt(c.updatedAgo, { ago: formatDuration(ago) })
       const name = ex === 'evm' ? 'EVM' : ex === 'solana' ? 'Solana' : exchangeName(ex, ex)
+      if (demo) return { ex, name, error: false, status: c.linked.demoStatus }
       return { ex, name, error, status: error ? c.planet.error : `${c.status.ok} · ${when.charAt(0).toLowerCase()}${when.slice(1)}` }
     })
-  }, [ids, conns, c])
+  }, [ids, conns, c, demo])
 
   // высота сцены (ширина — ×1,3); на телефоне — по ширине экрана
   const phoneW = typeof window === 'undefined' ? 390 : window.innerWidth
@@ -189,8 +196,8 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing }
       </div>
       <div className="flex w-full max-w-xl flex-col gap-4 md:max-w-none">
         <div className="flex flex-col gap-2 text-center md:text-left">
-          <p className="font-display text-xl font-semibold xl:text-2xl">{fmt(c.linked.title, { names })}</p>
-          <p className="text-sm text-muted">{pro ? c.linked.textPro : c.linked.textFree}</p>
+          <p className="font-display text-xl font-semibold xl:text-2xl">{demo ? c.linked.demoTitle : fmt(c.linked.title, { names })}</p>
+          <p className="text-sm text-muted">{demo ? c.linked.demoText : pro ? c.linked.textPro : c.linked.textFree}</p>
         </div>
         {/* итог за 30 дней — числа догоняют, когда приходят новые сделки */}
         {/* диапазон спирали и итога */}
@@ -250,7 +257,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing }
           </div>
         )}
         <div className="border-t border-border pt-3">
-          <p className="mb-1 text-xs text-muted">{c.planet.list}</p>
+          <p className="mb-1 text-xs text-muted">{demo ? c.linked.demoList : c.planet.list}</p>
           <ul onPointerLeave={() => setFocus(null)}>
             {rows.map((r) => (
               <li key={r.ex}>
@@ -266,7 +273,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing }
                 >
                   <span className="relative size-6">
                     <ExchangeLogo id={r.ex} className="size-6 rounded-md" />
-                    <span aria-hidden className={`absolute -right-1 -top-1 size-2.5 rounded-full border-2 border-surface ${r.error ? 'bg-down' : 'bg-up'}`} />
+                    {!demo && <span aria-hidden className={`absolute -right-1 -top-1 size-2.5 rounded-full border-2 border-surface ${r.error ? 'bg-down' : 'bg-up'}`} />}
                   </span>
                   <span className="text-sm font-semibold">{r.name}</span>
                   <span className="truncate text-right text-xs text-muted">
@@ -282,6 +289,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing }
             ))}
           </ul>
         </div>
+        {!demo && (
         <ul data-planet-legend className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted md:justify-start">
           <li className="flex items-center gap-1.5">
             <span className="size-2 rounded-full bg-up" aria-hidden />
@@ -292,9 +300,10 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing }
             {c.planet.legendError}
           </li>
         </ul>
+        )}
         <p data-planet-hint className="text-center text-xs text-muted md:text-left">{mid ? c.planet.hint : c.planet.hintTouch}</p>
         <Button variant="secondary" className="self-center md:self-start" onClick={onAdd}>
-          {c.linked.cta}
+          {demo ? c.linked.demoCta : c.linked.cta}
         </Button>
       </div>
     </div>
