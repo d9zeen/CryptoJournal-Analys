@@ -391,9 +391,22 @@ export const en: Dict = {
     feature: 'What’s included',
     yes: 'yes',
     no: 'no',
+    checkout: {
+      title: 'Checkout',
+      plan: 'Plan',
+      perMonth: 'Per month',
+      save: 'You save',
+      total: 'Total',
+      pay: 'Continue to payment',
+      soon: 'Payment on the site is coming very soon — this button will be the first to work.',
+      close: 'Close',
+    },
     cards: {
       forever: '/ forever',
       notIncluded: 'not included',
+      buy: 'Buy',
+      renew: 'Renew',
+      freeAlways: 'Always free',
       connectionsNone: 'Exchange and wallet connections',
       syncNone: 'Trade sync with exchanges',
       desc: {
