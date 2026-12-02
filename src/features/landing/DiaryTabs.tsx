@@ -7,10 +7,11 @@
  * «Сохранить» меняет сделку в примере. Всё в памяти страницы — без базы и сети; перезагрузка возвращает как было.
  * Вкладки переключаются только по нажатию (сами не листаются); стрелки ← → — по правилам ARIA (lib/radioKeys).
  */
-import { lazy, Suspense, useId, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useT } from '@/i18n'
 import { radioKeys } from '@/lib/radioKeys'
+import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Skeleton } from '@/components/Skeleton'
 import { EMPTY_FILTERS, type TradeFilters } from '@/features/trades/filters'
 import type { TradeWithTags } from '@/types/db'
@@ -25,6 +26,37 @@ const loadChart = () => import('./diary/DiaryChart')
 const DiaryChart = lazy(loadChart)
 
 const SCREENS = ['trade', 'list', 'analysis', 'chart'] as const
+
+/**
+ * Масштаб экранов в окне (владелец 02.12.2026: «плашка занимает слишком много места — сделай меньше или адаптируй под разрешения»):
+ * от 1024px — 85 %, как превью приложения (в окно помещается больше), на планшете и телефоне — как есть (текст не мельче 12px).
+ */
+const SCALE_LG = 0.85
+
+/**
+ * Уменьшает содержимое через transform (ширина 1/scale, высота — по ResizeObserver), а не zoom:
+ * Recharts 3 сам пересчитывает координаты мыши при transform (getRelativeCoordinate), подсказки графика стоят под курсором.
+ */
+function Scaled({ scale, children }: { scale: number; children: ReactNode }) {
+  const inner = useRef<HTMLDivElement>(null)
+  const [height, setHeight] = useState<number>()
+  useLayoutEffect(() => {
+    const el = inner.current
+    if (!el || scale === 1) return
+    const ro = new ResizeObserver(() => setHeight(el.offsetHeight * scale))
+    ro.observe(el)
+    setHeight(el.offsetHeight * scale)
+    return () => ro.disconnect()
+  }, [scale])
+  if (scale === 1) return <>{children}</>
+  return (
+    <div style={{ height }} className="overflow-hidden" data-diary-scale={scale}>
+      <div ref={inner} style={{ width: `${100 / scale}%`, transform: `scale(${scale})`, transformOrigin: '0 0' }}>
+        {children}
+      </div>
+    </div>
+  )
+}
 type Screen = (typeof SCREENS)[number]
 
 /** С какой сделки начинается пример: убыточная, со стопом и отмеченной ошибкой — видно, что дневник считает и что ты отметил */
@@ -45,6 +77,7 @@ export function DiaryTabs() {
   const [fromAnalysis, setFromAnalysis] = useState<string | null>(null)
   const id = useId()
   const body = useRef<HTMLDivElement>(null)
+  const scale = useMediaQuery('(min-width: 1024px)') ? SCALE_LG : 1
 
   const current = useMemo(() => trades.find((x) => x.id === currentId) ?? null, [trades, currentId])
   const chartIndex = Math.max(0, trades.findIndex((x) => x.id === (current ?? trades[0]).id))
@@ -60,7 +93,7 @@ export function DiaryTabs() {
   }
 
   return (
-    <div data-diary className="flex w-full flex-col items-center gap-5">
+    <div data-diary className="flex w-full flex-col items-center gap-4">
       <div
         role="tablist"
         aria-label={d.tabsLabel}
@@ -86,7 +119,7 @@ export function DiaryTabs() {
           </button>
         ))}
       </div>
-      <p data-diary-line className="min-h-[3lh] max-w-2xl text-center text-base text-balance text-muted sm:min-h-[2lh]">
+      <p data-diary-line className="min-h-[3lh] max-w-3xl text-center text-base text-balance text-muted sm:min-h-[2lh] lg:min-h-0 lg:max-w-none lg:text-sm">
         {d.lines[cur]}
       </p>
       {/* окно — как превью дашборда на первом экране; высота не меняется при смене вкладки, длинный экран листается внутри */}
@@ -104,7 +137,9 @@ export function DiaryTabs() {
             </Link>
           </span>
         </div>
-        <div ref={body} data-diary-body className="h-[620px] overflow-y-auto rounded-lg border border-border bg-bg p-3 sm:h-[720px] sm:p-5">
+        {/* высота — по экрану: заголовок блока, вкладки и окно помещаются на один экран (от 420 до 640px; на телефоне 560px) */}
+        <div ref={body} data-diary-body className="h-[560px] overflow-y-auto rounded-lg border border-border bg-bg p-3 sm:h-[clamp(420px,calc(100svh-24rem),640px)] sm:p-4">
+          <Scaled scale={scale}>
           <CoinIconsOverride.Provider value={DIARY_COIN_ICONS}>
           {cur === 'list' && (
             <DiaryList
@@ -155,6 +190,7 @@ export function DiaryTabs() {
             </Suspense>
           )}
           </CoinIconsOverride.Provider>
+          </Scaled>
         </div>
       </div>
     </div>
