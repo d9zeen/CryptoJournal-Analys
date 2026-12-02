@@ -107,6 +107,9 @@ function Waiting({ invoice, onAgain }: { invoice: Invoice; onAgain: () => void }
           <Copy value={amount} label={p.send} />
         </div>
         <div className="mt-2 inline-flex rounded-md bg-surface-2 px-2 py-0.5 text-xs font-semibold">{net}</div>
+        <p data-pay-exact className="mt-3 text-sm font-medium text-warning">
+          {fmt(p.exactStrong, { rounded: `${Math.floor(Number(invoice.amount))}\u00a0${invoice.token}` })}
+        </p>
       </div>
 
       <div className="flex flex-col gap-1.5">

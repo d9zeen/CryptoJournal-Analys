@@ -26,6 +26,7 @@ test('«Купить» Pro Plus на год в USDC BNB Chain: точная су
   await expect(dlg).toContainText(/К оплате\s*194\s\$/)
   // 4 способа: TRON USDT, BNB USDT, BNB USDC, Base USDC
   await expect(dlg.locator('[data-pay-method]')).toHaveCount(4)
+  await expect(dlg.locator('[data-pay-tail-note]')).toContainText('без округления')
   await dlg.locator('[data-pay-method="bsc:USDC"]').click()
   await dlg.getByRole('button', { name: 'Перейти к оплате' }).click()
   await expect(dlg.locator('[data-pay-amount]')).toContainText('194.0047')
@@ -33,6 +34,7 @@ test('«Купить» Pro Plus на год в USDC BNB Chain: точная су
   await expect(dlg.locator('[data-pay-address]')).toHaveText(EVM)
   await expect(dlg.locator(`[data-qr="${EVM}"]`)).toBeVisible()
   await expect(dlg).toContainText('Только в сети BNB Chain (BEP-20)')
+  await expect(dlg.locator('[data-pay-exact]')).toContainText('Отправишь просто 194\u00a0USDC — подписка не включится сама')
   await expect(dlg).toContainText('Ждём перевод')
   expect(db.payCalls?.[0]).toMatchObject({ fn: 'create_invoice', body: { p_plan: 'pro_plus', p_months: 12, p_network: 'bsc', p_token: 'USDC' } })
   // сервер (pay-watcher) нашёл перевод и провёл счёт

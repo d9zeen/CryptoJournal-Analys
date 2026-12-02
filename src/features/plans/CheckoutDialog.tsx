@@ -123,7 +123,10 @@ export function CheckoutDialog({
                   <Alert tone="error">{error}</Alert>
                 </div>
               )}
-              <Button className="mt-5 w-full" onClick={() => void onPay()} loading={create.isPending}>
+              <p data-pay-tail-note className="mt-4 text-xs text-muted">
+                {t.pay.tailNote}
+              </p>
+              <Button className="mt-3 w-full" onClick={() => void onPay()} loading={create.isPending}>
                 {c.pay}
               </Button>
               <p className="mt-2 text-center text-xs text-muted">{t.pay.upgradeNote}</p>
