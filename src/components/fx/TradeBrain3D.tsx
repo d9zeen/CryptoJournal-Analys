@@ -949,6 +949,10 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
     let levelBack = false
     let zoom = 0
     let zoomT = 0
+    // «Войти внутрь / Выйти наружу» — пружина без перелёта (владелец 02.12.2026: «очень резкая, сделай медленнее»):
+    // раньше zoom догонял цель на 7 % за кадр — рывок с места; теперь трогается мягко, разгоняется и плавно садится, ~2 с
+    let zoomV = 0
+    const ZOOM_W = 2.6
     let lastInner = false
     const pts = new Map<number, { x: number; y: number }>()
     let pinch = 0
@@ -1227,7 +1231,13 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
         pitch = Math.max(-PITCH_MAX, Math.min(PITCH_MAX, pitch + pitchV))
         if (!still && hit < 0 && !live.current.sel && !live.current.focus && ci < 0) yaw += AUTO_SPIN * dt * (1 - zoom * 0.6)
       }
-      zoom += (zoomT - zoom) * (still ? 1 : 0.07)
+      if (still) {
+        zoom = zoomT
+        zoomV = 0
+      } else {
+        zoomV += (ZOOM_W * ZOOM_W * (zoomT - zoom) - 2 * ZOOM_W * zoomV) * dt
+        zoom = Math.max(0, Math.min(1, zoom + zoomV * dt))
+      }
       if (levelBack && !drag && !(steer && ci >= 0)) {
         pitch *= still ? 0 : 0.92
         if (Math.abs(pitch) < 0.002) levelBack = false
@@ -1341,7 +1351,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
 
       renderer.render(scene, camera)
       calm =
-        grown >= growTo && !sparks.length && !flashes.size && !ghostInst && !drag && !inside && target < 0 && !focusEx && Math.abs(yawV) < 0.0005 && Math.abs(pitchV) < 0.0005 && !levelBack && Math.abs(zoomT - zoom) < 0.01 && Math.abs(coinK - (ci >= 0 ? 1 : 0)) < 0.01
+        grown >= growTo && !sparks.length && !flashes.size && !ghostInst && !drag && !inside && target < 0 && !focusEx && Math.abs(yawV) < 0.0005 && Math.abs(pitchV) < 0.0005 && !levelBack && Math.abs(zoomT - zoom) < 0.01 && Math.abs(zoomV) < 0.01 && Math.abs(coinK - (ci >= 0 ? 1 : 0)) < 0.01
 
       // подписи монет у самых больших долей; выбрана монета — только её подпись (рамкой цвета кнопок)
       const shown = ci >= 0 ? clusters.filter((c) => c.label === coinNow) : clusters
