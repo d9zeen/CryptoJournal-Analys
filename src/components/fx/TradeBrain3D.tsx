@@ -976,9 +976,10 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
         drag.x = e.clientX
         drag.moved += Math.abs(dx) + Math.abs(dy)
         drag.y = e.clientY
-        yawV = dx * 0.006
+        // чувствительность вдвое тише (владелец 02.12.2026: «не так сильно откликался на крутки»), инерция короче
+        yawV = dx * 0.003
         yaw += yawV
-        pitchV = dy * 0.005
+        pitchV = dy * 0.0025
         pitch = Math.max(-PITCH_MAX, Math.min(PITCH_MAX, pitch + pitchV))
         levelBack = false
       }
@@ -1220,9 +1221,9 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       }
       if (drag && drag.moved > 6) steer = false
       if (!drag) {
-        yawV *= 0.94
+        yawV *= 0.9
         yaw += yawV
-        pitchV *= 0.9
+        pitchV *= 0.86
         pitch = Math.max(-PITCH_MAX, Math.min(PITCH_MAX, pitch + pitchV))
         if (!still && hit < 0 && !live.current.sel && !live.current.focus && ci < 0) yaw += AUTO_SPIN * dt * (1 - zoom * 0.6)
       }
