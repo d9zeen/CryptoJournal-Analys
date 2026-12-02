@@ -29,6 +29,7 @@ import { PasswordInput } from '@/components/PasswordInput'
 import { CheckMark } from '@/components/CheckMark'
 import { ExchangeGrid, ExchangePanel } from './ExchangeGrid'
 import { LinkedOrbit } from './LinkedOrbit'
+import { useAuth } from '@/features/auth/AuthProvider'
 import { Orbit } from '@/components/fx/Orbit'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Shimmer } from '@/components/fx/Shimmer'
@@ -82,6 +83,7 @@ export function ConnectionsCard({ onPickFile }: { onPickFile?: (exchange: string
   const plan = usage?.plan
   const admin = Boolean(isAdmin)
   const pro = planInfo(plan).serverSync // Pro Plus: синхронизация на сервере каждые 3 часа
+  const guest = useAuth().isGuest // демо-счёт: подключений нет, мозг — из демо-сделок
   // работают только подключения в пределах тарифа; остальные (Polymarket на Pro, сверх лимита) — на паузе, не удаляются
   const active = activeConnections(conns, plan, admin)
   // открытая панель: id биржи из сетки или 'picker' — общий «+ Подключить»
@@ -175,6 +177,9 @@ export function ConnectionsCard({ onPickFile }: { onPickFile?: (exchange: string
 
       {isLoading ? (
         <p className="text-sm text-muted">{t.common.loading}</p>
+      ) : conns.length === 0 && guest ? (
+        // демо-счёт: подключать биржи гостю нельзя, но мозг из демо-сделок — показываем (владелец 01.12.2026: «на демо нету нашего мозга»)
+        <LinkedOrbit demo conns={conns} pro={pro} onAdd={() => setPanel('picker')} onOpen={setPanel} onRefresh={() => void refreshAll()} refreshing={syncingAll} />
       ) : conns.length === 0 ? (
         // подключений нет — №5 «Орбита»: биржи кружат вокруг дневника; на Basic — строка про тариф
         // на широком экране — в три колонки: крупная орбита, текст с кнопкой, три шага «как подключить» (без пустого места по бокам)

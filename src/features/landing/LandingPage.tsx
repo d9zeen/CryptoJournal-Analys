@@ -242,9 +242,10 @@ export function LandingPage() {
           </ol>
         </section>
 
-        {/* как выглядит дневник изнутри: вкладки над одним окном со снимком экрана (вариант А, 19.11.2026) */}
-        <section id="inside" className={`${wrap} scroll-mt-20 ${section}`}>
-          <Reveal as="h2" className="mb-6 text-center text-3xl font-bold tracking-tight sm:text-4xl">
+        {/* как выглядит дневник изнутри: вкладки над одним окном с живым примером (вариант А, 19.11.2026; живой — 01.12.2026) */}
+        {/* блок целиком — на один экран: отступы чуть меньше обычных, высота окна — по экрану (DiaryTabs) */}
+        <section id="inside" className={`${wrap} scroll-mt-20 py-11 sm:py-12`}>
+          <Reveal as="h2" className="mb-5 text-center text-3xl font-bold tracking-tight sm:text-4xl">
             {l.inside.title}
           </Reveal>
           <Reveal>

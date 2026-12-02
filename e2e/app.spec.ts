@@ -149,9 +149,8 @@ test.describe('дашборд и сделки', () => {
     await link.click()
     await expect(page).toHaveURL(/\/analysis$/)
     await expect(page.getByRole('heading', { name: 'Разбор сделок' })).toBeVisible()
-    // одна таблица и вкладки над ней; Long / Short — сводка сверху
-    for (const name of ['Сетапы', 'Ошибки', 'Пары', 'Эмоции']) await expect(page.getByRole('tab', { name: new RegExp(`^${name}`) })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Long / Short' })).toBeAttached()
+    // одна таблица и вкладки над ней; Long / Short — тоже вкладка (01.12.2026)
+    for (const name of ['Сетапы', 'Ошибки', 'Пары', 'Эмоции', 'Long / Short']) await expect(page.getByRole('tab', { name: new RegExp(`^${name}`) })).toBeVisible()
   })
 
   test('«Разбор»: суммы в таблицах видны целиком на 390 и 1440', async ({ page, db }) => {
@@ -168,7 +167,7 @@ test.describe('дашборд и сделки', () => {
     await fakeSupabase(page, db)
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 })
-      for (const tab of ['setups', 'mistakes', 'pairs', 'emotions']) {
+      for (const tab of ['setups', 'mistakes', 'pairs', 'emotions', 'side']) {
       await page.goto(`analysis?tab=${tab}`)
       const cells = page.locator('[data-money]').filter({ visible: true })
       await expect(cells.first()).toContainText('$')
@@ -875,23 +874,27 @@ test('«Биржи»: файл — одной строкой под сеткой
   await expect(page.locator('[data-drop-overlay]')).toContainText('Отпусти файл — биржу и колонки определим сами')
 })
 
-test('«Разбор»: сводка Long / Short наверху, строка-вывод, полоска PnL от середины', async ({ page, db }) => {
+test('«Разбор»: Long / Short — вкладкой (в шапке сводки нет), строка-вывод, полоска PnL от середины', async ({ page, db }) => {
   db.listNames = ['Пробой уровня', 'Отбой', 'Вход без стопа', 'FOMO']
   db.trades = Array.from({ length: 12 }, (_, i) =>
     makeTrade(i, { setup_id: i % 2 ? 's1' : 's2', trade_mistakes: i % 3 === 0 ? [{ tag_id: 's3' }] : [] }),
   )
   await fakeSupabase(page, db)
   await page.goto('analysis')
-  const side = page.locator('[data-shot="side-summary"]')
-  await expect(side).toContainText('сделок: 6')
-  await expect(side).toContainText('Long')
-  await expect(side).toContainText('Short')
-  // сводка — в шапке страницы, выше таблиц
-  const head = (await page.getByRole('heading', { name: 'Разбор сделок' }).boundingBox())!
-  const sideBox = (await side.boundingBox())!
-  const setups = (await page.getByRole('tablist', { name: 'Разрез' }).boundingBox())!
-  expect(sideBox.y).toBeLessThan(setups.y)
-  expect(sideBox.y).toBeLessThan(head.y + 120)
+  await expect(page.getByRole('tablist', { name: 'Разрез' })).toBeVisible()
+  // сводки в шапке больше нет (владелец 01.12.2026) — Long / Short открывается вкладкой, в адресе ?tab=side
+  await expect(page.locator('[data-shot="side-summary"]')).toHaveCount(0)
+  await page.getByRole('tab', { name: /Long \/ Short/ }).click()
+  await expect(page).toHaveURL(/\?tab=side$/)
+  const table = page.locator('[data-shot="analysis-table"]')
+  await expect(table.locator('tbody tr')).toHaveCount(2)
+  await expect(table).toContainText('Long')
+  await expect(table).toContainText('Short')
+  // клик по строке — в ленте только сделки этого направления
+  await table.locator('tbody tr', { hasText: 'Long' }).click()
+  const longs = db.trades.filter((t) => t.side === 'long').length
+  await expect(page.locator('[data-strip] [data-trade-card]')).toHaveCount(longs)
+  await page.getByRole('tab', { name: /Сетапы/ }).click()
   // makeTrade: прибыль 60+i, убыток −40−i; s1 «Пробой уровня» — нечётные i (+172), s2 «Отбой» — чётные (+178); ошибка s3 — i = 0,3,6,9 (−178)
   await expect(page.locator('[data-shot="insight"]')).toHaveText(/^Лучше всего работает: Отбой \(\+178,00\s\$\)\. Дороже всего обходится: Вход без стопа \(−178,00\s\$\)\.$/)
   // полоска: плюс — вправо от середины, минус — влево (на вкладке «Пары» есть и плюс, и минус)
@@ -907,7 +910,7 @@ test('«Разбор»: при малом числе сделок строки-�
   db.trades = Array.from({ length: 4 }, (_, i) => makeTrade(i))
   await fakeSupabase(page, db)
   await page.goto('analysis')
-  await expect(page.locator('[data-shot="side-summary"]')).toBeVisible()
+  await expect(page.getByRole('tablist', { name: 'Разрез' })).toBeVisible()
   await expect(page.locator('[data-shot="insight"]')).toHaveCount(0)
 })
 
@@ -1196,15 +1199,15 @@ test.describe('«Разбор»: вкладки, «Итого», сортиро�
     await expect(page).toHaveURL(/\/trades$/)
   })
 
-  test('вкладки — капсулой: только Сетапы, Ошибки, Пары, Эмоции; старые ссылки на «Время суток» и «Плечо» открывают Сетапы', async ({ page, db }) => {
+  test('вкладки — капсулой: Сетапы, Ошибки, Пары, Эмоции, Long / Short; старые ссылки на «Время суток» и «Плечо» открывают Сетапы', async ({ page, db }) => {
     seed(db)
     await fakeSupabase(page, db)
     await page.goto('analysis')
     const tabs = page.getByRole('tab')
-    await expect(tabs).toHaveCount(4)
+    await expect(tabs).toHaveCount(5)
     // у вкладки — число групп: «Пары 2» (BTCUSDT, ETHUSDT)
     if ((page.viewportSize()?.width ?? 0) >= 640) await expect(page.getByRole('tab', { name: /Пары/ })).toContainText('2')
-    // все четыре помещаются без прокрутки (и на телефоне)
+    // все пять помещаются без прокрутки (и на телефоне)
     expect(await page.locator('[data-shot="analysis-tabs"]').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
     for (const old of ['time', 'leverage']) {
       await page.goto(`analysis?tab=${old}`)

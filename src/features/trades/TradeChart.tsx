@@ -23,24 +23,43 @@ import { intlLocale } from '@/lib/locale'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import type { Trade } from '@/types/db'
 
-type ChartTrade = Pick<Trade, 'id' | 'exchange' | 'symbol' | 'market_type' | 'side' | 'entry_at' | 'exit_at' | 'entry_price' | 'exit_price' | 'stop_loss' | 'take_profit' | 'size_usd' | 'pnl'>
+export type ChartTrade = Pick<Trade, 'id' | 'exchange' | 'symbol' | 'market_type' | 'side' | 'entry_at' | 'exit_at' | 'entry_price' | 'exit_price' | 'stop_loss' | 'take_profit' | 'size_usd' | 'pnl'>
 type Choice = 'auto' | Interval
 const CHOICES: Choice[] = ['auto', ...INTERVALS.filter((i) => i !== '1w')]
 const SOURCE_NAMES: Record<CandleSource, string> = { bybit: 'Bybit', binance: 'Binance', okx: 'OKX', hyperliquid: 'Hyperliquid' }
 
 export function TradeChart({ trade }: { trade: ChartTrade }) {
+  const { data: usage } = useUsage()
+  return <TradeChartCard trade={trade} allowed={usage?.plan === 'pro_plus'} load={loadTradeCandles} />
+}
+
+type Loaded = { source: CandleSource; candles: Candle[]; from: number; to: number } | null
+
+/**
+ * Сама карточка графика: свечи даёт load (на странице сделки — с бирж, на главной — выдуманный ход цены, landing/diary/data.ts).
+ * sourceNote — своя подпись под графиком вместо «Свечи Bybit · 1м» (на главной цена не настоящая — так и пишем).
+ */
+export function TradeChartCard({
+  trade,
+  allowed,
+  load,
+  sourceNote,
+}: {
+  trade: ChartTrade
+  allowed: boolean
+  load: (trade: ChartTrade, iv: Interval) => Promise<Loaded>
+  sourceNote?: (iv: string) => string
+}) {
   const t = useT()
   const c = t.tradeForm.chart
-  const { data: usage } = useUsage()
-  const allowed = usage?.plan === 'pro_plus'
   const [choice, setChoice] = useState<Choice>('auto')
   const entryMs = Date.parse(trade.entry_at)
   const exitMs = trade.exit_at ? Date.parse(trade.exit_at) : null
   const iv: Interval = choice === 'auto' ? autoInterval(entryMs, exitMs ?? Date.now()) : choice
 
   const q = useQuery({
-    queryKey: ['candles', trade.id, trade.exchange, trade.symbol, trade.market_type, trade.entry_at, trade.exit_at, iv],
-    queryFn: () => loadTradeCandles(trade, iv),
+    queryKey: ['candles', sourceNote ? 'demo' : 'market', trade.id, trade.exchange, trade.symbol, trade.market_type, trade.entry_at, trade.exit_at, iv],
+    queryFn: () => load(trade, iv),
     enabled: allowed && trade.market_type !== 'prediction',
     staleTime: exitMs === null ? 60_000 : Infinity,
     retry: false,
@@ -106,8 +125,8 @@ export function TradeChart({ trade }: { trade: ChartTrade }) {
               </button>
             </div>
             <PriceChart key={`${iv}-${q.data.from}`} candles={q.data.candles} from={q.data.from} to={q.data.to} iv={iv} trade={trade} drawKey={drawKey} />
-            <p className="text-xs text-muted" data-chart-source={q.data.source}>
-              {fmt(c.source, { exchange: SOURCE_NAMES[q.data.source], interval: c.intervals[iv] })}
+            <p className="text-xs text-muted" data-chart-source={sourceNote ? 'demo' : q.data.source}>
+              {sourceNote ? sourceNote(c.intervals[iv]) : fmt(c.source, { exchange: SOURCE_NAMES[q.data.source], interval: c.intervals[iv] })}
             </p>
           </div>
           {ex && <ExcursionPanel ex={ex} open={exitMs === null} />}
