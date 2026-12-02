@@ -1,10 +1,16 @@
 /**
  * Окно «Купить» (вкладка «Подписка», 01.12.2026): тариф, срок (можно поменять тут же), в месяц, экономия и сумма к оплате (прокручивается при смене срока).
- * Оплаты на сайте ещё нет: «Перейти к оплате» неактивна и честно подписано «скоро» — когда подключим оплату, она заработает здесь.
+ * Оплата (0029): владелец включил оплату и указал кошельки — ниже «Чем платишь» (features/pay/PayFlow PayMethods), «Перейти к оплате» → create_invoice
+ * → в этом же окне точная сумма с хвостом, адрес, QR, ожидание → «Оплачено!» (InvoiceView). Оплата не включена — кнопка неактивна и «скоро».
  * <dialog>, как ConfirmDialog: Esc и клик вне окна закрывают.
  */
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useT } from '@/i18n'
+import { useAuth } from '@/features/auth/AuthProvider'
+import { availableMethods, useCreateInvoice, usePaySettings } from '@/features/pay/api'
+import { InvoiceView, PayMethods } from '@/features/pay/PayFlow'
+import { Alert } from '@/components/ui/Alert'
+import { dbErrorMessage } from '@/lib/errors'
 import { Button } from '@/components/ui/Button'
 import { RollNumber } from '@/components/RollNumber'
 import { formatPlanPrice } from '@/lib/format'
@@ -20,8 +26,16 @@ export function CheckoutDialog({
   onMonths: (m: Months) => void
   onClose: () => void
 }) {
-  const p = useT().plans
+  const t = useT()
+  const p = t.plans
   const c = p.checkout
+  const { isGuest } = useAuth()
+  const { data: settings } = usePaySettings()
+  const methods = isGuest ? [] : availableMethods(settings)
+  const [method, setMethod] = useState(0)
+  const [invoiceId, setInvoiceId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const create = useCreateInvoice()
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const open = order !== null
@@ -30,7 +44,22 @@ export function CheckoutDialog({
     if (!d) return
     if (open && !d.open) d.showModal()
     if (!open && d.open) d.close()
+    if (!open) {
+      setInvoiceId(null)
+      setError(null)
+    }
   }, [open])
+  async function onPay() {
+    const m = methods[method]
+    if (!order || !m || order.plan.id === 'free') return
+    setError(null)
+    try {
+      const inv = await create.mutateAsync({ plan: order.plan.id, months: order.months, network: m.network, token: m.token })
+      setInvoiceId(inv.id)
+    } catch (e) {
+      setError(dbErrorMessage(e, t))
+    }
+  }
   const save = order ? periodSaving(order.plan, order.months) : 0
   return (
     <dialog
@@ -39,9 +68,22 @@ export function CheckoutDialog({
       data-checkout
       onClose={onClose}
       onClick={(e) => e.target === ref.current && ref.current?.close()}
-      className="m-auto w-[min(440px,calc(100%-32px))] rounded-2xl border border-border bg-surface p-5 text-text shadow-2xl backdrop:bg-bg/70"
+      className="m-auto max-h-[calc(100dvh-32px)] w-[min(440px,calc(100%-32px))] overflow-y-auto rounded-2xl border border-border bg-surface p-5 text-text shadow-2xl backdrop:bg-bg/70"
     >
-      {order && (
+      {order && invoiceId && (
+        <>
+          <h2 id={titleId} className="mb-4 text-lg font-semibold">
+            {c.title} · {p.names[order.plan.id]}
+          </h2>
+          <InvoiceView id={invoiceId} onAgain={() => setInvoiceId(null)} onDone={() => ref.current?.close()} />
+          <div className="mt-4 flex justify-end">
+            <Button variant="secondary" onClick={() => ref.current?.close()}>
+              {c.close}
+            </Button>
+          </div>
+        </>
+      )}
+      {order && !invoiceId && (
         <>
           <h2 id={titleId} className="text-lg font-semibold">
             {c.title}
@@ -71,12 +113,31 @@ export function CheckoutDialog({
               token={order.months}
             />
           </div>
-          <Button className="mt-5 w-full" disabled aria-describedby={`${titleId}-soon`}>
-            {c.pay}
-          </Button>
-          <p id={`${titleId}-soon`} className="mt-2 text-center text-sm text-muted">
-            {c.soon}
-          </p>
+          {methods.length > 0 ? (
+            <>
+              <div className="mt-4">
+                <PayMethods methods={methods} value={Math.min(method, methods.length - 1)} onChange={setMethod} />
+              </div>
+              {error && (
+                <div className="mt-3">
+                  <Alert tone="error">{error}</Alert>
+                </div>
+              )}
+              <Button className="mt-5 w-full" onClick={() => void onPay()} loading={create.isPending}>
+                {c.pay}
+              </Button>
+              <p className="mt-2 text-center text-xs text-muted">{t.pay.upgradeNote}</p>
+            </>
+          ) : (
+            <>
+              <Button className="mt-5 w-full" disabled aria-describedby={`${titleId}-soon`}>
+                {c.pay}
+              </Button>
+              <p id={`${titleId}-soon`} className="mt-2 text-center text-sm text-muted">
+                {isGuest ? t.pay.guest : c.soon}
+              </p>
+            </>
+          )}
           <div className="mt-4 flex justify-end">
             <Button variant="secondary" onClick={() => ref.current?.close()}>
               {c.close}

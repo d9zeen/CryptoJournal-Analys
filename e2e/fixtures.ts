@@ -35,6 +35,11 @@ export type FakeDb = {
   /** «Настройки → Торговля» (0028): поля профиля поверх значений по умолчанию; PATCH профиля пишет сюда же */
   trading?: Row
   profilePatches?: Row[]
+  /** оплата криптой (0029): адреса кошельков владельца, счета, переводы без счёта; payCalls — вызовы create_invoice / admin_* */
+  pay?: { tron_address: string | null; evm_address: string | null; enabled: boolean }
+  invoices?: Row[]
+  orphans?: Row[]
+  payCalls?: { fn: string; body: Record<string, unknown> }[]
   /** срок тарифа и пробный период в профиле (0016) */
   planUntil?: string | null
   planTrial?: boolean
@@ -134,6 +139,37 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
     if (path === '/auth/v1/logout') return route.fulfill({ status: 204 })
     if (path.endsWith('/rpc/get_my_usage')) return json({ ...db.usage, month: '2026-11-01' })
     if (path.endsWith('/rpc/is_admin')) return json(Boolean(db.isAdmin))
+    // оплата криптой (0029)
+    if (path === '/rest/v1/payment_settings') return db.pay ? json(db.pay) : json(null)
+    if (path === '/rest/v1/payment_invoices') {
+      const id = url.searchParams.get('id')?.replace(/^eq\./, '')
+      const list = db.invoices ?? []
+      if (id) return json(list.find((i) => i.id === id) ?? null)
+      return json(list.filter((i) => i.status === 'paid'))
+    }
+    if (path.endsWith('/rpc/create_invoice')) {
+      const b = body() as Record<string, unknown>
+      ;(db.payCalls ??= []).push({ fn: 'create_invoice', body: b })
+      if (!db.pay?.enabled) return json({ message: 'PAY_DISABLED', code: 'P0001' }, 400)
+      // как plan_price в базе: Pro $12, Pro Plus $19; 3 / 6 / 12 мес — скидка 5 / 10 / 15 %, до целого доллара
+      const months = Number(b.p_months)
+      const disc = { 1: 0, 3: 0.05, 6: 0.1, 12: 0.15 }[months as 1 | 3 | 6 | 12] ?? 0
+      const price = Math.round((b.p_plan === 'pro' ? 12 : 19) * months * (1 - disc))
+      const inv = {
+        id: `inv-${(db.invoices ?? []).length + 1}`, plan: b.p_plan, months, network: b.p_network, token: b.p_token,
+        amount: (price + 0.0047).toFixed(6), address: b.p_network === 'tron' ? db.pay.tron_address : db.pay.evm_address,
+        status: 'pending', created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 3600_000).toISOString(), paid_at: null, tx_hash: null, paid_until: null,
+      }
+      ;(db.invoices ??= []).push(inv)
+      return json(inv)
+    }
+    if (path.endsWith('/rpc/admin_list_payments')) return json({ invoices: db.invoices ?? [], orphans: db.orphans ?? [] })
+    if (path.endsWith('/rpc/admin_set_payment_settings') || path.endsWith('/rpc/admin_attach_transfer')) {
+      const b = body() as Record<string, unknown>
+      ;(db.payCalls ??= []).push({ fn: path.split('/').pop()!, body: b })
+      if (path.endsWith('settings')) db.pay = { tron_address: (b.p_tron as string) || null, evm_address: (b.p_evm as string) || null, enabled: Boolean(b.p_enabled) }
+      return json(null)
+    }
     if (path.endsWith('/rpc/admin_list_users')) return db.isAdmin ? json(db.adminUsers ?? []) : json({ message: 'NOT_ADMIN', code: '42501' }, 403)
     if (path.endsWith('/rpc/admin_set_plan') || path.endsWith('/rpc/admin_reset_usage') || path.endsWith('/rpc/admin_set_admin')) {
       ;(db.adminCalls ??= []).push({ fn: path.split('/').pop()!, body: body() })

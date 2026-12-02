@@ -48,6 +48,9 @@
   /* Живой глаз из кода в логотипе (22.11.2026, владелец — вариант A): плитка тёмная в обеих темах (на светлой глаз не виден),
      белок, радужка (центр → цвет → край), веко, зрачок, свечение. Простые #hex — их читает canvas (components/EyeMark) */
   --color-eye-tile: #141418;
+  /* QR-код оплаты (features/pay/QrCode): тёмные модули на белом в обеих темах — инвертированный QR многие кошельки не читают */
+  --color-qr-bg: #ffffff;
+  --color-qr-fg: #111114;
   --color-eye-sclera: #ecebf6;
   --color-eye-iris-core: #ece6ff;
   --color-eye-iris: #9880ff;
@@ -218,6 +221,9 @@
   --color-logo: var(--color-primary);
   /* глаз — на тёмной плитке и в светлой теме: те же цвета */
   --color-eye-tile: #141418;
+  /* QR-код оплаты (features/pay/QrCode): тёмные модули на белом в обеих темах — инвертированный QR многие кошельки не читают */
+  --color-qr-bg: #ffffff;
+  --color-qr-fg: #111114;
   --color-eye-sclera: #ecebf6;
   --color-eye-iris-core: #ece6ff;
   --color-eye-iris: #9880ff;

@@ -16,6 +16,7 @@ import { useMediaQuery } from '@/lib/useMediaQuery'
 import type { AdminUser, Plan } from '@/types/db'
 import { planInfo } from '@/lib/plans'
 import { SelectField } from '@/components/ui/Field'
+import { AdminPayments } from './AdminPayments'
 import { useAdminResetUsage, useAdminSetAdmin, useAdminSetPlan, useAdminUsers, useIsAdmin } from './api'
 
 const dateOnly = () => new Intl.DateTimeFormat(intlLocale(), { day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -204,6 +205,9 @@ export function AdminPage() {
         <Stat label={a.stats.month} value={formatNumber(totals.month, 0)} />
         <Stat label={a.stats.total} value={formatNumber(totals.total, 0)} />
       </section>
+
+      {/* оплата криптой: кошельки, счета, переводы без счёта (0029) */}
+      <AdminPayments />
 
       {status && <Alert tone={status.tone}>{status.text}</Alert>}
       {error && <Alert tone="error">{t.errors.loadFailed}</Alert>}
