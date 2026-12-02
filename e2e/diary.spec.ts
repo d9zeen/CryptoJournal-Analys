@@ -110,3 +110,21 @@ test('английский и тёмная тема: тексты примера
   await block.getByRole('tab', { name: 'Trade list' }).click()
   await expect(block.locator('[data-diary-count]')).toContainText('60')
 })
+
+test('окно примера — по экрану: от заголовка блока до низа окна помещается под шапкой на 1280×720, 1440×900, 1920×1080; на компьютере экраны — 85 %', async ({ page, db, isMobile }) => {
+  test.skip(isMobile, 'на телефоне окно фиксированной высоты, масштаб 100 %')
+  await fakeSupabase(page, db, { signedIn: false })
+  for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080]] as const) {
+    await page.setViewportSize({ width: w, height: h })
+    await page.goto('')
+    await page.locator('[data-diary-panel]').waitFor()
+    const fit = await page.evaluate(() => {
+      const h2 = document.querySelector('#inside h2')!.getBoundingClientRect()
+      const panel = document.querySelector('[data-diary-panel]')!.getBoundingClientRect()
+      return panel.bottom - h2.top
+    })
+    // 80px — шапка сайта (scroll-mt-20 у блока)
+    expect(fit, `${w}×${h}`).toBeLessThanOrEqual(h - 80)
+    await expect(page.locator('[data-diary-scale="0.85"]')).toHaveCount(1)
+  }
+})
