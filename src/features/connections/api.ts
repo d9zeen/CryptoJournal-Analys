@@ -153,6 +153,14 @@ export function useSyncing(id: string): boolean {
  * Синхронизация из браузера — с правами пользователя (RLS + 2FA).
  * announce — показать в окошке фоновых загрузок (кнопка «Обновить» и первая после подключения; автосинхронизация — тихо)
  */
+/**
+ * Когда подключение последний раз синхронизировалось в этой вкладке. Автосинхронизация берёт last_sync_at из кэша —
+ * сразу после подключения он ещё пустой, и та же история качалась второй раз (лишние запросы к бирже).
+ */
+const doneAt = new Map<string, number>()
+/** только что подключили — первую загрузку делает окно подключения («Мост»), автосинхронизация её не перехватывает */
+const firstSyncPending = new Set<string>()
+
 export function syncConnection(conn: Connection, remaining: () => Promise<number | null>, announce = false): Promise<SyncResult> {
   const activityId = `sync:${conn.id}`
   const show = () => announce && startActivity({ id: activityId, kind: 'sync', label: [exchangeName(conn.exchange, ''), conn.label].filter(Boolean).join(' · ') })
@@ -198,6 +206,8 @@ export function syncConnection(conn: Connection, remaining: () => Promise<number
     )
     .finally(() => {
       inFlight.delete(conn.id)
+      firstSyncPending.delete(conn.id)
+      doneAt.set(conn.id, Date.now())
       emitSyncing()
     })
   inFlight.set(conn.id, p)
@@ -261,6 +271,10 @@ export function useAddConnection() {
         }
       }
       args.onStage?.('checked')
+      if (!PORTFOLIO_ONLY.has(args.exchange)) {
+        firstSyncPending.add(connId)
+        window.setTimeout(() => firstSyncPending.delete(connId), 120_000) // на всякий случай: первая загрузка так и не началась
+      }
       return connId
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ['connections'] }),
@@ -311,6 +325,7 @@ export function useAutoSync() {
         const code = errorCodeOf(c.last_error)
         if (code && code.startsWith('KEY_')) return false // сломанный ключ — ждём, пока человек поправит
         if (!active.has(c.id)) return false // не по тарифу (Polymarket на Pro, сверх лимита, тариф закончился) — на паузе
+        if (firstSyncPending.has(c.id) || inFlight.has(c.id) || Date.now() - (doneAt.get(c.id) ?? 0) < AUTO_SYNC_MS) return false // только что качали в этой вкладке
         return !c.last_sync_at || Date.now() - Date.parse(c.last_sync_at) > AUTO_SYNC_MS
       })
       if (!due.length) return
