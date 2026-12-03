@@ -198,7 +198,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
     >
       <div className="relative grid place-items-center" style={{ width: Math.round(size * 1.3), height: size, maxWidth: '100%' }}>
         {kind === 'sample' && (
-          <span data-brain-sample className="pointer-events-none absolute left-2 top-2 z-10 rounded-full border border-border bg-surface/90 px-2.5 py-1 text-xs font-semibold text-muted">
+          <span data-brain-sample className="pointer-events-none absolute bottom-2 right-2 z-10 rounded-full border border-border bg-surface/90 px-2.5 py-1 text-xs font-semibold text-muted">
             {c.linked.sampleBadge}
           </span>
         )}
@@ -214,7 +214,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
               focus={focus}
               busy={refreshing}
               onOpenTrade={openTrade}
-              onRefresh={onRefresh}
+              onRefresh={kind === 'live' ? onRefresh : undefined}
               labels={{ scene: fmt(c.planet.scene, { range: rangeName(days).toLowerCase() }), refresh: c.planet.refresh, empty: c.planet.empty, enter: c.planet.enter, exit: c.planet.exit, wheel: c.planet.wheel }}
               onFail={() => setNoGl(true)}
               coins={coinOrder}

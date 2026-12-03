@@ -56,7 +56,8 @@ type Props = {
   focus: string | null
   busy: boolean
   onOpenTrade: (id: string) => void
-  onRefresh: () => void
+  /** «Обновить» в углу сцены; нет — кнопки нет (подключений нет: демо, свои сделки из файла, пример) */
+  onRefresh?: () => void
   labels: { scene: string; refresh: string; empty: string; enter: string; exit: string; wheel: string }
   /** WebGL недоступен — нарисовать запасной вариант */
   onFail?: () => void
@@ -1447,6 +1448,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
   return (
     <div ref={wrap} data-brain role="group" aria-label={labels.scene} className="relative overflow-hidden" style={{ width: W, height: size, maxWidth: '100%' }}>
       <BrainPlaceholder size={size} className={`absolute inset-0 transition-opacity duration-500 motion-reduce:transition-none ${ready ? 'opacity-0' : ''}`} />
+{onRefresh && (
       <button
         type="button"
         data-brain-refresh
@@ -1460,6 +1462,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
         </svg>
         {labels.refresh}
       </button>
+      )}
       {/* зайти внутрь «мозга» и обратно (то же — колесом мыши / двумя пальцами) */}
       {trades.length > 0 && (
         <button
