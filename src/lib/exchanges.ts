@@ -6,6 +6,7 @@ export const EXCHANGES = [
   { id: 'binance', name: 'Binance' },
   { id: 'bitget', name: 'Bitget' },
   { id: 'mexc', name: 'MEXC' },
+  { id: 'trading212', name: 'Trading 212' },
   { id: 'hyperliquid', name: 'Hyperliquid' },
   { id: 'polymarket', name: 'Polymarket' },
   { id: 'other', name: null },

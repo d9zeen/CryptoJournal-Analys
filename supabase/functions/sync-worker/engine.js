@@ -132,6 +132,7 @@ const FIELDS = {
 		"Market",
 		"Trading Pair",
 		"Pair",
+		"Ticker",
 		"Контракты",
 		"Контракт",
 		"Символ",
@@ -176,6 +177,8 @@ const FIELDS = {
 		"Position Size",
 		"Executed",
 		"Filled",
+		"No. of shares",
+		"Shares",
 		"Кол-во",
 		"Количество",
 		"Закрытое количество",
@@ -229,9 +232,11 @@ const FIELDS = {
 		"Avg Price",
 		"Average Price",
 		"Deal Price",
+		"Price / share",
 		"Цена",
 		"Цена исполнения"
 	],
+	fxRate: ["Exchange rate", "Курс обмена"],
 	value: [
 		"Exec Value",
 		"Filled Value",
@@ -257,6 +262,7 @@ const FIELDS = {
 		"P&L",
 		"PnL",
 		"Profit",
+		"Result",
 		"Закрытый P&L",
 		"Закрытые P&L",
 		"Закрытый PnL",
@@ -284,6 +290,7 @@ const FIELDS = {
 		"Fees",
 		"Total Fee",
 		"Commission",
+		"Currency conversion fee",
 		"Комиссия",
 		"Комиссии",
 		"Торговая комиссия"
@@ -487,6 +494,13 @@ function fillSign(raw) {
 	if (/buy|bid|покупк|купить|куплено|^b$|^bo$|^bc$|买/.test(s)) return 1;
 	if (/sell|ask|продаж|продать|продано|^s$|^so$|^sc$|卖/.test(s)) return -1;
 	return null;
+}
+/**
+* Строка выгрузки — не сделка: пополнение, вывод, дивиденд, проценты, обмен валюты, карта (Trading 212 и брокеры).
+* Такие строки пропускаем молча — это не ошибка файла.
+*/
+function isNonTradeRow(action) {
+	return /deposit|withdraw|dividend|interest|currency conversion|card (debit|credit)|cashback|spending|lending|transfer|stock split|пополнен|вывод|дивиденд|процент/i.test((action ?? "").trim());
 }
 /** Валюта комиссии: из отдельной колонки или из хвоста значения («0.0001BNB») */
 function feeCoinOf(feeCell, coinCell) {
@@ -1177,6 +1191,7 @@ function parseFills(table, mapping, { utcOffsetMinutes, market: marketChoice, si
 			detail,
 			warnings: []
 		});
+		if (isNonTradeRow(cell("side"))) return;
 		const symbol = normalizeSymbol(cell("symbol"));
 		if (!symbol) return fail("symbol");
 		if (/fund|фандинг|资金/i.test(cell("rowType") ?? "")) {
@@ -1200,6 +1215,8 @@ function parseFills(table, mapping, { utcOffsetMinutes, market: marketChoice, si
 		let price = n("price");
 		if ((price === null || price <= 0) && value && qtyRaw) price = market === "inverse" ? Math.abs(qtyRaw / value) : Math.abs(value / qtyRaw);
 		if (price === null || !(price > 0)) return fail("price", cell("price"));
+		const rate = n("fxRate");
+		if (rate !== null && rate > 0 && (n("price") ?? 0) > 0) price /= rate;
 		const qty = Math.abs(qtyRaw ?? (value !== null ? market === "inverse" ? value : value / price : 0));
 		if (!(qty > 0)) return fail("size");
 		const at = parseDateCell(cell("closeTime"), utcOffsetMinutes);
@@ -1440,7 +1457,8 @@ function detectMode(mapping) {
 	if (mapping.price >= 0) return "fills";
 	return null;
 }
-function makeParser(exchange, sideMeaning) {
+/** defaultMarket — рынок, если пользователь оставил «Определить по паре» (Trading 212: акции — только покупка / продажа, спот) */
+function makeParser(exchange, sideMeaning, defaultMarket) {
 	const required = (mode) => REQUIRED[mode ?? "positions"].map((r) => Array.isArray(r) ? r[0] : r);
 	return {
 		exchange,
@@ -1452,7 +1470,11 @@ function makeParser(exchange, sideMeaning) {
 			const mode = detectMode(mapping) ?? "positions";
 			return REQUIRED[mode].filter((r) => !(mode === "positions" && r === "side" && mapping.pnl >= 0)).filter((r) => Array.isArray(r) ? r.every((f) => mapping[f] < 0) : mapping[r] < 0).map((r) => Array.isArray(r) ? r[0] : r);
 		},
-		parse(table, mapping, options) {
+		parse(table, mapping, opts) {
+			const options = defaultMarket && opts.market === "auto" ? {
+				...opts,
+				market: defaultMarket
+			} : opts;
 			if (detectMode(mapping) === "fills") return parseFills(table, mapping, options, exchange);
 			const meaning = sideMeaningFromHeader(mapping.side >= 0 ? table.headers[mapping.side] : void 0, sideMeaning);
 			return parsePositions(table, mapping, options, exchange, meaning);

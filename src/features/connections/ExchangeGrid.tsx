@@ -29,6 +29,7 @@ export const EXCHANGE_CARDS: { id: string; methods: Method[]; mono: string; soon
   { id: 'evm', methods: ['wallet'], mono: 'EV' },
   { id: 'solana', methods: ['wallet'], mono: 'SO' },
   { id: 'mexc', methods: ['file'], mono: 'MX' },
+  { id: 'trading212', methods: ['file'], mono: 'T2' },
   { id: 'lighter', methods: [], soon: true, name: 'Lighter', mono: 'LT' },
   { id: 'other', methods: ['file'], mono: '…' },
 ]

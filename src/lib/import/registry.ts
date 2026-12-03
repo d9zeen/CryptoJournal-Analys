@@ -14,6 +14,7 @@ export const IMPORT_PARSERS: ImportParser[] = [
   makeParser('bitget', 'opening'),
   makeParser('mexc', 'opening'),
   makeParser('hyperliquid', 'opening'),
+  makeParser('trading212', 'opening', 'spot'), // акции: Market buy / sell, пополнения и дивиденды пропускаем
   makeParser('other', 'opening'),
 ]
 

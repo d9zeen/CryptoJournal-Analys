@@ -310,6 +310,25 @@ test.describe('импорт', () => {
     expect(db.imports[0]).toMatchObject({ exchange: 'binance', rows_imported: 2 })
   })
 
+  test('файл Trading 212: узнан по колонкам, пополнения и дивиденды пропущены, акции — спот', async ({ page, db }) => {
+    await fakeSupabase(page, db)
+    await page.goto('import')
+    const csv = [
+      'Action,Time,ISIN,Ticker,Name,Notes,ID,No. of shares,Price / share,Currency (Price / share),Exchange rate,Result,Currency (Result),Total,Currency (Total),Currency conversion fee,Currency (Currency conversion fee)',
+      'Deposit,2026-10-01 09:00:00,,,,,dep-1,,,,,,,1000.00,USD,,',
+      'Market buy,2026-10-02 15:31:10,US0378331005,AAPL,Apple,,EOF100,2,220.00,USD,1.00,,,440.00,USD,,',
+      'Dividend (Dividend),2026-10-05 10:00:00,US0378331005,AAPL,Apple,,,2,0.25,USD,1.00,,,0.43,USD,,',
+      'Market sell,2026-10-09 16:02:44,US0378331005,AAPL,Apple,,EOF101,2,231.50,USD,1.00,23.00,USD,463.00,USD,,',
+    ].join('\n')
+    await page.locator('input[type=file]').setInputFiles({ name: 'from_2026-10-01_to_2026-10-31.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+    await expect(page.getByLabel('Биржа').locator('option').first()).toHaveText('Авто: Trading 212')
+    await expect(page.getByText('Новых: 1')).toBeVisible()
+    await page.getByRole('button', { name: 'Импортировать 1' }).click()
+    await expect(page.getByText('Готово: импортировано сделок — 1.')).toBeVisible()
+    const rows = db.inserted.filter((x) => x.table === 'trades').flatMap((x) => x.body as Record<string, unknown>[])
+    expect(rows.map((r) => [r.symbol, r.side, r.exchange, r.market_type, r.pnl])).toEqual([['AAPL', 'long', 'trading212', 'spot', 23]])
+  })
+
   test('большой файл: при записи в базу — полоса прогресса «500 из 1 040 сделок» (по пачкам)', async ({ page, db }) => {
     db.usage = { plan: 'pro_plus', trades_created: 0, trade_limit: null }
     await fakeSupabase(page, db)

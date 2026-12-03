@@ -9,7 +9,7 @@
  */
 import { grossPnl, round, type MarketType, type Side } from '@/lib/calc/trade'
 import { parseDateCell, parseNumberCell, stableHash } from './values'
-import { bareSide, feeCoinOf, feeToUsd, fillSign, marketOf, normalizeSymbol, type ImportField } from './fields'
+import { bareSide, feeCoinOf, feeToUsd, fillSign, isNonTradeRow, marketOf, normalizeSymbol, type ImportField } from './fields'
 import type { CsvTable } from './csv'
 import type { ColumnMapping } from './mapping'
 import type { ImportedTrade, ParsedRow, ParseOptions, RowError, RowWarning } from './types'
@@ -123,6 +123,8 @@ export function parseFills(table: CsvTable, mapping: ColumnMapping<string>, { ut
     const n = (f: ImportField) => parseNumberCell(cell(f))
     const fail = (error: RowError, detail?: string) => out.push({ line, trade: null, error, detail, warnings: [] })
 
+    // пополнение, дивиденд, проценты (Trading 212 и брокеры) — не сделка и не ошибка: пропускаем
+    if (isNonTradeRow(cell('side'))) return
     const symbol = normalizeSymbol(cell('symbol'))
     if (!symbol) return fail('symbol')
     // строка фандинга (Bybit UTA: Filled Type = Funding) — не сделка: её сумму добавим к фандингу открытой позиции
@@ -144,6 +146,9 @@ export function parseFills(table: CsvTable, mapping: ColumnMapping<string>, { ut
     let price = n('price')
     if ((price === null || price <= 0) && value && qtyRaw) price = market === 'inverse' ? Math.abs(qtyRaw / value) : Math.abs(value / qtyRaw)
     if (price === null || !(price > 0)) return fail('price', cell('price'))
+    // цена в валюте инструмента (USD, пенсы GBX) — в валюту счёта, как и «Result» / «Total» (Trading 212)
+    const rate = n('fxRate')
+    if (rate !== null && rate > 0 && (n('price') ?? 0) > 0) price /= rate
     const qty = Math.abs(qtyRaw ?? (value !== null ? (market === 'inverse' ? value : value / price) : 0))
     if (!(qty > 0)) return fail('size')
     const at = parseDateCell(cell('closeTime'), utcOffsetMinutes)
