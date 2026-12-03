@@ -573,7 +573,7 @@ export const en: Dict = {
     qr: 'Wallet address QR code',
     networkWarn: 'Only on {network}. Funds sent on another network will not arrive.',
     exactStrong: 'Send the full amount, with every digit after the point. Send just {rounded} and your plan will not turn on by itself.',
-    exact: 'The digits after the point are how we know the payment is yours. Sending from an exchange? Make sure the amount received is {amount}: exchanges often take the fee out of the amount. If a different amount arrives, we turn the plan on by hand after checking, which can take a while.',
+    exact: 'The digits after the point are how we know the payment is yours. Sending from an exchange? Set the amount so that the amount received is {amount}: exchanges often take the network fee out of the amount. If the fee was taken anyway, no problem: we recognise the payment by its last digits and the plan turns on by itself. If much less arrives, we turn the plan on by hand after checking.',
     tailNote: 'The amount to send will have digits after the point — that is the tag of your payment. Send exactly that amount, without rounding.',
     waiting: 'Waiting for the transfer. We check the network every minute — you can close this window, your plan will turn on by itself.',
     left: 'Invoice valid for {time}',
