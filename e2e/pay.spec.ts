@@ -34,7 +34,7 @@ test('«Купить» Pro Plus на год в USDC BNB Chain: точная су
   await expect(dlg.locator('[data-pay-address]')).toHaveText(EVM)
   await expect(dlg.locator(`[data-qr="${EVM}"]`)).toBeVisible()
   await expect(dlg).toContainText('Только в сети BNB Chain (BEP-20)')
-  await expect(dlg.locator('[data-pay-exact]')).toContainText('Отправишь просто 194\u00a0USDC — подписка не включится сама')
+  await expect(dlg.locator('[data-pay-exact]')).toContainText('Отправите просто 194\u00a0USDC — подписка не включится сама')
   await expect(dlg).toContainText('Ждём перевод')
   expect(db.payCalls?.[0]).toMatchObject({ fn: 'create_invoice', body: { p_plan: 'pro_plus', p_months: 12, p_network: 'bsc', p_token: 'USDC' } })
   // сервер (pay-watcher) нашёл перевод и провёл счёт
@@ -57,7 +57,7 @@ test('ссылка из плашки «тариф заканчивается» (
   await expect(dlg.locator('[data-pay-address]')).toHaveText(TRON)
 })
 
-test('«Твоя подписка» (настройки → «Тариф»): «Продлить» и история оплат', async ({ page, db }) => {
+test('«Ваша подписка» (настройки → «Тариф»): «Продлить» и история оплат', async ({ page, db }) => {
   db.pay = { tron_address: TRON, evm_address: EVM, enabled: true }
   db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
   db.planUntil = new Date(Date.now() + 20 * 86_400_000).toISOString()

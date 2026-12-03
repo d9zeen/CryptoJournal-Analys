@@ -1048,6 +1048,35 @@ select pg_temp.check((select jsonb_array_length(admin_list_payments() -> 'orphan
 select admin_attach_transfer(:'tr2', :'inv2');
 reset role;
 select pg_temp.check((select status = 'paid' from payment_invoices where id = :'inv2') and (select plan = 'pro' from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'админ привязал — счёт оплачен, тариф Pro (другой тариф — от сегодня)');
+-- 0030: биржа удержала комиссию из суммы — тот же хвост, разница в целых центах до 2 USDT
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+select (create_invoice('pro_plus', 1, 'base', 'USDC')).id as inv4 \gset
+reset role;
+select amount as amt4 from payment_invoices where id = :'inv4' \gset
+select pg_temp.check(:'amt4'::numeric <> round(:'amt4'::numeric, 2), 'хвост счёта — не целые центы');
+select pg_temp.check(pay_record_transfer('base', 'USDC', 'tx-fee', 0, '0xfrom', '0x1111111111111111111111111111111111111111', :'amt4'::numeric - 1, null) = :'inv4', 'пришло на 1 USDC меньше (комиссия биржи), хвост тот же — счёт оплачен');
+select pg_temp.check((select plan = 'pro_plus' from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'с удержанной комиссией — Pro Plus включился');
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+select (create_invoice('pro', 1, 'base', 'USDC')).id as inv5 \gset
+set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
+select (create_invoice('pro', 1, 'base', 'USDC')).id as inv6 \gset
+reset role;
+select amount as amt5 from payment_invoices where id = :'inv5' \gset
+select amount as amt6 from payment_invoices where id = :'inv6' \gset
+select pg_temp.check((:'amt5'::numeric - :'amt6'::numeric) <> round(:'amt5'::numeric - :'amt6'::numeric, 2), 'у соседних счетов одной цены последние два знака хвоста разные');
+select pg_temp.check(pay_record_transfer('base', 'USDC', 'tx-big', 0, '0xfrom', '0x1111111111111111111111111111111111111111', :'amt6'::numeric - 2.5, null) is null, 'не хватает больше 2 USDC — ждёт админа');
+select pg_temp.check(pay_record_transfer('base', 'USDC', 'tx-round', 0, '0xfrom', '0x1111111111111111111111111111111111111111', 12, null) is null, 'ровно 12 без хвоста — не засчитывается');
+select pg_temp.check(pay_record_transfer('base', 'USDC', 'tx-odd', 0, '0xfrom', '0x1111111111111111111111111111111111111111', :'amt6'::numeric - 0.2875, null) is null, 'комиссия с хвостом (0,2875) — хвост сбит, ждёт админа');
+select pg_temp.check(pay_record_transfer('base', 'USDC', 'tx-fee6', 0, '0xfrom', '0x1111111111111111111111111111111111111111', :'amt6'::numeric - 0.8, null) = :'inv6', 'пришло на 0,8 меньше — нашёлся именно счёт B');
+select pg_temp.check((select status = 'pending' from payment_invoices where id = :'inv5'), 'счёт A при этом не тронут');
+-- два счёта с одинаковым хвостом рядом (старые, до 0030) — перевод не угадываем, отдаём админу
+insert into payment_invoices (user_id, plan, months, network, token, amount, address)
+values ('aaaaaaaa-0000-0000-0000-000000000001', 'pro', 1, 'base', 'USDT', 12.4321, '0x1111111111111111111111111111111111111111'),
+       ('bbbbbbbb-0000-0000-0000-000000000002', 'pro', 1, 'base', 'USDT', 13.4321, '0x1111111111111111111111111111111111111111');
+select pg_temp.check(pay_record_transfer('base', 'USDT', 'tx-amb', 0, '0xfrom', '0x1111111111111111111111111111111111111111', 12.9321, null) is null, 'подходят два счёта — не угадываем, ждёт админа');
+delete from payment_invoices where network = 'base' and token = 'USDT';
 -- гость не платит
 reset role;
 set role authenticated;

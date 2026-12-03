@@ -342,7 +342,7 @@ test('«Биржи»: без подключений — «Орбита» с ша
   db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
   await fakeSupabase(page, db)
   await page.goto('import')
-  await expect(page.locator('[data-empty-orbit]')).toContainText('Подключи первую биржу')
+  await expect(page.locator('[data-empty-orbit]')).toContainText('Подключите первую биржу')
   await expect(page.locator('[data-linked-orbit]')).toHaveCount(0)
   // подключаем Bybit — вместо шагов «как подключить» «Подключено: Bybit», на орбите Bybit подсвечен
   await page.locator('[data-exchange="bybit"]').click()

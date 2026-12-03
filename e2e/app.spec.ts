@@ -21,7 +21,7 @@ test.describe('вход', () => {
     await page.goto('register')
     await page.getByLabel('Email').fill('new@example.com')
     await page.getByLabel('Пароль', { exact: true }).fill('abc12')
-    await page.getByLabel('Повтори пароль').fill('abc12')
+    await page.getByLabel('Повторите пароль').fill('abc12')
     await page.getByRole('button', { name: 'Создать аккаунт' }).click()
     await expect(page.getByText('Пароль должен быть не короче 6 символов')).toBeVisible()
   })
@@ -60,7 +60,7 @@ test.describe('вход', () => {
     await expect(page).toHaveURL(/\/dashboard$/)
   })
 
-  test('регистрация с подтверждением почты: экран «Проверь почту», повторная отправка через 0:30', async ({ page, db }) => {
+  test('регистрация с подтверждением почты: экран «Проверьте почту», повторная отправка через 0:30', async ({ page, db }) => {
     db.confirmEmail = true
     await fakeSupabase(page, db, { signedIn: false })
     await page.clock.install()
@@ -69,10 +69,10 @@ test.describe('вход', () => {
     await page.getByLabel('Пароль', { exact: true }).fill('qwerty')
     // полоска надёжности только подсказывает: простой пароль из 6 символов разрешён
     await expect(page.getByText('Слабый')).toBeVisible()
-    await page.getByLabel('Повтори пароль').fill('qwerty')
+    await page.getByLabel('Повторите пароль').fill('qwerty')
     await page.getByRole('button', { name: 'Создать аккаунт' }).click()
     const box = page.locator('[data-check-email]')
-    await expect(box.getByRole('heading', { name: 'Проверь почту' })).toBeVisible()
+    await expect(box.getByRole('heading', { name: 'Проверьте почту' })).toBeVisible()
     await expect(box).toContainText('new@example.com')
     const resend = box.getByRole('button', { name: /Отправить ещё раз/ })
     await expect(resend).toBeDisabled()
@@ -91,7 +91,7 @@ test.describe('вход', () => {
     await page.goto('register')
     await page.getByLabel('Email').fill('new@example.com')
     await page.getByLabel('Пароль', { exact: true }).fill('qwerty12')
-    await page.getByLabel('Повтори пароль').fill('qwerty12')
+    await page.getByLabel('Повторите пароль').fill('qwerty12')
     await page.getByRole('button', { name: 'Создать аккаунт' }).click()
     await expect(page).toHaveURL(/\/dashboard$/)
     await expect(page.locator('[data-check-email]')).toHaveCount(0)
@@ -273,7 +273,7 @@ test.describe('дашборд и сделки', () => {
     await fakeSupabase(page, db)
     await page.goto('trades/new')
     await page.getByRole('button', { name: 'Сохранить сделку' }).click()
-    await expect(page.getByText('Исправь ошибки в форме.')).toBeVisible()
+    await expect(page.getByText('Исправьте ошибки в форме.')).toBeVisible()
 
     await page.getByLabel('Пара').fill('BTCUSDT')
     await page.getByLabel('Цена входа').fill('60000')
@@ -563,7 +563,7 @@ test('вкладка «Подписка»: карточки как на глав
   await expect(card('pro').locator('[data-price]')).toHaveText(/^12\s\$/)
   await expect(card('pro').locator('[data-period-line]')).toContainText('оплата помесячно')
   // текущий тариф отмечен; у Basic — неактивная надпись; у Pro Plus — «Купить»
-  await expect(card('pro').locator('[data-current]')).toContainText('Твой тариф')
+  await expect(card('pro').locator('[data-current]')).toContainText('Ваш тариф')
   await expect(card('free').getByText('Всегда бесплатно')).toBeVisible()
   if (!phone) await expect(page.getByText('Всё автоматически')).toBeVisible()
   await card('pro_plus').getByRole('button', { name: 'Купить' }).click()
@@ -613,8 +613,8 @@ test('первый вход: без сделок — шаги и живой пр
   db.trades = []
   await fakeSupabase(page, db)
   await page.goto('dashboard')
-  await expect(page.getByText('Начни за 2 минуты')).toBeVisible()
-  await expect(page.getByText('Так будет выглядеть твоя статистика')).toBeVisible()
+  await expect(page.getByText('Начните за 2 минуты')).toBeVisible()
+  await expect(page.getByText('Так будет выглядеть ваша статистика')).toBeVisible()
   // депозит в профиле уже указан — шаг отмечен; выбирать период пока не из чего
   await expect(page.getByLabel('Готово')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Всё время' })).toHaveCount(0)
@@ -635,7 +635,7 @@ test('стартовый экран можно открыть и при сдел
   db.trades = Array.from({ length: 3 }, (_, i) => makeTrade(i))
   await fakeSupabase(page, db)
   await page.goto('dashboard?welcome=1')
-  await expect(page.getByText('Начни за 2 минуты')).toBeVisible()
+  await expect(page.getByText('Начните за 2 минуты')).toBeVisible()
 })
 
 test('ключевые цифры: последние 10 сделок буквами W / L и счёт побед / поражений', async ({ page, db }) => {
@@ -716,7 +716,7 @@ test('пробный Pro Plus: в окошке тарифа у логотипа 
     await page.getByRole('button', { name: 'Тариф: Pro Plus' }).click()
     const menu = page.getByRole('dialog', { name: 'Тариф' })
     await expect(menu.locator('[data-plan-term]')).toContainText('Pro Plus — пробный, осталось 2 дня')
-    await expect(menu.getByText('Твой тариф')).toBeVisible()
+    await expect(menu.getByText('Ваш тариф')).toBeVisible()
     await expect(menu.getByRole('link', { name: /^Pro 12\s\$/ })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(menu).toBeHidden()
@@ -853,7 +853,7 @@ test('«Биржи»: файл — одной строкой под сеткой
   await fakeSupabase(page, db)
   await page.goto('import')
   const line = page.locator('[data-file-line]')
-  await expect(line).toContainText('Перетащи файл с любой биржи в любое место страницы или выбери')
+  await expect(line).toContainText('Перетащите файл с любой биржи в любое место страницы или выберите')
   // старых блоков нет: «Где взять файл» — в панели биржи, история — по кнопке
   await expect(page.getByText('Где взять файл на бирже?')).toHaveCount(0)
   await expect(page.locator('[data-history]')).toHaveCount(0)
@@ -871,7 +871,7 @@ test('«Биржи»: файл — одной строкой под сеткой
   })
   await page.locator('[data-exchanges]').dispatchEvent('dragover', { dataTransfer: dt })
   await expect(page.locator('[data-drop-overlay]')).toBeVisible()
-  await expect(page.locator('[data-drop-overlay]')).toContainText('Отпусти файл — биржу и колонки определим сами')
+  await expect(page.locator('[data-drop-overlay]')).toContainText('Отпустите файл — биржу и колонки определим сами')
 })
 
 test('«Разбор»: Long / Short — вкладкой (в шапке сводки нет), строка-вывод, полоска PnL от середины', async ({ page, db }) => {
@@ -926,7 +926,7 @@ test('настройки: «Светлая» первой, оплата не в�
   await expect(page).toHaveURL(/\/settings#plan$/)
   const pay = page.locator('[data-pay-box]')
   await expect(pay).toContainText('Оплата на сайте скоро появится.')
-  await expect(pay).toContainText(/Сейчас у тебя пробный Pro Plus до \d{2}\.\d{2}\.\d{4}\./)
+  await expect(pay).toContainText(/Сейчас у вас пробный Pro Plus до \d{2}\.\d{2}\.\d{4}\./)
   await expect(page.getByText(/владелец/)).toHaveCount(0)
   await page.getByRole('tab', { name: 'Данные' }).click()
   const del = page.getByRole('button', { name: 'Удалить аккаунт…' })
