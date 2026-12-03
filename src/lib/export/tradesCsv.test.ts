@@ -47,6 +47,10 @@ describe('csvCell', () => {
   })
   it('текст-формулы для Excel обезврежены', () => {
     expect(csvCell('=HYPERLINK("x")', true)).toBe(`"'=HYPERLINK(""x"")"`)
+    // формула под видом числа с минусом (DDE) — экранируется; просто число — нет
+    expect(csvCell("-2+3+cmd|' /C calc'!A0", true)).toBe("'-2+3+cmd|' /C calc'!A0")
+    expect(csvCell('-1.5', true)).toBe('-1.5')
+    expect(csvCell('- плохой вход', true)).toBe("'- плохой вход")
     expect(csvCell('+7', true)).toBe("'+7")
     expect(csvCell('-cmd', true)).toBe("'-cmd")
     expect(csvCell('-5% стоп', true)).toBe('-5% стоп')

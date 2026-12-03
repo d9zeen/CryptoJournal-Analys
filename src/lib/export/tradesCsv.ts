@@ -20,12 +20,13 @@ export const CSV_COLUMNS = [
   'setup', 'emotion', 'mistakes', 'note', 'source', 'external_id', 'created_at',
 ] as const
 
-/** Ячейка CSV: кавычки при необходимости; текст, похожий на формулу (=, +, @), экранируем апострофом. */
+/** Ячейка CSV: кавычки при необходимости; текст, похожий на формулу (=, +, -, @, таб, CR), экранируем апострофом. */
 export function csvCell(value: unknown, isText = false): string {
   if (value === null || value === undefined) return ''
   let s = String(value)
   if (isText && /^[=+@\t\r]/.test(s)) s = `'${s}`
-  if (isText && /^-/.test(s) && !/^-?\d/.test(s)) s = `'${s}`
+  // минус: «-cmd» — экранируем; «-5% стоп» — обычная заметка, оставляем; но «-2+3+cmd|' /C calc'!A0» (минус, цифра и знаки формулы) — экранируем
+  if (isText && /^-/.test(s) && (!/^-?\d/.test(s) || /[=+|!()@*/]/.test(s))) s = `'${s}`
   return /[";\r\n]|^\s|\s$/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
