@@ -338,12 +338,34 @@ test('Мост: подключение Bybit из карточки — шаги 
   await expect(page.locator('[data-exchange="bybit"]')).toContainText('Подключена')
 })
 
-test('«Биржи»: без подключений — «Орбита» с шагами, с подключением — та же «Орбита»: биржа подсвечена, списка справа нет; синхронизация — луч по рамке и мерцающий текст', async ({ page, db }) => {
+test('«Биржи»: без подключений, но со сделками из файла — мозг из своих сделок; на Basic вместо кнопки — строка про тариф', async ({ page, db }) => {
+  db.trades = [makeTrade(1, { exchange: 'bybit' }), makeTrade(2, { exchange: 'mexc' })]
+  await fakeSupabase(page, db)
+  await page.goto('import')
+  const block = page.locator('[data-linked-orbit]')
+  await expect(block).toHaveAttribute('data-brain-mode', 'own')
+  await expect(block).toContainText('Мозг из ваших сделок')
+  await expect(block.locator('[data-brain-sample]')).toHaveCount(0)
+  await expect(block.locator('[data-brain-stats]')).toContainText('2')
+  await expect(block.locator('[data-brain-ex]')).toHaveCount(2)
+  await block.locator('[data-brain-ex="bybit"]').focus()
+  await expect(block.locator('[data-brain-ex="bybit"]')).toContainText('файлом или вручную')
+  await expect(block.getByRole('button', { name: 'Подключить биржу' })).toHaveCount(0)
+  await expect(block).toContainText('Pro')
+})
+
+test('«Биржи»: без подключений и сделок — мозг-пример, с подключением — мозг из сделок: биржа в списке; синхронизация — луч по рамке и мерцающий текст', async ({ page, db }) => {
   db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
   await fakeSupabase(page, db)
   await page.goto('import')
-  await expect(page.locator('[data-empty-orbit]')).toContainText('Подключите первую биржу')
-  await expect(page.locator('[data-linked-orbit]')).toHaveCount(0)
+  // владелец 03.12.2026 «мозг у всех»: сделок нет — пример на выдуманных сделках с пометкой, кнопка «Подключить биржу»
+  const sample = page.locator('[data-linked-orbit]')
+  await expect(sample).toHaveAttribute('data-brain-mode', 'sample')
+  await expect(sample).toContainText('Так будет выглядеть ваш мозг')
+  await expect(sample.locator('[data-brain-sample]')).toHaveText('Пример на выдуманных сделках')
+  await expect(sample.locator('[data-brain-stats]')).toContainText('60')
+  await expect(sample.locator('[data-planet-legend]')).toHaveCount(0)
+  await expect(sample.getByRole('button', { name: 'Подключить биржу' })).toBeVisible()
   // подключаем Bybit — вместо шагов «как подключить» «Подключено: Bybit», на орбите Bybit подсвечен
   await page.locator('[data-exchange="bybit"]').click()
   const panel = page.getByRole('dialog', { name: 'Bybit' })
@@ -352,8 +374,9 @@ test('«Биржи»: без подключений — «Орбита» с ша
   await panel.getByRole('button', { name: 'Подключить', exact: true }).click()
   await expect(panel.locator('[data-bridge]')).toHaveAttribute('data-stage', 'done', { timeout: 20_000 })
   await page.keyboard.press('Escape')
-  await expect(page.locator('[data-empty-orbit]')).toHaveCount(0)
   const block = page.locator('[data-linked-orbit]')
+  await expect(block).toHaveAttribute('data-brain-mode', 'live')
+  await expect(block.locator('[data-brain-sample]')).toHaveCount(0)
   await expect(block).toContainText('Подключено: Bybit')
   await expect(block.locator('[data-linked]')).toHaveCount(0)
   await expect(block.locator('[data-brain-ex="bybit"]')).toHaveCount(1)

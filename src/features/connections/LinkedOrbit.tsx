@@ -5,11 +5,13 @@
  *    Пока грузятся сделки и сцена — тихая заготовка (BrainPlaceholder); плоская «Орбита» — только если WebGL нет;
  *    Нажал на подпись монеты в сцене — мозг поворачивается к её доле, справа карточка монеты (сделки, винрейт, результат) и «Весь мозг».
  *  - демо-счёт (гость, подключений нет; владелец 01.12.2026): тот же мозг из демо-сделок, справа — «Мозг из сделок демо-счёта» и биржи из сделок, без статуса ключа.
+ *  - подключений нет (владелец 03.12.2026: «мозг у всех»): есть сделки (файлом / вручную) — мозг из них («Мозг из ваших сделок»);
+ *    сделок нет — пример на выдуманных сделках (diaryTrades, как на главной) с пометкой в сцене, нейрон не открывается; кнопка — «Подключить биржу» (на Basic — строка про тариф).
  *  - справа — «Подключено: Bybit, OKX…», как приходят сделки, итог за 30 дней, список подключённых бирж (точка статуса; наведение — горят
  *    только сделки этой биржи и виден статус, нажатие — панель биржи) и «Подключить ещё».
  * Проблемы с ключом — строками под блоком (ConnectionsCard).
  */
-import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { fmt, useT } from '@/i18n'
 import { exchangeName } from '@/lib/exchanges'
@@ -28,6 +30,7 @@ import type { BrainTrade } from '@/components/fx/TradeBrain3D'
 import { useTrades } from '@/features/trades/api'
 import { useProfile } from '@/features/settings/api'
 import { coinIconUrl, useCoins } from '@/features/portfolio/api'
+import { diaryTrades } from '@/features/landing/diary/data'
 import { errorCodeOf, type Connection } from './api'
 
 /** все сделки за всё время — для порядка монет (доли в мозге стоят на своих местах при любом диапазоне) */
@@ -50,8 +53,13 @@ type Props = {
   /** «Обновить» в сцене — все работающие подключения */
   onRefresh: () => void
   refreshing: boolean
-  /** демо-счёт (гость): подключений нет — мозг из демо-сделок, биржи справа — из самих сделок, без статуса ключа */
-  demo?: boolean
+  /**
+   * live — есть подключения; demo — гость демо-счёта (мозг из демо-сделок);
+   * none — подключений нет: мозг из своих сделок (файлом / вручную), а если их нет — пример на выдуманных сделках
+   */
+  mode?: 'live' | 'demo' | 'none'
+  /** кнопка внизу вместо «Подключить ещё» (none: «Подключить биржу» или строка про тариф) */
+  cta?: ReactNode
 }
 
 /** BTCUSDT → BTC, ETH-USDT-SWAP → ETH, Polymarket — начало вопроса */
@@ -63,7 +71,7 @@ function shortLabel(symbol: string, title?: string | null): string {
 
 /** 1000PEPE → PEPE, kPEPE → PEPE: множитель в тикере бирж — не часть монеты */
 
-export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, demo = false }: Props) {
+export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, mode = 'live', cta }: Props) {
   const t = useT()
   const c = t.connections
   const navigate = useNavigate()
@@ -79,13 +87,22 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
   const [days, setDays] = useState<RangeDays>(0) // владелец 26.11.2026: «все сделки за всё время»
   const range = useMemo(() => ({ from: days ? new Date(Date.now() - days * 86_400_000).toISOString() : null, to: null }), [days])
   const rangeName = (d: RangeDays) => (d === 7 ? c.planet.ranges.week : d === 30 ? c.planet.ranges.month : d === 90 ? c.planet.ranges.quarter : d === 365 ? c.planet.ranges.year : c.planet.ranges.all)
-  const { data: trades } = useTrades(range)
+  const { data: realTrades } = useTrades(range)
+  const { data: realAll } = useTrades(ALL_TIME)
+  // подключений и сделок нет — пример на выдуманных сделках (те же 60, что на главной); диапазон — по закрытию
+  const sampleAll = useMemo(() => (mode === 'none' && realAll?.length === 0 ? diaryTrades() : null), [mode, realAll])
+  const kind = mode === 'live' ? 'live' : mode === 'demo' ? 'demo' : sampleAll ? 'sample' : 'own'
+  const pending = mode === 'none' && realAll === undefined
+  const allTrades = sampleAll ?? realAll
+  const trades = useMemo(
+    () => (sampleAll ? sampleAll.filter((tr) => !range.from || (tr.exit_at !== null && tr.exit_at >= range.from)) : realTrades),
+    [sampleAll, realTrades, range.from],
+  )
   const loading = trades === undefined
-  const { data: allTrades } = useTrades(ALL_TIME)
-  // одна биржа двумя ключами — одна; в порядке подключения; в демо подключений нет — биржи из демо-сделок
+  // одна биржа двумя ключами — одна; в порядке подключения; без подключений (демо, свои сделки, пример) — биржи из самих сделок
   const ids = useMemo(
-    () => (demo ? [...new Set((allTrades ?? []).map((tr) => tr.exchange))] : [...new Set(conns.map((cn) => cn.exchange))]),
-    [demo, allTrades, conns],
+    () => (kind !== 'live' ? [...new Set((allTrades ?? []).map((tr) => tr.exchange))] : [...new Set(conns.map((cn) => cn.exchange))]),
+    [kind, allTrades, conns],
   )
   const lit = useMemo(() => new Set(ids), [ids])
   const names = ids.slice(0, 3).map((ex) => exchangeName(ex, ex)).join(', ') + (ids.length > 3 ? ` ${fmt(c.linked.more, { n: ids.length - 3 })}` : '')
@@ -155,26 +172,39 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
       const ago = last ? now - last : null
       const when = ago === null ? c.neverSynced : ago < 60_000 ? c.updatedNow : fmt(c.updatedAgo, { ago: formatDuration(ago) })
       const name = ex === 'evm' ? 'EVM' : ex === 'solana' ? 'Solana' : exchangeName(ex, ex)
-      if (demo) return { ex, name, error: false, status: c.linked.demoStatus }
+      if (kind === 'demo') return { ex, name, error: false, status: c.linked.demoStatus }
+      if (kind === 'own') return { ex, name, error: false, status: c.linked.ownStatus }
+      if (kind === 'sample') return { ex, name, error: false, status: c.linked.sampleStatus }
       return { ex, name, error, status: error ? c.planet.error : `${c.status.ok} · ${when.charAt(0).toLowerCase()}${when.slice(1)}` }
     })
-  }, [ids, conns, c, demo])
+  }, [ids, conns, c, kind])
 
   // высота сцены (ширина — ×1,3); на телефоне — по ширине экрана
   const phoneW = typeof window === 'undefined' ? 390 : window.innerWidth
   const size = huge ? 540 : wide ? 460 : mid ? 380 : Math.min(320, Math.floor((phoneW - 80) / 1.3))
   const flat = <Orbit size={wide ? 380 : mid ? 320 : 250} lit={lit} />
-  const openTrade = useCallback((id: string) => navigate(`/trades/${id}`), [navigate])
+  // в примере сделок в базе нет — нейрон только показывает карточку
+  const openTrade = useCallback((id: string) => (kind === 'sample' ? undefined : navigate(`/trades/${id}`)), [navigate, kind])
+  const title = kind === 'demo' ? c.linked.demoTitle : kind === 'own' ? c.linked.ownTitle : kind === 'sample' ? c.linked.sampleTitle : fmt(c.linked.title, { names })
+  const text = kind === 'demo' ? c.linked.demoText : kind === 'own' ? c.linked.ownText : kind === 'sample' ? c.linked.sampleText : pro ? c.linked.textPro : c.linked.textFree
+  const listTitle = kind === 'demo' ? c.linked.demoList : kind === 'own' ? c.linked.ownList : kind === 'sample' ? c.linked.sampleList : c.planet.list
+  const hint = kind === 'sample' ? (mid ? c.linked.sampleHint : c.linked.sampleHintTouch) : mid ? c.planet.hint : c.planet.hintTouch
 
   return (
     <div
       data-linked-orbit
+      data-brain-mode={pending ? 'pending' : kind}
       className="grid items-center justify-items-center gap-4 rounded-xl border border-border bg-surface px-4 py-4 sm:px-8 md:grid-cols-[auto_minmax(0,24rem)] md:justify-center md:justify-items-start md:gap-8 xl:gap-12 xl:py-6"
     >
-      <div className="grid place-items-center" style={{ width: Math.round(size * 1.3), height: size, maxWidth: '100%' }}>
+      <div className="relative grid place-items-center" style={{ width: Math.round(size * 1.3), height: size, maxWidth: '100%' }}>
+        {kind === 'sample' && (
+          <span data-brain-sample className="pointer-events-none absolute bottom-2 right-2 z-10 rounded-full border border-border bg-surface/90 px-2.5 py-1 text-xs font-semibold text-muted">
+            {c.linked.sampleBadge}
+          </span>
+        )}
         {noGl ? (
           flat
-        ) : trades === undefined ? (
+        ) : trades === undefined || pending ? (
           <BrainPlaceholder size={size} />
         ) : (
           <Suspense fallback={<BrainPlaceholder size={size} />}>
@@ -184,7 +214,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
               focus={focus}
               busy={refreshing}
               onOpenTrade={openTrade}
-              onRefresh={onRefresh}
+              onRefresh={kind === 'live' ? onRefresh : undefined}
               labels={{ scene: fmt(c.planet.scene, { range: rangeName(days).toLowerCase() }), refresh: c.planet.refresh, empty: c.planet.empty, enter: c.planet.enter, exit: c.planet.exit, wheel: c.planet.wheel }}
               onFail={() => setNoGl(true)}
               coins={coinOrder}
@@ -196,8 +226,17 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
       </div>
       <div className="flex w-full max-w-xl flex-col gap-4 md:max-w-none">
         <div className="flex flex-col gap-2 text-center md:text-left">
-          <p className="font-display text-xl font-semibold xl:text-2xl">{demo ? c.linked.demoTitle : fmt(c.linked.title, { names })}</p>
-          <p className="text-sm text-muted">{demo ? c.linked.demoText : pro ? c.linked.textPro : c.linked.textFree}</p>
+          {pending ? (
+            <>
+              <Skeleton className="mx-auto h-7 w-64 rounded-md md:mx-0" />
+              <Skeleton className="mx-auto h-10 w-full max-w-sm rounded-md md:mx-0" />
+            </>
+          ) : (
+            <>
+              <p className="font-display text-xl font-semibold xl:text-2xl">{title}</p>
+              <p className="text-sm text-muted">{text}</p>
+            </>
+          )}
         </div>
         {/* итог за 30 дней — числа догоняют, когда приходят новые сделки */}
         {/* диапазон спирали и итога */}
@@ -257,7 +296,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
           </div>
         )}
         <div className="border-t border-border pt-3">
-          <p className="mb-1 text-xs text-muted">{demo ? c.linked.demoList : c.planet.list}</p>
+          <p className="mb-1 text-xs text-muted">{listTitle}</p>
           <ul onPointerLeave={() => setFocus(null)}>
             {rows.map((r) => (
               <li key={r.ex}>
@@ -273,7 +312,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
                 >
                   <span className="relative size-6">
                     <ExchangeLogo id={r.ex} className="size-6 rounded-md" />
-                    {!demo && <span aria-hidden className={`absolute -right-1 -top-1 size-2.5 rounded-full border-2 border-surface ${r.error ? 'bg-down' : 'bg-up'}`} />}
+                    {kind === 'live' && <span aria-hidden className={`absolute -right-1 -top-1 size-2.5 rounded-full border-2 border-surface ${r.error ? 'bg-down' : 'bg-up'}`} />}
                   </span>
                   <span className="text-sm font-semibold">{r.name}</span>
                   <span className="truncate text-right text-xs text-muted">
@@ -289,7 +328,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
             ))}
           </ul>
         </div>
-        {!demo && (
+        {kind === 'live' && (
         <ul data-planet-legend className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted md:justify-start">
           <li className="flex items-center gap-1.5">
             <span className="size-2 rounded-full bg-up" aria-hidden />
@@ -301,10 +340,12 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
           </li>
         </ul>
         )}
-        <p data-planet-hint className="text-center text-xs text-muted md:text-left">{mid ? c.planet.hint : c.planet.hintTouch}</p>
-        <Button variant="secondary" className="self-center md:self-start" onClick={onAdd}>
-          {demo ? c.linked.demoCta : c.linked.cta}
-        </Button>
+        <p data-planet-hint className="text-center text-xs text-muted md:text-left">{hint}</p>
+        {cta ?? (
+          <Button variant="secondary" className="self-center md:self-start" onClick={onAdd}>
+            {kind === 'demo' ? c.linked.demoCta : c.linked.cta}
+          </Button>
+        )}
       </div>
     </div>
   )
