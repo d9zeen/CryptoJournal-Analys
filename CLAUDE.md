@@ -74,7 +74,9 @@ src/
                        universal.ts (движок) → positions.ts (закрытые позиции) | fills.ts (история исполнений → сделки),
                        pnl.ts, plan.ts (новые/дубли/лимит), registry.ts (список бирж) + тесты.
                        Trading 212 (акции, 03.12.2026): makeParser('trading212', 'opening', 'spot') — рынок по умолчанию спот; строки-не-сделки (пополнение, дивиденд, проценты) — isNonTradeRow, молча;
-                       цена / «Exchange rate» (fxRate) — в валюту счёта, как Result; «График сделки» для trading212 скрыт (свечей акций нет)
+                       цена / «Exchange rate» (fxRate) — в валюту счёта, как Result (делить или умножать — по Total); «График сделки» для trading212 скрыт (свечей акций нет).
+                       CFD-счёт (файл владельца): Record Type — берём только «Closed position» (positions.ts, byRecord), Units / Average price / Close price / Total result / Overnight interest,
+                       рынок linear (XAUUSD не инверсный), суммы в валюте счёта → в валюту инструмента ($) по Exchange rate, время «2026-02-22 23:05:11+00:00» (values.ts)
   lib/export/          выгрузка сделок в CSV (+ тесты); features/settings/dataApi.ts — выгрузка и удаление аккаунта
   components/ui/       базовые компоненты (Button, Input, Card, Alert, Spinner, ConfirmDialog — окно подтверждения на <dialog>); components/FormActions — «Отмена / Сохранить» внизу формы справа (активны только при изменениях)
   layout/AppLayout.tsx верхняя полоса меню (от 768px; левой панели нет с 15.11.2026, образец — 21st.dev tubelight-navbar, «капсула» — выбор владельца):

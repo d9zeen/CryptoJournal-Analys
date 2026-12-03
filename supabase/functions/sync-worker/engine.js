@@ -179,6 +179,7 @@ const FIELDS = {
 		"Filled",
 		"No. of shares",
 		"Shares",
+		"Units",
 		"Кол-во",
 		"Количество",
 		"Закрытое количество",
@@ -251,6 +252,7 @@ const FIELDS = {
 		"Сумма исполнения"
 	],
 	pnl: [
+		"Total result",
 		"Closed P&L",
 		"Closed PnL",
 		"Realized Profit",
@@ -307,11 +309,13 @@ const FIELDS = {
 		"Funding Fee",
 		"Funding",
 		"Funding Fees",
+		"Overnight interest",
 		"Фандинг",
 		"Комиссия за финансирование",
 		"Ставка финансирования"
 	],
 	rowType: [
+		"Record Type",
 		"Filled Type",
 		"Fill Type",
 		"Exec Type",
@@ -337,6 +341,7 @@ const FIELDS = {
 		"Кредитное плечо"
 	],
 	openTime: [
+		"Date opened",
 		"Open Time",
 		"Opening Time",
 		"Opened Time",
@@ -347,6 +352,7 @@ const FIELDS = {
 		"Время входа"
 	],
 	closeTime: [
+		"Date closed",
 		"Trade Time",
 		"Close Time",
 		"Closing Time",
@@ -562,6 +568,12 @@ function parseDateCell(raw, offsetMinutes = 0) {
 	if (/^\d{10}(\d{3})?$/.test(s)) {
 		const ms = s.length === 13 ? Number(s) : Number(s) * 1e3;
 		return new Date(ms).toISOString();
+	}
+	const spaced = /^(\d{4}-\d{2}-\d{2}) (\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(Z|[+-]\d{2}):?(\d{2})?$/i.exec(s);
+	if (spaced) {
+		const tz = spaced[3].toUpperCase() === "Z" ? "Z" : `${spaced[3]}:${spaced[4] ?? "00"}`;
+		const d = /* @__PURE__ */ new Date(`${spaced[1]}T${spaced[2].padStart(spaced[2].indexOf(":") === 1 ? spaced[2].length + 1 : 0, "0")}${tz}`);
+		return Number.isNaN(d.getTime()) ? null : d.toISOString();
 	}
 	if (/T.*(Z|[+-]\d{2}:?\d{2})$/i.test(s)) {
 		const d = new Date(s);
@@ -984,7 +996,12 @@ function sideFromPnl(grossLong, pnl, fees) {
 function parsePositions(table, mapping, { utcOffsetMinutes, market: marketChoice }, exchange, sideMeaning) {
 	const seen = /* @__PURE__ */ new Map();
 	const has = (f) => mapping[f] >= 0;
-	return table.rows.map((row, i) => {
+	const byRecord = has("rowType") && normalizeHeader(table.headers[mapping.rowType]) === "recordtype";
+	return table.rows.flatMap((row, i) => {
+		if (byRecord && !/closed position/i.test(row[mapping.rowType] ?? "")) return [];
+		return [parseRow(row, i)];
+	});
+	function parseRow(row, i) {
 		const line = i + 2;
 		const cell = (f) => has(f) ? row[mapping[f]] : void 0;
 		const n = (f) => parseNumberCell(cell(f));
@@ -1028,8 +1045,6 @@ function parsePositions(table, mapping, { utcOffsetMinutes, market: marketChoice
 			entryAt = parsed;
 		} else warnings.push("noEntryTime");
 		if (entryAt > exitAt) return fail("time");
-		const funding = (n("funding") ?? 0) * coinToUsd;
-		const pnlFile = n("pnl");
 		const gross = grossPnl({
 			marketType: market,
 			side,
@@ -1037,6 +1052,15 @@ function parsePositions(table, mapping, { utcOffsetMinutes, market: marketChoice
 			exitPrice,
 			sizeUsd
 		});
+		const rate = n("fxRate");
+		let toInstr = (x) => x;
+		if (rate !== null && rate > 0 && Math.abs(rate - 1) > 1e-9) {
+			const filePnl = n("pnl") !== null ? n("pnl") - (n("funding") ?? 0) : gross * rate;
+			toInstr = Math.abs(gross * rate - filePnl) <= Math.abs(gross / rate - filePnl) ? (x) => x / rate : (x) => x * rate;
+		}
+		const funding = toInstr(n("funding") ?? 0) * coinToUsd;
+		const pnlRaw = n("pnl");
+		const pnlFile = pnlRaw === null ? null : toInstr(pnlRaw);
 		const hasFeeCols = has("openFee") || has("closeFee") || has("fee");
 		let fee = 0;
 		if (hasFeeCols) {
@@ -1097,7 +1121,7 @@ function parsePositions(table, mapping, { utcOffsetMinutes, market: marketChoice
 			error: null,
 			warnings
 		};
-	});
+	}
 }
 
 // src/lib/import/fills.ts
@@ -1216,7 +1240,10 @@ function parseFills(table, mapping, { utcOffsetMinutes, market: marketChoice, si
 		if ((price === null || price <= 0) && value && qtyRaw) price = market === "inverse" ? Math.abs(qtyRaw / value) : Math.abs(value / qtyRaw);
 		if (price === null || !(price > 0)) return fail("price", cell("price"));
 		const rate = n("fxRate");
-		if (rate !== null && rate > 0 && (n("price") ?? 0) > 0) price /= rate;
+		if (rate !== null && rate > 0 && Math.abs(rate - 1) > 1e-9 && (n("price") ?? 0) > 0) {
+			const perUnit = value && qtyRaw ? Math.abs(value / qtyRaw) : null;
+			price = perUnit !== null && Math.abs(price * rate - perUnit) < Math.abs(price / rate - perUnit) ? price * rate : price / rate;
+		}
 		const qty = Math.abs(qtyRaw ?? (value !== null ? market === "inverse" ? value : value / price : 0));
 		if (!(qty > 0)) return fail("size");
 		const at = parseDateCell(cell("closeTime"), utcOffsetMinutes);
@@ -1457,12 +1484,16 @@ function detectMode(mapping) {
 	if (mapping.price >= 0) return "fills";
 	return null;
 }
-/** defaultMarket — рынок, если пользователь оставил «Определить по паре» (Trading 212: акции — только покупка / продажа, спот) */
-function makeParser(exchange, sideMeaning, defaultMarket) {
+/**
+* extra.market — рынок для каждого вида выгрузки, если пользователь оставил «Определить по паре»
+* (Trading 212: история акций — спот, закрытые позиции CFD — linear: Units × цена, XAUUSD не инверсный).
+* extra.fields — свои синонимы колонок биржи (иначе общие FIELDS).
+*/
+function makeParser(exchange, sideMeaning, extra = {}) {
 	const required = (mode) => REQUIRED[mode ?? "positions"].map((r) => Array.isArray(r) ? r[0] : r);
 	return {
 		exchange,
-		fields: FIELDS,
+		fields: extra.fields ?? FIELDS,
 		timeField: "closeTime",
 		mode: detectMode,
 		required,
@@ -1471,11 +1502,13 @@ function makeParser(exchange, sideMeaning, defaultMarket) {
 			return REQUIRED[mode].filter((r) => !(mode === "positions" && r === "side" && mapping.pnl >= 0)).filter((r) => Array.isArray(r) ? r.every((f) => mapping[f] < 0) : mapping[r] < 0).map((r) => Array.isArray(r) ? r[0] : r);
 		},
 		parse(table, mapping, opts) {
-			const options = defaultMarket && opts.market === "auto" ? {
+			const mode = detectMode(mapping) ?? "positions";
+			const forced = extra.market?.[mode];
+			const options = forced && opts.market === "auto" ? {
 				...opts,
-				market: defaultMarket
+				market: forced
 			} : opts;
-			if (detectMode(mapping) === "fills") return parseFills(table, mapping, options, exchange);
+			if (mode === "fills") return parseFills(table, mapping, options, exchange);
 			const meaning = sideMeaningFromHeader(mapping.side >= 0 ? table.headers[mapping.side] : void 0, sideMeaning);
 			return parsePositions(table, mapping, options, exchange, meaning);
 		}

@@ -16,12 +16,22 @@ export function detectMode(mapping: ColumnMapping<string>): ImportMode | null {
   return null
 }
 
-/** defaultMarket — рынок, если пользователь оставил «Определить по паре» (Trading 212: акции — только покупка / продажа, спот) */
-export function makeParser(exchange: string, sideMeaning: SideMeaning, defaultMarket?: Exclude<MarketChoice, 'auto'>): ImportParser {
+type Market = Exclude<MarketChoice, 'auto'>
+
+/**
+ * extra.market — рынок для каждого вида выгрузки, если пользователь оставил «Определить по паре»
+ * (Trading 212: история акций — спот, закрытые позиции CFD — linear: Units × цена, XAUUSD не инверсный).
+ * extra.fields — свои синонимы колонок биржи (иначе общие FIELDS).
+ */
+export function makeParser(
+  exchange: string,
+  sideMeaning: SideMeaning,
+  extra: { market?: Partial<Record<ImportMode, Market>>; fields?: ImportParser['fields'] } = {},
+): ImportParser {
   const required = (mode: ImportMode | null) => REQUIRED[mode ?? 'positions'].map((r) => (Array.isArray(r) ? r[0] : r))
   return {
     exchange,
-    fields: FIELDS,
+    fields: extra.fields ?? FIELDS,
     timeField: 'closeTime',
     mode: detectMode,
     required,
@@ -34,8 +44,10 @@ export function makeParser(exchange: string, sideMeaning: SideMeaning, defaultMa
         .map((r) => (Array.isArray(r) ? r[0] : r))
     },
     parse(table, mapping, opts) {
-      const options = defaultMarket && opts.market === 'auto' ? { ...opts, market: defaultMarket } : opts
-      if (detectMode(mapping) === 'fills') return parseFills(table, mapping, options, exchange)
+      const mode = detectMode(mapping) ?? 'positions'
+      const forced = extra.market?.[mode]
+      const options = forced && opts.market === 'auto' ? { ...opts, market: forced } : opts
+      if (mode === 'fills') return parseFills(table, mapping, options, exchange)
       const meaning = sideMeaningFromHeader(mapping.side >= 0 ? table.headers[mapping.side] : undefined, sideMeaning)
       return parsePositions(table, mapping, options, exchange, meaning)
     },

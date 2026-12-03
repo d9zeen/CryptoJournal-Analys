@@ -917,7 +917,7 @@ export const en: Dict = {
       bingx: 'BingX → Futures → Position History → Export.',
       bitget: 'Bitget → Orders → Futures → Position history → Export.',
       mexc: 'MEXC → Orders → Futures → Position history / Trade history → Export.',
-      trading212: 'Trading 212 → History (clock icon) → export icon at the top → period up to 12 months → Export CSV. Deposits and dividends are skipped automatically. Amounts are in your account currency; a sale without its purchase in this file is skipped, so pick a period starting from the first buy.',
+      trading212: 'Trading 212 → History (clock icon) → export icon at the top → period up to 12 months → Export CSV. Deposits and dividends are skipped automatically. Amounts are in your account currency; a sale without its purchase in this file is skipped, so pick a period starting from the first buy. A CFD account export works too: we take the closed positions and convert amounts to the instrument currency ($) using the rate from the file.',
       hyperliquid: 'Hyperliquid → Portfolio → Trade History → Export as CSV. Easier: connect your wallet above and trades will sync by themselves.',
       other: 'A closed positions export or trade history (fills) from any exchange works, CSV or Excel. We detect the columns; if needed, map them manually.',
     },

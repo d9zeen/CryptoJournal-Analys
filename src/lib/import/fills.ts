@@ -146,9 +146,13 @@ export function parseFills(table: CsvTable, mapping: ColumnMapping<string>, { ut
     let price = n('price')
     if ((price === null || price <= 0) && value && qtyRaw) price = market === 'inverse' ? Math.abs(qtyRaw / value) : Math.abs(value / qtyRaw)
     if (price === null || !(price > 0)) return fail('price', cell('price'))
-    // цена в валюте инструмента (USD, пенсы GBX) — в валюту счёта, как и «Result» / «Total» (Trading 212)
+    // цена в валюте инструмента (USD, пенсы GBX) — в валюту счёта, как и «Result» / «Total» (Trading 212).
+    // Делить или умножать на курс — по сумме в валюте счёта, если она есть (Total ≈ количество × цена), иначе делим
     const rate = n('fxRate')
-    if (rate !== null && rate > 0 && (n('price') ?? 0) > 0) price /= rate
+    if (rate !== null && rate > 0 && Math.abs(rate - 1) > 1e-9 && (n('price') ?? 0) > 0) {
+      const perUnit = value && qtyRaw ? Math.abs(value / qtyRaw) : null
+      price = perUnit !== null && Math.abs(price * rate - perUnit) < Math.abs(price / rate - perUnit) ? price * rate : price / rate
+    }
     const qty = Math.abs(qtyRaw ?? (value !== null ? (market === 'inverse' ? value : value / price) : 0))
     if (!(qty > 0)) return fail('size')
     const at = parseDateCell(cell('closeTime'), utcOffsetMinutes)

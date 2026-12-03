@@ -20,6 +20,7 @@ const SIGNATURES: [DetectedExchange, string[]][] = [
   ['bitget', ['futures', 'averageopeningprice']],
   ['bingx', ['avgopenprice', 'avgcloseprice', 'positionsize']],
   ['trading212', ['noofshares', 'priceshare']],
+  ['trading212', ['recordtype', 'positionid']], // CFD-счёт
 ]
 
 export function detectExchange(headers: string[], filename = ''): DetectedExchange {

@@ -242,3 +242,45 @@ describe('Trading 212 (акции): история счёта', () => {
     expect(prepareImport(CSV, p('trading212'), { market: 'linear' }).rows.some((r) => r.trade?.market_type === 'linear')).toBe(true)
   })
 })
+
+describe('Trading 212 CFD: ордера, проценты, переводы и закрытые позиции в одном файле', () => {
+  const HEAD =
+    'Record Type,Date (UTC),Account currency,Instrument,Symbol,Instrument currency,Direction,Units,Position ID,Order ID,Order type,Intent,Status,Date created (UTC),Date opened (UTC),Date closed (UTC),Average price (instrument currency),Close price (instrument currency),Target price (instrument currency),Executed price (instrument currency),Exchange rate,Spread (account currency),Result (account currency),FX fee (account currency),Result after FX fee (account currency),Overnight interest (account currency),Dividend adjustment (account currency),Total result (account currency),Interest rate (instrument currency),Transaction ID,Transaction type,Cash interest ID,Amount (account currency),Info'
+  const CSV = [
+    HEAD,
+    'Transaction,2026-02-22 18:30:48+00:00,EUR,,,,,,,,,,,,,,,,,,,,,,,,,,,TX1,Deposit,,10.00,',
+    'Order,2026-02-22 23:05:11+00:00,EUR,Gold,XAUUSD,USD,Sell,0.0345470100,POS1,101,MARKET,OPEN,EXECUTED,2026-02-22 23:05:11+00:00,,,,,5120.53,5120.64,,,,,,,,,,,,,,',
+    'Order,2026-02-22 23:29:11+00:00,EUR,Gold,XAUUSD,USD,Buy,0.0345470100,POS1,102,MARKET,CLOSE,EXECUTED,2026-02-22 23:29:11+00:00,,,,,5146.96,5146.96,,,,,,,,,,,,,,',
+    'Closed position,2026-02-22 23:29:11+00:00,EUR,Gold,XAUUSD,USD,Sell,0.0345470100,POS1,102,,,,,2026-02-22 23:05:11+00:00,2026-02-22 23:29:11+00:00,5120.6400000000,5146.9600000000,,,0.8462098262,1.82753,-0.77,0.00,-0.77,0.00,0.00,-0.77,,,,,,',
+    'Overnight interest,2026-02-23 22:00:00+00:00,EUR,Gold,XAUUSD,USD,Sell,0.0438566000,POS2,,,,,,,,,,,,,,,,,,,,0.58,,,,-0.02,',
+    'Closed position,2026-02-24 07:32:49+00:00,EUR,Gold,XAUUSD,USD,Sell,0.0438566000,POS2,104,,,,,2026-02-23 12:11:20+00:00,2026-02-24 07:32:49+00:00,5149.4100000000,5178.5100000000,,,0.8490622108,1.43482,-1.08,-0.01,-1.09,-0.02,0.00,-1.11,,,,,,',
+    'Closed position,2026-02-23 12:11:08+00:00,EUR,Crude Oil-18Mar26,CRUDE,USD,Buy,0.7102630000,POS3,105,,,,,2026-02-23 07:45:14+00:00,2026-02-23 12:11:08+00:00,65.5900000000,66.4600000000,,,0.8487451303,0.02546,0.52,0.00,0.52,0.00,0.00,0.52,,,,,,',
+    'Interest on cash,2026-09-17 01:20:59+00:00,EUR,,,,,,,,,,,,,,,,,,,,,,,,,,,,,abc,0.08,',
+    'Transaction,2026-11-20 15:40:00+00:00,EUR,,,,,,,,,,,,,,,,,,,,,,,,,,,,Withdrawal,,-94.61,"Sent to card"',
+  ].join('\n')
+  const prep = prepareImport(CSV, p('trading212'))
+  const all = trades(prep.rows)
+
+  it('узнаём CFD-файл Trading 212, берём только «Closed position» — остальное не ошибки', () => {
+    expect(detectExchange(HEAD.split(','), 'bruno.csv')).toBe('trading212')
+    expect(prep.mode).toBe('positions')
+    expect(prep.missing).toEqual([])
+    expect(prep.rows.filter((r) => r.error)).toEqual([])
+    expect(all).toHaveLength(3)
+  })
+  it('шорт по золоту: направление позиции, время «+00:00», рынок linear (не инверсный), PnL — в валюте инструмента', () => {
+    const t = all.find((x) => x.external_id === 'o:102')!
+    expect(t).toMatchObject({ symbol: 'XAUUSD', side: 'short', market_type: 'linear', entry_price: 5120.64, exit_price: 5146.96 })
+    expect(t.entry_at).toBe('2026-02-22T23:05:11.000Z')
+    expect(t.exit_at).toBe('2026-02-22T23:29:11.000Z')
+    expect(t.size_usd).toBeCloseTo(0.03454701 * 5120.64, 6)
+    expect(t.pnl).toBeCloseTo(-0.77 / 0.8462098262, 6) // −0,77 € → $
+  })
+  it('итог с ночным переносом: «Total result» и перенос переведены в $, комиссия за обмен — из разницы', () => {
+    const t = all.find((x) => x.external_id === 'o:104')!
+    expect(t.pnl).toBeCloseTo(-1.11 / 0.8490622108, 6)
+    expect(t.funding).toBeCloseTo(-0.02 / 0.8490622108, 6)
+    expect(t.fee).toBeGreaterThan(0)
+    expect(all.find((x) => x.external_id === 'o:105')).toMatchObject({ symbol: 'CRUDE', side: 'long' })
+  })
+})

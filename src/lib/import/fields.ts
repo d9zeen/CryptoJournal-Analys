@@ -8,7 +8,7 @@ export const FIELDS = {
   orderId: ['Order ID', 'Order No', 'Order Number', 'OrderId', 'Trade ID', 'Exec ID', 'Transaction ID', 'ID ордера', 'Номер ордера', 'ID'],
   symbol: ['Contracts', 'Contract', 'Symbol', 'Futures', 'Instrument', 'Market', 'Trading Pair', 'Pair', 'Ticker', 'Контракты', 'Контракт', 'Символ', 'Торговая пара', 'Пара', 'Инструмент'],
   side: ['Closing Direction', 'Close Direction', 'Position Side', 'Position Direction', 'Pos. Side', 'Direction', 'Side', 'Order Direction', 'Trade Side', 'Action', 'Направление закрытия', 'Направление', 'Сторона'],
-  qty: ['Closed Qty', 'Closed Size', 'Closed Amount', 'Closed Quantity', 'Close Amount', 'Filled Qty', 'Filled Quantity', 'Filled Size', 'Exec Qty', 'Exec Quantity', 'Executed Qty', 'Executed Quantity', 'Trade Qty', 'Trade Quantity', 'Deal Qty', 'Qty', 'Quantity', 'Size', 'Position Size', 'Executed', 'Filled', 'No. of shares', 'Shares', 'Кол-во', 'Количество', 'Закрытое количество', 'Исполненное количество', 'Объем', 'Объём'],
+  qty: ['Closed Qty', 'Closed Size', 'Closed Amount', 'Closed Quantity', 'Close Amount', 'Filled Qty', 'Filled Quantity', 'Filled Size', 'Exec Qty', 'Exec Quantity', 'Executed Qty', 'Executed Quantity', 'Trade Qty', 'Trade Quantity', 'Deal Qty', 'Qty', 'Quantity', 'Size', 'Position Size', 'Executed', 'Filled', 'No. of shares', 'Shares', 'Units', 'Кол-во', 'Количество', 'Закрытое количество', 'Исполненное количество', 'Объем', 'Объём'],
   entryValue: ['Entry Value', 'Cum Entry Value', 'Position Value', 'Open Value', 'Стоимость входа', 'Стоимость позиции'],
   entryPrice: ['Entry Price', 'Avg Entry Price', 'Average Entry Price', 'Avg. Open Price', 'Avg Open Price', 'Average Open Price', 'Average Opening Price', 'Opening Price', 'Open Price', 'Цена входа', 'Средняя цена входа', 'Цена открытия'],
   exitPrice: ['Exit Price', 'Avg Exit Price', 'Average Exit Price', 'Avg. Close Price', 'Avg Close Price', 'Average Close Price', 'Average Closing Price', 'Closing Price', 'Close Price', 'Цена выхода', 'Средняя цена выхода', 'Цена закрытия'],
@@ -18,21 +18,23 @@ export const FIELDS = {
   fxRate: ['Exchange rate', 'Курс обмена'],
   // сумма исполнения в валюте котировки — если нет количества монет
   value: ['Exec Value', 'Filled Value', 'Executed Value', 'Trade Value', 'Deal Value', 'Amount', 'Value', 'Total', 'Turnover', 'Сумма', 'Сумма исполнения'],
-  pnl: ['Closed P&L', 'Closed PnL', 'Realized Profit', 'Realized P&L', 'Realized PnL', 'Realised P&L', 'Realised PnL', 'Net PnL', 'P&L', 'PnL', 'Profit', 'Result', 'Закрытый P&L', 'Закрытые P&L', 'Закрытый PnL', 'Реализованный P&L', 'Реализованный PnL', 'Прибыль/убыток'],
+  // Trading 212 CFD: «Total result» — итог с комиссией за обмен валюты и ночным переносом, «Result» — до них
+  pnl: ['Total result', 'Closed P&L', 'Closed PnL', 'Realized Profit', 'Realized P&L', 'Realized PnL', 'Realised P&L', 'Realised PnL', 'Net PnL', 'P&L', 'PnL', 'Profit', 'Result', 'Закрытый P&L', 'Закрытые P&L', 'Закрытый PnL', 'Реализованный P&L', 'Реализованный PnL', 'Прибыль/убыток'],
   openFee: ['Opening Fee', 'Open Fee', 'Opening Fees', 'Комиссия за открытие'],
   closeFee: ['Closing Fee', 'Close Fee', 'Closing Fees', 'Комиссия за закрытие'],
   fee: ['Trading Fee', 'Trading Fees', 'Exec Fee', 'Fee', 'Fees', 'Total Fee', 'Commission', 'Currency conversion fee', 'Комиссия', 'Комиссии', 'Торговая комиссия'],
   feeCoin: ['Fee Coin', 'Fee Currency', 'Fee Asset', 'Fee Unit', 'Commission Asset', 'Валюта комиссии'],
-  funding: ['Funding Fee', 'Funding', 'Funding Fees', 'Фандинг', 'Комиссия за финансирование', 'Ставка финансирования'],
+  funding: ['Funding Fee', 'Funding', 'Funding Fees', 'Overnight interest', 'Фандинг', 'Комиссия за финансирование', 'Ставка финансирования'],
   // вид строки истории исполнений: сделка или фандинг (Bybit UTA: Filled Type = Trade / Funding)
-  rowType: ['Filled Type', 'Fill Type', 'Exec Type', 'Execution Type', 'Transaction Type', 'Тип исполнения'],
+  // Trading 212 CFD: Record Type = Order / Closed position / Overnight interest / Transaction — берём только Closed position
+  rowType: ['Record Type', 'Filled Type', 'Fill Type', 'Exec Type', 'Execution Type', 'Transaction Type', 'Тип исполнения'],
   // цена ордера: у покупки она не ниже цены исполнения, у продажи — не выше (так видно направление)
   orderPrice: ['Order Price', 'Цена ордера'],
   // открытие / закрытие — если направление разнесено на две колонки («Long» + «Open»)
   sideHint: ['Open/Close', 'Open Close', 'Trade Type', 'Position Effect', 'Effect', 'Action Type', 'Type', 'Тип сделки', 'Открытие/Закрытие'],
   leverage: ['Leverage', 'Плечо', 'Кредитное плечо'],
-  openTime: ['Open Time', 'Opening Time', 'Opened Time', 'Time Opened', 'Opened', 'Entry Time', 'Время открытия', 'Время входа'],
-  closeTime: ['Trade Time', 'Close Time', 'Closing Time', 'Closed Time', 'Time Closed', 'Closed', 'Exit Time', 'Exec Time', 'Date(UTC)', 'Time', 'Updated Time', 'Created Time', 'Transaction Time', 'Date', 'Время сделки', 'Время закрытия', 'Время исполнения', 'Время', 'Дата'],
+  openTime: ['Date opened', 'Open Time', 'Opening Time', 'Opened Time', 'Time Opened', 'Opened', 'Entry Time', 'Время открытия', 'Время входа'],
+  closeTime: ['Date closed', 'Trade Time', 'Close Time', 'Closing Time', 'Closed Time', 'Time Closed', 'Closed', 'Exit Time', 'Exec Time', 'Date(UTC)', 'Time', 'Updated Time', 'Created Time', 'Transaction Time', 'Date', 'Время сделки', 'Время закрытия', 'Время исполнения', 'Время', 'Дата'],
 } as const
 
 export type ImportField = keyof typeof FIELDS
