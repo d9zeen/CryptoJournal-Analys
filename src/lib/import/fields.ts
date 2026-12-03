@@ -6,20 +6,22 @@ import type { MarketType, Side } from '@/lib/calc/trade'
 
 export const FIELDS = {
   orderId: ['Order ID', 'Order No', 'Order Number', 'OrderId', 'Trade ID', 'Exec ID', 'Transaction ID', 'ID ордера', 'Номер ордера', 'ID'],
-  symbol: ['Contracts', 'Contract', 'Symbol', 'Futures', 'Instrument', 'Market', 'Trading Pair', 'Pair', 'Контракты', 'Контракт', 'Символ', 'Торговая пара', 'Пара', 'Инструмент'],
+  symbol: ['Contracts', 'Contract', 'Symbol', 'Futures', 'Instrument', 'Market', 'Trading Pair', 'Pair', 'Ticker', 'Контракты', 'Контракт', 'Символ', 'Торговая пара', 'Пара', 'Инструмент'],
   side: ['Closing Direction', 'Close Direction', 'Position Side', 'Position Direction', 'Pos. Side', 'Direction', 'Side', 'Order Direction', 'Trade Side', 'Action', 'Направление закрытия', 'Направление', 'Сторона'],
-  qty: ['Closed Qty', 'Closed Size', 'Closed Amount', 'Closed Quantity', 'Close Amount', 'Filled Qty', 'Filled Quantity', 'Filled Size', 'Exec Qty', 'Exec Quantity', 'Executed Qty', 'Executed Quantity', 'Trade Qty', 'Trade Quantity', 'Deal Qty', 'Qty', 'Quantity', 'Size', 'Position Size', 'Executed', 'Filled', 'Кол-во', 'Количество', 'Закрытое количество', 'Исполненное количество', 'Объем', 'Объём'],
+  qty: ['Closed Qty', 'Closed Size', 'Closed Amount', 'Closed Quantity', 'Close Amount', 'Filled Qty', 'Filled Quantity', 'Filled Size', 'Exec Qty', 'Exec Quantity', 'Executed Qty', 'Executed Quantity', 'Trade Qty', 'Trade Quantity', 'Deal Qty', 'Qty', 'Quantity', 'Size', 'Position Size', 'Executed', 'Filled', 'No. of shares', 'Shares', 'Кол-во', 'Количество', 'Закрытое количество', 'Исполненное количество', 'Объем', 'Объём'],
   entryValue: ['Entry Value', 'Cum Entry Value', 'Position Value', 'Open Value', 'Стоимость входа', 'Стоимость позиции'],
   entryPrice: ['Entry Price', 'Avg Entry Price', 'Average Entry Price', 'Avg. Open Price', 'Avg Open Price', 'Average Open Price', 'Average Opening Price', 'Opening Price', 'Open Price', 'Цена входа', 'Средняя цена входа', 'Цена открытия'],
   exitPrice: ['Exit Price', 'Avg Exit Price', 'Average Exit Price', 'Avg. Close Price', 'Avg Close Price', 'Average Close Price', 'Average Closing Price', 'Closing Price', 'Close Price', 'Цена выхода', 'Средняя цена выхода', 'Цена закрытия'],
   // цена одного исполнения — для истории сделок (fills)
-  price: ['Price', 'Filled Price', 'Fill Price', 'Exec Price', 'Trade Price', 'Avg. Price', 'Avg Price', 'Average Price', 'Deal Price', 'Цена', 'Цена исполнения'],
+  price: ['Price', 'Filled Price', 'Fill Price', 'Exec Price', 'Trade Price', 'Avg. Price', 'Avg Price', 'Average Price', 'Deal Price', 'Price / share', 'Цена', 'Цена исполнения'],
+  // курс валюты инструмента к валюте счёта (Trading 212: цена акции в USD / GBX, счёт в EUR / GBP) — цену делим на него
+  fxRate: ['Exchange rate', 'Курс обмена'],
   // сумма исполнения в валюте котировки — если нет количества монет
   value: ['Exec Value', 'Filled Value', 'Executed Value', 'Trade Value', 'Deal Value', 'Amount', 'Value', 'Total', 'Turnover', 'Сумма', 'Сумма исполнения'],
-  pnl: ['Closed P&L', 'Closed PnL', 'Realized Profit', 'Realized P&L', 'Realized PnL', 'Realised P&L', 'Realised PnL', 'Net PnL', 'P&L', 'PnL', 'Profit', 'Закрытый P&L', 'Закрытые P&L', 'Закрытый PnL', 'Реализованный P&L', 'Реализованный PnL', 'Прибыль/убыток'],
+  pnl: ['Closed P&L', 'Closed PnL', 'Realized Profit', 'Realized P&L', 'Realized PnL', 'Realised P&L', 'Realised PnL', 'Net PnL', 'P&L', 'PnL', 'Profit', 'Result', 'Закрытый P&L', 'Закрытые P&L', 'Закрытый PnL', 'Реализованный P&L', 'Реализованный PnL', 'Прибыль/убыток'],
   openFee: ['Opening Fee', 'Open Fee', 'Opening Fees', 'Комиссия за открытие'],
   closeFee: ['Closing Fee', 'Close Fee', 'Closing Fees', 'Комиссия за закрытие'],
-  fee: ['Trading Fee', 'Trading Fees', 'Exec Fee', 'Fee', 'Fees', 'Total Fee', 'Commission', 'Комиссия', 'Комиссии', 'Торговая комиссия'],
+  fee: ['Trading Fee', 'Trading Fees', 'Exec Fee', 'Fee', 'Fees', 'Total Fee', 'Commission', 'Currency conversion fee', 'Комиссия', 'Комиссии', 'Торговая комиссия'],
   feeCoin: ['Fee Coin', 'Fee Currency', 'Fee Asset', 'Fee Unit', 'Commission Asset', 'Валюта комиссии'],
   funding: ['Funding Fee', 'Funding', 'Funding Fees', 'Фандинг', 'Комиссия за финансирование', 'Ставка финансирования'],
   // вид строки истории исполнений: сделка или фандинг (Bybit UTA: Filled Type = Trade / Funding)
@@ -118,6 +120,16 @@ export function fillSign(raw: string | undefined): 1 | -1 | null {
   if (/buy|bid|покупк|купить|куплено|^b$|^bo$|^bc$|买/.test(s)) return 1
   if (/sell|ask|продаж|продать|продано|^s$|^so$|^sc$|卖/.test(s)) return -1
   return null
+}
+
+/**
+ * Строка выгрузки — не сделка: пополнение, вывод, дивиденд, проценты, обмен валюты, карта (Trading 212 и брокеры).
+ * Такие строки пропускаем молча — это не ошибка файла.
+ */
+export function isNonTradeRow(action: string | undefined): boolean {
+  return /deposit|withdraw|dividend|interest|currency conversion|card (debit|credit)|cashback|spending|lending|transfer|stock split|пополнен|вывод|дивиденд|процент/i.test(
+    (action ?? '').trim(),
+  )
 }
 
 /** Валюта комиссии: из отдельной колонки или из хвоста значения («0.0001BNB») */

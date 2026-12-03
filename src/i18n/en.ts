@@ -8,7 +8,7 @@ export const en: Dict = {
   app: {
     name: 'CryptoHex',
     tagline: 'Trading journal for crypto traders',
-    authFooter: 'Bybit, Binance, OKX, BingX and Bitget via API key, Hyperliquid and Polymarket via wallet address, files from MEXC and other exchanges. We only accept read-only exchange keys.',
+    authFooter: 'Bybit, Binance, OKX, BingX and Bitget via API key, Hyperliquid and Polymarket via wallet address, files from MEXC, Trading 212 and other exchanges. We only accept read-only exchange keys.',
   },
   nav: {
     dashboard: 'Statistics',
@@ -917,6 +917,7 @@ export const en: Dict = {
       bingx: 'BingX → Futures → Position History → Export.',
       bitget: 'Bitget → Orders → Futures → Position history → Export.',
       mexc: 'MEXC → Orders → Futures → Position history / Trade history → Export.',
+      trading212: 'Trading 212 → History (clock icon) → export icon at the top → period up to 12 months → Export CSV. Deposits and dividends are skipped automatically. Amounts are in your account currency; a sale without its purchase in this file is skipped, so pick a period starting from the first buy.',
       hyperliquid: 'Hyperliquid → Portfolio → Trade History → Export as CSV. Easier: connect your wallet above and trades will sync by themselves.',
       other: 'A closed positions export or trade history (fills) from any exchange works, CSV or Excel. We detect the columns; if needed, map them manually.',
     },
@@ -1026,6 +1027,7 @@ export const en: Dict = {
       feeCoin: 'Fee currency',
       price: 'Fill price',
       value: 'Fill value',
+      fxRate: 'Exchange rate to account currency',
       funding: 'Funding',
       leverage: 'Leverage',
       openTime: 'Entry time',
@@ -1484,7 +1486,7 @@ export const en: Dict = {
       title: 'FAQ',
       items: {
         a: { q: 'Is it safe to share an API key?', a: 'We only need a read-only key: it cannot open trades or withdraw funds. The secret is stored encrypted on the server and the browser never sees it.' },
-        b: { q: 'Which exchanges are supported?', a: 'By connection: Bybit, Binance, OKX, BingX and Bitget via a read-only key, Hyperliquid and Polymarket via wallet address. By file: the same exchanges, MEXC and almost any spreadsheet with trade columns.' },
+        b: { q: 'Which exchanges are supported?', a: 'By connection: Bybit, Binance, OKX, BingX and Bitget via a read-only key, Hyperliquid and Polymarket via wallet address. By file: the same exchanges, MEXC, Trading 212 (stocks) and almost any spreadsheet with trade columns.' },
         c: { q: 'What happens when the Basic limit runs out?', a: 'Basic includes 50 trades a month. Once they are used up, no new trades are added for that month; existing ones stay. The limit resets at the start of the next month, and Pro and Pro Plus have no limit.' },
         d: { q: 'Can I delete my data?', a: 'Yes. Settings has an export of all trades to CSV and full account deletion.' },
         e: { q: 'What happens after the 7 days of Pro Plus?', a: 'Your plan switches to Basic on its own. Your trades and settings stay. Basic includes 50 new trades a month.' },

@@ -200,3 +200,45 @@ describe('detectExchange', () => {
     expect(detectExchange(['Symbol', 'Side', 'Price'])).toBe('other')
   })
 })
+
+describe('Trading 212 (акции): история счёта', () => {
+  const HEAD =
+    'Action,Time,ISIN,Ticker,Name,Notes,ID,No. of shares,Price / share,Currency (Price / share),Exchange rate,Result,Currency (Result),Total,Currency (Total),Withholding tax,Currency (Withholding tax),Currency conversion fee,Currency (Currency conversion fee)'
+  const CSV = [
+    HEAD,
+    'Deposit,2026-10-01 09:00:00,,,,,"dep-1",,,,,,,1000.00,EUR,,,,',
+    'Market sell,2026-10-01 15:00:00,US88160R1014,TSLA,"Tesla",,EOF90,1.0000000000,250.00,USD,1.08,5.00,EUR,231.48,EUR,,,0.35,EUR', // купили до начала файла
+    'Market buy,2026-10-02 15:31:10,US0378331005,AAPL,"Apple",,EOF100,2.0000000000,216.00,USD,1.08,,,400.60,EUR,,,0.60,EUR',
+    'Limit buy,2026-10-03 16:00:00,US0378331005,AAPL,"Apple",,EOF101,1.0000000000,226.80,USD,1.08,,,210.30,EUR,,,0.30,EUR',
+    'Dividend (Dividend),2026-10-05 10:00:00,US0378331005,AAPL,"Apple",,,3.0,0.25,USD,1.08,,,0.59,EUR,0.11,USD,,',
+    'Market sell,2026-10-07 16:02:44,US0378331005,AAPL,"Apple",,EOF102,1.0000000000,237.60,USD,1.08,13.33,EUR,219.70,EUR,,,0.30,EUR',
+    'Market sell,2026-10-09 16:05:00,US0378331005,AAPL,"Apple",,EOF103,2.0000000000,243.00,USD,1.08,36.67,EUR,449.10,EUR,,,0.60,EUR',
+    'Interest on cash,2026-10-10 00:00:00,,,,,"int-1",,,,,,,0.42,EUR,,,,',
+    'Withdrawal,2026-10-11 09:00:00,,,,,"wd-1",,,,,,,-100.00,EUR,,,,',
+  ].join('\n')
+  const prep = prepareImport(CSV, p('trading212'))
+
+  it('узнаём файл по колонкам: Trading 212', () => {
+    expect(detectExchange(HEAD.split(','), 'from_2026-10-01_to_2026-10-31.csv')).toBe('trading212')
+    expect(prep.mode).toBe('fills')
+    expect(prep.missing).toEqual([])
+  })
+  it('пополнения, дивиденды, проценты и вывод — не сделки и не ошибки', () => {
+    expect(prep.rows.filter((r) => r.error).map((r) => r.error)).toEqual(['spotNoBuy'])
+  })
+  it('две покупки и две продажи AAPL = одна long-сделка: цены в валюте счёта, PnL из «Result»', () => {
+    const [t] = trades(prep.rows)
+    expect(trades(prep.rows)).toHaveLength(1)
+    expect(t).toMatchObject({ exchange: 'trading212', symbol: 'AAPL', market_type: 'spot', side: 'long', leverage: 1, pnl_manual: true })
+    expect(t.entry_price).toBeCloseTo((2 * 200 + 210) / 3, 6) // 216 / 1.08 = 200, 226.8 / 1.08 = 210
+    expect(t.exit_price).toBeCloseTo((220 + 2 * 225) / 3, 6)
+    expect(t.size_usd).toBeCloseTo(610, 6)
+    expect(t.pnl).toBeCloseTo(13.33 + 36.67, 6)
+    expect(t.fee).toBeCloseTo(1.8, 6)
+    expect(t.entry_at).toBe('2026-10-02T15:31:10.000Z')
+    expect(t.exit_at).toBe('2026-10-09T16:05:00.000Z')
+  })
+  it('рынок можно поменять руками — тогда как выбрали', () => {
+    expect(prepareImport(CSV, p('trading212'), { market: 'linear' }).rows.some((r) => r.trade?.market_type === 'linear')).toBe(true)
+  })
+})

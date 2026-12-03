@@ -53,6 +53,8 @@ export function TradeChartCard({
   const t = useT()
   const c = t.tradeForm.chart
   const [choice, setChoice] = useState<Choice>('auto')
+  // Polymarket — цены исхода, Trading 212 — акции: свечей криптобирж для них нет, графика не показываем
+  const noChart = trade.market_type === 'prediction' || trade.exchange === 'trading212'
   const entryMs = Date.parse(trade.entry_at)
   const exitMs = trade.exit_at ? Date.parse(trade.exit_at) : null
   const iv: Interval = choice === 'auto' ? autoInterval(entryMs, exitMs ?? Date.now()) : choice
@@ -60,7 +62,7 @@ export function TradeChartCard({
   const q = useQuery({
     queryKey: ['candles', sourceNote ? 'demo' : 'market', trade.id, trade.exchange, trade.symbol, trade.market_type, trade.entry_at, trade.exit_at, iv],
     queryFn: () => load(trade, iv),
-    enabled: allowed && trade.market_type !== 'prediction',
+    enabled: allowed && !noChart,
     staleTime: exitMs === null ? 60_000 : Infinity,
     retry: false,
   })
@@ -76,7 +78,7 @@ export function TradeChartCard({
     .filter(Boolean)
     .join(' · ')
 
-  if (trade.market_type === 'prediction') return null
+  if (noChart) return null
   return (
     <Card className="flex flex-col gap-4" data-trade-chart>
       <div className="flex flex-wrap items-center justify-between gap-3">

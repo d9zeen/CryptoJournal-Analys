@@ -3,7 +3,7 @@ import { FIELDS, sideMeaningFromHeader, type ImportField, type SideMeaning } fro
 import { parsePositions } from './positions'
 import { parseFills } from './fills'
 import type { ColumnMapping } from './mapping'
-import type { ImportMode, ImportParser } from './types'
+import type { ImportMode, ImportParser, MarketChoice } from './types'
 
 const REQUIRED: Record<ImportMode, (ImportField | ImportField[])[]> = {
   positions: ['symbol', 'side', ['qty', 'entryValue'], 'entryPrice', 'exitPrice', 'closeTime'],
@@ -16,7 +16,8 @@ export function detectMode(mapping: ColumnMapping<string>): ImportMode | null {
   return null
 }
 
-export function makeParser(exchange: string, sideMeaning: SideMeaning): ImportParser {
+/** defaultMarket — рынок, если пользователь оставил «Определить по паре» (Trading 212: акции — только покупка / продажа, спот) */
+export function makeParser(exchange: string, sideMeaning: SideMeaning, defaultMarket?: Exclude<MarketChoice, 'auto'>): ImportParser {
   const required = (mode: ImportMode | null) => REQUIRED[mode ?? 'positions'].map((r) => (Array.isArray(r) ? r[0] : r))
   return {
     exchange,
@@ -32,7 +33,8 @@ export function makeParser(exchange: string, sideMeaning: SideMeaning): ImportPa
         .filter((r) => (Array.isArray(r) ? r.every((f) => mapping[f] < 0) : mapping[r] < 0))
         .map((r) => (Array.isArray(r) ? r[0] : r))
     },
-    parse(table, mapping, options) {
+    parse(table, mapping, opts) {
+      const options = defaultMarket && opts.market === 'auto' ? { ...opts, market: defaultMarket } : opts
       if (detectMode(mapping) === 'fills') return parseFills(table, mapping, options, exchange)
       const meaning = sideMeaningFromHeader(mapping.side >= 0 ? table.headers[mapping.side] : undefined, sideMeaning)
       return parsePositions(table, mapping, options, exchange, meaning)

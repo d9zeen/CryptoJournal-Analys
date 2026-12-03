@@ -1,6 +1,7 @@
 /**
  * Логотип биржи / сети (16.11.2026, просьба владельца — вместо букв «BY», «OK»): квадратные значки TradingView; Hyperliquid и Lighter — значки их монет HYPE и LIT (provider-значки TradingView у них чужие)
- * (s3-symbol-logo.tradingview.com/provider/*.svg; EVM — значок Ethereum, Solana — значок SOL), у Polymarket — знак с их логотипа.
+ * (s3-symbol-logo.tradingview.com/provider/*.svg; EVM — значок Ethereum, Solana — значок SOL), у Polymarket — знак с их логотипа,
+ * у Trading 212 — их знак, нарисованный нами по форме (цветного файла в доступных наборах не нашлось).
  * Файлы лежат в сборке (src/assets/exchanges) — браузер не ходит на чужие сайты (CSP). Нет логотипа — буквы, как раньше.
  */
 const FILES = import.meta.glob<string>('../assets/exchanges/*.svg', { eager: true, query: '?url', import: 'default' })
