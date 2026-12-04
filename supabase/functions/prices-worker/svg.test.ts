@@ -12,6 +12,12 @@ describe('логотипы TradingView', () => {
     const grad = '<svg viewBox="0 0 1 1"><defs><linearGradient id="g"><stop stop-color="#9945FF"/><stop offset="1" stop-color="#14F195"/></linearGradient></defs><path fill="url(#g)" d="M0 0h1v1H0z"/></svg>'
     expect(safeSvg(grad)).toBe(grad)
   })
+  it('тег с префиксом пространства имён (<x:script>) — нет; xmlns:xlink — можно', () => {
+    expect(safeSvg('<svg xmlns="http://www.w3.org/2000/svg"><x:script xmlns:x="http://www.w3.org/2000/svg">alert(1)</x:script></svg>')).toBeNull()
+    expect(safeSvg('<svg xmlns="http://www.w3.org/2000/svg" xmlns:h="http://www.w3.org/1999/xhtml"><path d="M0 0h1v1z"/></svg>')).toBeNull()
+    const xl = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><defs><path id="a" d="M0 0h1v1z"/></defs><use xlink:href="#a"/></svg>'
+    expect(safeSvg(xl)).toBe(xl)
+  })
   it('скрипты, обработчики, внешние ссылки и вложенные картинки — нет', () => {
     for (const bad of [
       '<svg><script>alert(1)</script></svg>',
