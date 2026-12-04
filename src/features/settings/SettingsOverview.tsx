@@ -10,7 +10,7 @@ import { useAuth } from '@/features/auth/AuthProvider'
 import { useFactors } from '@/features/auth/mfa'
 import { useConnections } from '@/features/connections/api'
 import { useList, useProfile, useUsage } from './api'
-import { useTheme } from '@/lib/theme'
+import { useTheme, useVariant, VARIANTS } from '@/lib/theme'
 import { canUsePalette, isPalette } from '@/lib/palette'
 import { amountsHidden, setAmountsHidden, useAmountsHidden } from '@/lib/privacy'
 import { planInfo, planTerm } from '@/lib/plans'
@@ -37,6 +37,9 @@ export function SettingsOverview({ icons }: { icons: Record<SettingsTab, string>
   const o = t.settings.overview
   const lang = useLang()
   const theme = useTheme()
+  const variant = useVariant(theme)
+  const variantN = (VARIANTS[theme] as readonly string[]).indexOf(variant) + 1
+  const themeName = theme === 'dark' ? t.settings.appearance.dark : t.settings.appearance.light
   const hidden = useAmountsHidden()
   const { isGuest } = useAuth()
   const { data: profile } = useProfile()
@@ -124,7 +127,8 @@ export function SettingsOverview({ icons }: { icons: Record<SettingsTab, string>
       key: 'appearance',
       icon: icons.appearance,
       title: t.settings.tabs.appearance,
-      value: [theme === 'dark' ? t.settings.appearance.dark : t.settings.appearance.light, t.lang.names[lang]].join(dot),
+      // «Светлая» или «Светлая, оттенок 2» (основной оттенок — без номера)
+      value: [variantN > 1 ? fmt(t.settings.appearance.variantLabel, { mode: themeName, n: variantN }) : themeName, t.lang.names[lang]].join(dot),
       sub: [t.settings.appearance.palettes[palette], hidden && o.amountsHidden].filter(Boolean).join(dot),
     },
     {

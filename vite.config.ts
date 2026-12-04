@@ -62,6 +62,8 @@ export default defineConfig(({ mode }) => {
       include: ['src/**/*.test.ts', 'supabase/functions/**/*.test.ts'],
       // тесты написаны под русские тексты и форматы; английские проверяются отдельно (setLang('en') в самом тесте)
       setupFiles: ['src/test-setup.ts'],
+      // theme.css читает тест оттенков (src/lib/themeVariants.test.ts, импорт ?raw) — без этого Vitest отдаёт CSS пустой строкой
+      css: { include: [/theme\.css/] },
     },
   }
 })

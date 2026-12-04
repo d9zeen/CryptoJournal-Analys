@@ -49,6 +49,10 @@ src/
   components/Logo.tsx  Logo = EyeMark + название. LogoMark (звезда, 20.11.2026, выбор владельца из 12 вариантов) остался в «Орбите» и значке вкладки: звезда с тонкими лучами в «разорванном» шестиугольнике (открыт слева и справа), плоский цвет без градиентов и свечения;
                        токены --color-logo-tile / -tile-border / --color-logo (тёмная — плитка #141418, светлая — цвета карточек с рамкой); public/favicon.svg — всегда тёмная версия
   lib/theme.ts         светлая (по умолчанию) / тёмная тема (localStorage; до загрузки приложения — public/theme-init.js, без вспышки), useTheme / setTheme; кнопка — components/ThemeToggle.tsx
+                       Оттенки (04.12.2026, владелец: «по 3 вариации на светлые и тёмные», БЕЗ названий): VARIANTS light warm / white / sage, dark graphite / blue / black; первый — основной (прежние цвета).
+                       На <html> — data-variant (у основного нет), выбор у каждого режима свой (localStorage cj-theme-light / cj-theme-dark), кнопка в шапке меняет режим — оттенок остаётся.
+                       Цвета — блоки :root[data-theme…][data-variant…] + класс превью .tv-<режим>-<оттенок> в theme.css (только фоны, рамки, текст, кнопка; плюс / минус — палитра).
+                       «Настройки → Оформление» → «Оттенок»: три превью без подписей (settings/ThemeVariants, «Светлая, оттенок 2» — только для дикторов и в «Обзоре»). Контраст новых — themeVariants.test.ts (≥ 4,5)
   lib/palette.ts       палитра прибыли / убытка (по умолчанию classic — зелёный / красный; classic, teal_salmon, sky_coral — всем, остальные 5 — Pro / Pro Plus, проверка и триггером 0015; выбор — полоска PaletteStrip под календарём и в «Настройки → Оформление», features/palette):
                        data-palette на <html>, цвета в theme.css; --color-up / --color-down = profit / loss
   lib/radioKeys.ts     стрелки / Home / End в группе вариантов (role="radiogroup"): onKeyDown={radioKeys} на группе + tabIndex={выбран ? 0 : -1} у кнопок

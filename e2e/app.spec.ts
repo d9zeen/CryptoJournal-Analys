@@ -486,6 +486,37 @@ test.describe('оформление', () => {
     await expect(html).toHaveAttribute('data-theme', 'light')
   })
 
+  test('оттенки: по три у светлой и тёмной, выбор помнится у каждого режима и ставится до загрузки', async ({ page, db }) => {
+    await fakeSupabase(page, db)
+    await page.goto('settings#appearance')
+    const html = page.locator('html')
+    const shades = page.getByRole('radiogroup', { name: 'Оттенок' })
+    // светлая: три превью без названий, первый (основной) выбран, атрибута оттенка нет
+    await expect(shades.getByRole('radio')).toHaveCount(3)
+    await expect(shades.getByRole('radio', { name: 'Светлая, оттенок 1' })).toHaveAttribute('aria-checked', 'true')
+    await expect(html).not.toHaveAttribute('data-variant')
+    await shades.getByRole('radio', { name: 'Светлая, оттенок 2' }).click()
+    await expect(html).toHaveAttribute('data-variant', 'white')
+    await expect(html).toHaveAttribute('data-theme', 'light')
+    const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+    expect(bg).toBe('rgb(245, 247, 251)')
+    // тёмная: свои три, выбираем третий (чёрный)
+    await page.getByRole('radiogroup', { name: 'Тема' }).getByRole('radio', { name: 'Тёмная' }).click()
+    await expect(html).not.toHaveAttribute('data-variant')
+    await shades.getByRole('radio', { name: 'Тёмная, оттенок 3' }).click()
+    await expect(html).toHaveAttribute('data-variant', 'black')
+    // после перезагрузки — сразу чёрная (public/theme-init.js, без вспышки)
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(html).toHaveAttribute('data-variant', 'black')
+    await expect(html).not.toHaveAttribute('data-theme', 'light')
+    // обратно на светлую — её оттенок (белый) остался свой
+    await page.getByRole('radiogroup', { name: 'Тема' }).getByRole('radio', { name: 'Светлая' }).click()
+    await expect(html).toHaveAttribute('data-variant', 'white')
+    // «Обзор» называет оттенок
+    await page.goto('settings')
+    await expect(page.locator('[data-settings-tile]').filter({ hasText: 'Оформление' })).toContainText('Светлая, оттенок 2')
+  })
+
   test('главная: тема переключается в шапке, без вспышки после перезагрузки', async ({ page, db }) => {
     // уже 440px кнопки темы в шапке главной нет (там «Начать»), тема — в настройках
     if ((page.viewportSize()?.width ?? 0) < 440) await page.setViewportSize({ width: 440, height: 900 })

@@ -203,8 +203,9 @@
   }
 }
 
-/* Светлая тема: переопределяем те же переменные */
-:root[data-theme='light'] {
+/* Светлая тема: переопределяем те же переменные. .tv-light-warm — превью этого оттенка в «Настройки → Оформление» */
+:root[data-theme='light'],
+.tv-light-warm {
   /* тёплый фон «кость» вместо белого — не бьёт в глаза */
   --color-bg: #efe9dc;
   --color-surface: #f8f4ea;
@@ -266,6 +267,93 @@
   --hero-wick-a: 0.75;
   /* блик лежит поверх текста: «мягкий свет» осветляет фон, а тёмный текст под ним остаётся читаемым */
   --sheen-blend: soft-light;
+}
+
+/*
+ * Оттенки темы (04.12.2026, владелец: «по 3 вариации на светлые и тёмные», без названий). Режим — data-theme (светлая / тёмная, как раньше);
+ * оттенок — data-variant на <html> (нет атрибута — основной: тёплая светлая и графитовая тёмная). Ставят src/lib/theme.ts и public/theme-init.js.
+ * Меняют только фоны, рамки, текст и кнопку; плюс / минус — по-прежнему палитра (data-palette, свои цвета для светлой и тёмной).
+ * Класс .tv-<режим>-<оттенок> — те же цвета внутри элемента: превью оттенка в настройках (features/settings/ThemeVariants).
+ * Контраст по WCAG (текст, подписи, кнопка) — не ниже 4,5: проверяет src/lib/themeVariants.test.ts.
+ */
+/* тёмная графитовая — основная (её цвета в @theme выше); здесь — только для превью */
+.tv-dark-graphite {
+  --color-bg: #17181b;
+  --color-surface: #1f2024;
+  --color-surface-2: #27292e;
+  --color-border: #33353b;
+  --color-text: #e8e6e1;
+  --color-muted: #c0bdb6;
+  --color-primary: #8d78ff;
+  --color-on-primary: #ffffff;
+}
+/* светлая белая — холодный белый фон, сине-серый текст (как Stripe) */
+:root[data-theme='light'][data-variant='white'],
+.tv-light-white {
+  --color-bg: #f5f7fb;
+  --color-surface: #ffffff;
+  --color-surface-2: #eceff5;
+  --color-border: #dfe3ec;
+  --color-text: #121826;
+  --color-muted: #525d70;
+  --color-primary: #5b45e6;
+  --color-primary-hover: #4c36d6;
+  --color-on-primary: #ffffff;
+  --color-alloc-other: #c6ccd8;
+  --color-alloc-ink-3: #121826;
+  --color-alloc-ink-4: #121826;
+  --color-alloc-ink-other: #121826;
+  --hero-down: #5d6577;
+}
+/* светлая серо-зелёная — спокойный приглушённый фон (как Wise) */
+:root[data-theme='light'][data-variant='sage'],
+.tv-light-sage {
+  --color-bg: #e9ece6;
+  --color-surface: #f6f8f4;
+  --color-surface-2: #dde2d8;
+  --color-border: #cfd6c8;
+  --color-text: #161b14;
+  --color-muted: #4d5648;
+  --color-primary: #5b45e6;
+  --color-primary-hover: #4c36d6;
+  --color-on-primary: #ffffff;
+  --color-alloc-other: #c2cbbb;
+  --color-alloc-ink-3: #161b14;
+  --color-alloc-ink-4: #161b14;
+  --color-alloc-ink-other: #161b14;
+  --hero-down: #5b6656;
+}
+/* тёмная сине-чёрная (как Linear): светлее фиолетовый, тёмный текст на кнопке */
+:root:not([data-theme='light'])[data-variant='blue'],
+.tv-dark-blue {
+  --color-bg: #0e1016;
+  --color-surface: #151821;
+  --color-surface-2: #1d2130;
+  --color-border: #272c3d;
+  --color-text: #e7e9f0;
+  --color-muted: #a6acbd;
+  --color-primary: #9585ff;
+  --color-primary-hover: #a89bff;
+  --color-on-primary: #0e1016;
+  --color-logo-tile: #0b0d12;
+  --color-alloc-other: #3e4456;
+  --hero-down: #9aa1b3;
+}
+/* тёмная чёрная (OLED: настоящий чёрный, на телефонах с OLED-экраном бережёт батарею); тёмный текст на кнопке */
+:root:not([data-theme='light'])[data-variant='black'],
+.tv-dark-black {
+  --color-bg: #000000;
+  --color-surface: #0c0c0e;
+  --color-surface-2: #151518;
+  --color-border: #232327;
+  --color-text: #ededef;
+  --color-muted: #a1a1a8;
+  --color-primary: #8d78ff;
+  --color-primary-hover: #a291ff;
+  --color-on-primary: #000000;
+  --color-logo-tile: #0a0a0c;
+  --color-alloc-other: #3a3a40;
+  --hero-down: #a8a8ae;
 }
 
 /*

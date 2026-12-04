@@ -15,6 +15,7 @@ import { SecurityCard } from './SecurityCard'
 import { Segmented } from '@/components/ui/Segmented'
 import { LANGS } from '@/lib/locale'
 import { setTheme, useTheme, type Theme } from '@/lib/theme'
+import { ThemeVariants } from './ThemeVariants'
 import { PaletteStrip } from '@/features/palette/PaletteStrip'
 import type { SaveState } from '@/components/SaveButton'
 import { pause } from '@/lib/motion'
@@ -180,6 +181,9 @@ function AppearanceCard() {
           ]}
         />
         <Segmented<Lang> label={t.lang.label} value={lang} onChange={setLang} options={LANGS.map((l) => ({ value: l, label: t.lang.names[l] }))} />
+      </div>
+      <div className="mt-5">
+        <ThemeVariants />
       </div>
       <div className="mt-5 border-t border-border pt-5">
         <PaletteStrip />

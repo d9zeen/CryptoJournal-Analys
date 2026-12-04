@@ -1,0 +1,43 @@
+// Оттенки темы (theme.css, блоки .tv-*): у новых оттенков контраст по WCAG не ниже 4,5 — текст, подписи, кнопка, ссылки.
+// Основные (тёплая светлая и графитовая тёмная) не проверяем: их цвета утвердил владелец (CLAUDE.md), кнопка тёмной — 3,4 осознанно.
+import { describe, expect, it } from 'vitest'
+import { VARIANTS } from './theme'
+// текст файла через Vite (?raw): без node:fs — проверка типов собирает тесты без описаний Node
+import css from '../styles/theme.css?raw'
+
+/** Цвета блока, в селекторе которого есть .tv-<режим>-<оттенок> */
+function tokens(cls: string): Record<string, string> {
+  const at = css.indexOf(`.${cls} {`)
+  expect(at, `нет блока .${cls} в theme.css`).toBeGreaterThan(-1)
+  const body = css.slice(at, css.indexOf('}', at))
+  return Object.fromEntries([...body.matchAll(/--color-([a-z0-9-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2].toLowerCase()]))
+}
+const lum = (h: string) => {
+  const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+}
+const contrast = (a: string, b: string) => {
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p)
+  return (x + 0.05) / (y + 0.05)
+}
+
+describe('оттенки темы', () => {
+  it('у каждого оттенка есть блок цветов (в том числе превью основных)', () => {
+    for (const mode of ['light', 'dark'] as const) for (const v of VARIANTS[mode]) expect(Object.keys(tokens(`tv-${mode}-${v}`)).length).toBeGreaterThan(5)
+  })
+
+  const fresh = [...VARIANTS.light.slice(1).map((v) => `tv-light-${v}`), ...VARIANTS.dark.slice(1).map((v) => `tv-dark-${v}`)]
+  for (const cls of fresh)
+    it(`${cls}: текст, подписи, кнопка и ссылки читаются (≥ 4,5)`, () => {
+      const t = tokens(cls)
+      const pairs: [string, string, string][] = [
+        ['текст / фон', t.text, t.bg],
+        ['текст / карточка', t.text, t.surface],
+        ['подпись / карточка', t.muted, t.surface],
+        ['подпись / поле', t.muted, t['surface-2']],
+        ['текст кнопки / кнопка', t['on-primary'], t.primary],
+        ['ссылка / фон', t.primary, t.bg],
+      ]
+      for (const [name, a, b] of pairs) expect(contrast(a, b), `${cls}: ${name}`).toBeGreaterThanOrEqual(4.5)
+    })
+})

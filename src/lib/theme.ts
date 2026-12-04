@@ -10,6 +10,15 @@ import { useSyncExternalStore } from 'react'
 
 export type Theme = 'dark' | 'light'
 
+/**
+ * Оттенки (04.12.2026): у каждого режима по три, первый — основной (тёплая светлая / графитовая тёмная, как было).
+ * На странице — data-variant на <html> (у основного атрибута нет); цвета — theme.css. Названий нет: в настройках — превью (ThemeVariants).
+ * Выбор помнится для каждого режима отдельно: кнопка в шапке меняет режим, а оттенок у режима остаётся свой.
+ */
+export const VARIANTS = { light: ['warm', 'white', 'sage'], dark: ['graphite', 'blue', 'black'] } as const
+export type Variant<T extends Theme = Theme> = (typeof VARIANTS)[T][number]
+const VARIANT_KEY: Record<Theme, string> = { light: 'cj-theme-light', dark: 'cj-theme-dark' }
+
 // v2: 08.11.2026 сброшен старый выбор (у многих осталась «тёмная» с тех пор, когда она была по умолчанию) — все снова начинают со светлой
 const KEY = 'cj-theme-v2'
 const listeners = new Set<() => void>()
@@ -22,11 +31,26 @@ export function readTheme(): Theme {
   }
 }
 
+/** Оттенок режима (нет выбора / неизвестный — основной) */
+export function readVariant<T extends Theme>(theme: T): Variant<T> {
+  const list = VARIANTS[theme] as readonly string[]
+  try {
+    const v = localStorage.getItem(VARIANT_KEY[theme])
+    if (v && list.includes(v)) return v as Variant<T>
+  } catch {
+    // хранилище недоступно
+  }
+  return list[0] as Variant<T>
+}
+
 /** Поставить тему на страницу (без сохранения) — вызывается до первой отрисовки в main.tsx */
 export function applyTheme(theme: Theme) {
   const root = document.documentElement
   if (theme === 'light') root.dataset.theme = 'light'
   else delete root.dataset.theme
+  const variant = readVariant(theme)
+  if (variant === VARIANTS[theme][0]) delete root.dataset.variant
+  else root.dataset.variant = variant
   // цвет панели браузера на телефоне — как фон страницы (--color-bg из theme.css)
   const bg = getComputedStyle(root).getPropertyValue('--color-bg').trim()
   if (bg) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg)
@@ -47,6 +71,27 @@ export function setTheme(theme: Theme) {
     document.startViewTransition(swap).finished.finally(() => delete root.dataset.vt)
   } else swap()
   listeners.forEach((l) => l())
+}
+
+/** Выбрать оттенок: режим ставится тот, к которому он относится (тёмный оттенок из светлой темы — сразу в тёмную) */
+export function setVariant(theme: Theme, variant: Variant) {
+  try {
+    localStorage.setItem(VARIANT_KEY[theme], variant)
+  } catch {
+    // не сохранилось — оттенок всё равно сменится до перезагрузки
+  }
+  setTheme(theme)
+}
+
+/** Оттенок режима — для превью в настройках */
+export function useVariant<T extends Theme>(theme: T): Variant<T> {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => readVariant(theme),
+  )
 }
 
 export function useTheme(): Theme {
