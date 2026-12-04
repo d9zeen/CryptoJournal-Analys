@@ -1,10 +1,9 @@
 // Оттенки темы (theme.css, блоки .tv-*): у новых оттенков контраст по WCAG не ниже 4,5 — текст, подписи, кнопка, ссылки.
 // Основные (тёплая светлая и графитовая тёмная) не проверяем: их цвета утвердил владелец (CLAUDE.md), кнопка тёмной — 3,4 осознанно.
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { VARIANTS } from './theme'
-
-const css = readFileSync(new URL('../styles/theme.css', import.meta.url), 'utf8')
+// текст файла через Vite (?raw): без node:fs — проверка типов собирает тесты без описаний Node
+import css from '../styles/theme.css?raw'
 
 /** Цвета блока, в селекторе которого есть .tv-<режим>-<оттенок> */
 function tokens(cls: string): Record<string, string> {
