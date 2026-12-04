@@ -164,9 +164,10 @@ export function PortfolioPage() {
             {conns.length > 0 && <span data-spot-only> · {p.spotOnly}</span>}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        {/* min-w-0 max-w-full: пилюли источников не распирают страницу на телефоне (аудит 04.12.2026) — прокручиваются внутри */}
+        <div data-portfolio-actions className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           {sources.length > 1 && (
-            <div role="radiogroup" aria-label={p.sourcesLabel} onKeyDown={radioKeys} className="flex max-w-full overflow-x-auto rounded-full border border-border bg-surface p-1">
+            <div role="radiogroup" aria-label={p.sourcesLabel} onKeyDown={radioKeys} data-sources className="flex min-w-0 max-w-full overflow-x-auto overflow-y-hidden rounded-full border border-border bg-surface p-1">
               {[{ id: null, label: p.all }, ...sources].map((s) => (
                 <button
                   key={s.id ?? 'all'}
@@ -175,7 +176,8 @@ export function PortfolioPage() {
                   aria-checked={source === s.id}
                   tabIndex={source === s.id ? 0 : -1}
                   onClick={() => setSource(s.id)}
-                  className={`shrink-0 rounded-full px-3 py-1 text-sm whitespace-nowrap transition-colors ${source === s.id ? 'bg-surface-2 font-medium text-text' : 'text-muted hover:text-text'}`}
+                  title={s.label}
+                  className={`max-w-[14rem] shrink-0 truncate rounded-full px-3 py-1 text-sm whitespace-nowrap transition-colors ${source === s.id ? 'bg-surface-2 font-medium text-text' : 'text-muted hover:text-text'}`}
                 >
                   {s.label}
                 </button>
@@ -635,9 +637,10 @@ export function Allocation({ rows, amounts = true }: { rows: PortfolioRow[]; amo
                           ),
                         )}
                       </span>
-                      <span className="flex min-w-0 items-baseline gap-2">
-                        <b className="truncate font-semibold">{name(s)}</b>
-                        <span className="truncate text-xs text-muted">{plural(rest, t.portfolio.kpi.coins)}</span>
+                      {/* «Другое» и число монет — двумя строками: в одну на 390 / 1440 / 1920 обрезались оба (аудит 04.12.2026) */}
+                      <span className="flex min-w-0 flex-col leading-tight">
+                        <b className="font-semibold">{name(s)}</b>
+                        <span data-other-count className="text-xs text-muted">{plural(rest, t.portfolio.kpi.coins)}</span>
                       </span>
                       <span className="num flex items-center gap-1.5 text-right whitespace-nowrap">
                         {amounts && formatUsd(s.value)}
@@ -662,7 +665,8 @@ export function Allocation({ rows, amounts = true }: { rows: PortfolioRow[]; amo
                             >
                               <CoinIcon symbol={r.symbol} icon={r.coin?.icon} size={20} />
                               <span className="flex min-w-0 items-baseline gap-2">
-                                <b className="truncate font-semibold">{r.symbol === 'POLYMARKET' ? t.portfolio.polymarket : r.symbol}</b>
+                                {/* тикер целиком, обрезается длинное название */}
+                                <b className="shrink-0 font-semibold">{r.symbol === 'POLYMARKET' ? t.portfolio.polymarket : r.symbol}</b>
                                 <span className="truncate text-xs text-muted">{r.coin?.name ?? ''}</span>
                               </span>
                               <span className="num text-right whitespace-nowrap">

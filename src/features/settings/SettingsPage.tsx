@@ -67,7 +67,8 @@ export function SettingsPage() {
           {tab === 'appearance' && <AppearanceCard />}
           {tab === 'security' && <SecurityCard />}
           {tab === 'lists' && (
-            <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+            // minmax(0,1fr): длинное название (до 50 символов) обрезается «…», а не растягивает страницу (аудит 04.12.2026)
+            <div data-lists className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 2xl:grid-cols-3">
               <ListEditor kind="setups" />
               <ListEditor kind="mistake_tags" />
               <ListEditor kind="emotions" />

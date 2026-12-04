@@ -86,6 +86,7 @@ function Row({ item, onRename, onArchive, onDelete }: { item: ListItem; onRename
           value={value}
           maxLength={50}
           onChange={(e) => setValue(e.target.value)}
+          aria-label={t.settings.lists.rename}
           onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === 'Enter') commit()
@@ -97,7 +98,12 @@ function Row({ item, onRename, onArchive, onDelete }: { item: ListItem; onRename
           className={`${controlClass} py-1.5`}
         />
       ) : (
-        <button type="button" onClick={() => setEditing(true)} title={t.settings.lists.rename} className={`min-w-0 flex-1 truncate text-left ${item.archived ? 'text-muted line-through' : ''}`}>
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          title={`${item.name} — ${t.settings.lists.rename.toLowerCase()}`}
+          className={`min-w-0 flex-1 truncate text-left ${item.archived ? 'text-muted line-through' : ''}`}
+        >
           {item.name}
         </button>
       )}

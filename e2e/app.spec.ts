@@ -1287,7 +1287,7 @@ test.describe('«Разбор»: вкладки, «Итого», сортиро�
   })
 })
 
-test('верхнее меню — капсула строго по центру на любой ширине от планшета; активный пункт отмечен, подписи — с 1280px', async ({ page, db }) => {
+test('верхнее меню — капсула строго по центру на любой ширине от планшета; активный пункт отмечен, подписи — с 1280px (у админа — с 1536px)', async ({ page, db }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 768, 'на телефоне — нижнее меню')
   db.isAdmin = true
   await fakeSupabase(page, db)
@@ -1295,7 +1295,7 @@ test('верхнее меню — капсула строго по центру 
   const capsule = page.locator('[data-shot="nav-capsule"]')
   await expect(capsule).toBeVisible()
   await expect(page.locator('aside')).toHaveCount(0) // левой колонки больше нет
-  for (const width of [768, 820, 1024, 1280, 1440, 1920]) {
+  for (const width of [768, 820, 1024, 1280, 1440, 1536, 1920]) {
     await page.setViewportSize({ width, height: 900 })
     const box = (await capsule.boundingBox())!
     expect(Math.abs(box.x + box.width / 2 - width / 2), `ширина ${width}`).toBeLessThanOrEqual(2)
@@ -1304,9 +1304,10 @@ test('верхнее меню — капсула строго по центру 
     expect(right.x, `ширина ${width}`).toBeGreaterThan(box.x + box.width)
     const label = capsule.getByRole('link', { name: 'Календарь' })
     await expect(label).toHaveAttribute('aria-current', 'page')
-    // с 1280px — подпись, раньше — только значок (подпись — всплывающая при наведении)
+    // с 1280px — подпись, раньше — только значок (подпись — всплывающая при наведении);
+    // у админа пунктов на один больше — подписи с 1536px, иначе капсула закрывала пилюлю тарифа (аудит 04.12.2026)
     const caption = label.locator('span:not([role=tooltip])', { hasText: 'Календарь' })
-    if (width >= 1280) {
+    if (width >= 1536) {
       await expect(caption).toBeVisible()
       await expect(label.locator('svg')).toBeHidden()
     } else {

@@ -67,7 +67,8 @@ export function LandingPage() {
               <Logo />
             </span>
           </Link>
-          <nav className="hidden items-center gap-6 text-sm text-muted md:flex">
+          {/* пункты — в одну строку (аудит 04.12.2026: на 768–832px «Как это работает» переносился); на планшете промежутки уже */}
+          <nav className="hidden min-w-0 items-center gap-4 text-sm whitespace-nowrap text-muted md:flex lg:gap-6">
             <a href="#features" className="hover:text-text">
               {l.nav.features}
             </a>

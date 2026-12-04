@@ -194,7 +194,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
     <div
       data-linked-orbit
       data-brain-mode={pending ? 'pending' : kind}
-      className="grid items-center justify-items-center gap-4 rounded-xl border border-border bg-surface px-4 py-4 sm:px-8 md:grid-cols-[auto_minmax(0,24rem)] md:justify-center md:justify-items-start md:gap-8 xl:gap-12 xl:py-6"
+      className="grid items-center justify-items-center gap-4 rounded-xl border border-border bg-surface px-4 py-4 sm:px-8 lg:grid-cols-[auto_minmax(0,24rem)] lg:justify-center lg:justify-items-start lg:gap-8 xl:gap-12 xl:py-6"
     >
       <div className="relative grid place-items-center" style={{ width: Math.round(size * 1.3), height: size, maxWidth: '100%' }}>
         {kind === 'sample' && (
@@ -224,12 +224,12 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
           </Suspense>
         )}
       </div>
-      <div className="flex w-full max-w-xl flex-col gap-4 md:max-w-none">
-        <div className="flex flex-col gap-2 text-center md:text-left">
+      <div className="flex w-full max-w-xl flex-col gap-4 lg:max-w-none">
+        <div className="flex flex-col gap-2 text-center lg:text-left">
           {pending ? (
             <>
-              <Skeleton className="mx-auto h-7 w-64 rounded-md md:mx-0" />
-              <Skeleton className="mx-auto h-10 w-full max-w-sm rounded-md md:mx-0" />
+              <Skeleton className="mx-auto h-7 w-64 rounded-md lg:mx-0" />
+              <Skeleton className="mx-auto h-10 w-full max-w-sm rounded-md lg:mx-0" />
             </>
           ) : (
             <>
@@ -240,7 +240,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
         </div>
         {/* итог за 30 дней — числа догоняют, когда приходят новые сделки */}
         {/* диапазон спирали и итога */}
-        <div role="radiogroup" aria-label={c.planet.range} onKeyDown={radioKeys} data-brain-range className="flex flex-wrap justify-center gap-1.5 md:justify-start">
+        <div role="radiogroup" aria-label={c.planet.range} onKeyDown={radioKeys} data-brain-range className="flex flex-wrap justify-center gap-1.5 lg:justify-start">
           {RANGES.map((d) => (
             <button
               key={d}
@@ -256,7 +256,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
             </button>
           ))}
         </div>
-        <div data-brain-stats className="flex justify-center gap-8 md:justify-start">
+        <div data-brain-stats className="flex justify-center gap-8 lg:justify-start">
           <div>
             <p className="text-xs text-muted">{c.planet.trades}</p>
             {loading ? <Skeleton className="mt-1 h-8 w-12 rounded-md xl:h-9" /> : <AnimatedNumber value={closed.length} format={(n) => String(Math.round(n))} className="num font-display text-2xl font-semibold xl:text-3xl" />}
@@ -275,7 +275,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
           </div>
         </div>
         {closed.length > MAX_NODES && (
-          <p data-brain-trimmed className="-mt-2 text-center text-xs text-muted md:text-left">{fmt(c.planet.trimmed, { n: MAX_NODES, total: closed.length })}</p>
+          <p data-brain-trimmed className="-mt-2 text-center text-xs text-muted lg:text-left">{fmt(c.planet.trimmed, { n: MAX_NODES, total: closed.length })}</p>
         )}
         {activeCoin && coinStats && (
           <div data-brain-coin-card={activeCoin} className="flex items-center gap-3 rounded-lg border border-primary/60 bg-primary/8 px-3 py-2.5 animate-rise">
@@ -329,7 +329,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
           </ul>
         </div>
         {kind === 'live' && (
-        <ul data-planet-legend className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted md:justify-start">
+        <ul data-planet-legend className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted lg:justify-start">
           <li className="flex items-center gap-1.5">
             <span className="size-2 rounded-full bg-up" aria-hidden />
             {c.planet.legendOk}
@@ -340,9 +340,9 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
           </li>
         </ul>
         )}
-        <p data-planet-hint className="text-center text-xs text-muted md:text-left">{hint}</p>
+        <p data-planet-hint className="text-center text-xs text-muted lg:text-left">{hint}</p>
         {cta ?? (
-          <Button variant="secondary" className="self-center md:self-start" onClick={onAdd}>
+          <Button variant="secondary" className="self-center lg:self-start" onClick={onAdd}>
             {kind === 'demo' ? c.linked.demoCta : c.linked.cta}
           </Button>
         )}

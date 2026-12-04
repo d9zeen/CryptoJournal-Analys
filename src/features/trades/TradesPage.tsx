@@ -111,7 +111,7 @@ export function TradesPage() {
   }
 
   return (
-    <div className={`flex flex-col gap-4 ${selected.size ? 'pb-24' : ''}`}>
+    <div className={`flex flex-col gap-4 ${selected.size ? 'pb-56 md:pb-24' : ''}`}>
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-xl font-semibold">{t.trades.title}</h1>
         <div className="flex gap-2">
@@ -472,7 +472,7 @@ function BulkBar({
         role="region"
         aria-label={fmt(b.selected, { n })}
         data-shot="bulk-bar"
-        className="fixed inset-x-3 bottom-20 z-30 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface p-3 shadow-2xl md:inset-x-auto md:bottom-4 md:left-1/2 md:-translate-x-1/2 md:flex-nowrap lg:ml-[140px]"
+        className="fixed inset-x-3 bottom-20 z-30 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface p-3 shadow-2xl md:inset-x-auto md:bottom-4 md:left-1/2 md:-translate-x-1/2 md:flex-nowrap"
       >
         {/* телефон: «Выбрано» и «Снять» — сверху, выбор сетапа — во всю ширину, кнопки — под ним; компьютер — всё в одну строку */}
         <span className="num order-1 flex-1 px-1 text-sm font-semibold whitespace-nowrap md:flex-none">{fmt(b.selected, { n })}</span>
