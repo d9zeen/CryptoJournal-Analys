@@ -128,3 +128,21 @@ test('окно примера — по экрану: от заголовка б�
     await expect(page.locator('[data-diary-scale="0.85"]')).toHaveCount(1)
   }
 })
+
+test('список примера: быстрый набор в поиске не теряет буквы', async ({ page, db }) => {
+  await fakeSupabase(page, db, { signedIn: false })
+  await page.goto('')
+  const block = page.locator('[data-diary]')
+  await block.scrollIntoViewIfNeeded()
+  await block.getByRole('tab').filter({ hasText: 'Список сделок' }).click()
+  const list = block.locator('[data-diary-screen="list"]')
+  const box = list.getByRole('searchbox', { name: 'Поиск по паре' })
+  await box.click()
+  await page.keyboard.type('superlongmeme', { delay: 20 })
+  await expect(box).toHaveValue('superlongmeme')
+  await expect(list.locator('[data-diary-row]')).toHaveCount(0)
+  await box.fill('')
+  await page.keyboard.type('btc', { delay: 20 })
+  await expect(box).toHaveValue('btc')
+  await expect(list.locator('[data-diary-count]')).not.toHaveText('Сделок: 60')
+})

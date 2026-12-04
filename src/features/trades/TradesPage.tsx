@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { SearchField } from '@/components/SearchField'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { fmt, useT } from '@/i18n'
 import { SideBadge } from '@/components/SideBadge'
@@ -132,10 +133,9 @@ export function TradesPage() {
 
       {/* быстрые фильтры — всегда на виду (образец — 21st.dev data-table-with-filters: строка фильтров над таблицей) */}
       <div role="toolbar" aria-label={f.quick} data-shot="quick-filters" className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
+        <SearchField
           value={filters.symbol}
-          onChange={(e) => set('symbol', e.target.value)}
+          onChange={(v) => set('symbol', v)}
           placeholder={f.search}
           aria-label={f.search}
           className="h-9 w-full rounded-lg border border-border bg-surface-2 px-3 text-sm text-text field-focus placeholder:text-muted/70 sm:w-44"

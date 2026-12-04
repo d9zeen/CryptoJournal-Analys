@@ -1144,6 +1144,23 @@ test.describe('«Сделки»: быстрые фильтры, сортиров
     await expect(page.getByRole('button', { name: /^Фильтры/ }).locator('[data-count]')).toHaveText('1')
   })
 
+  test('поиск по паре: быстрый набор не теряет буквы, в адрес — после паузы', async ({ page, db }) => {
+    seed(db)
+    await fakeSupabase(page, db)
+    await page.goto('trades')
+    const box = page.getByRole('searchbox', { name: 'Поиск по паре' })
+    await box.click()
+    await page.keyboard.type('superlongmeme', { delay: 20 })
+    await expect(box).toHaveValue('superlongmeme')
+    await expect(page).toHaveURL(/q=superlongmeme/)
+    await expect(box).toHaveValue('superlongmeme')
+    // стёрли и набрали снова — тоже без потерь; «назад» в адресе подхватывается полем
+    await box.fill('')
+    await page.keyboard.type('ethusdt', { delay: 15 })
+    await expect(page).toHaveURL(/q=ethusdt/)
+    await expect(box).toHaveValue('ethusdt')
+  })
+
   test('массовые действия: назначить сетап выбранным и удалить с подтверждением', async ({ page, db }) => {
     seed(db)
     await fakeSupabase(page, db)

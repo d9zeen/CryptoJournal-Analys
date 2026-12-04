@@ -59,3 +59,26 @@ test('5000 сделок: сортировка по PnL и быстрый фил�
   await expect(page.locator('tbody tr')).toHaveCount(100)
   expect(await page.evaluate(() => document.querySelectorAll('*').length)).toBeLessThan(3500)
 })
+
+test('5000 сделок: «Разбор» открывается быстро, лента рисуется порциями и догружается при прокрутке', async ({ page, db }) => {
+  db.listNames = ['Пробой уровня', 'Отбой']
+  db.trades = many(5000).map((t, i) => ({ ...t, setup_id: i % 2 ? 's1' : 's2' }))
+  await fakeSupabase(page, db)
+  const t0 = Date.now()
+  await page.goto('analysis')
+  const strip = page.locator('[data-strip]')
+  await expect(strip).toHaveAttribute('data-shown', '24')
+  expect(Date.now() - t0, 'открытие «Разбора»').toBeLessThan(8000)
+  expect(await page.evaluate(() => document.querySelectorAll('*').length)).toBeLessThan(4000)
+  // клик по строке и смена вкладки — без подвисаний
+  const t1 = Date.now()
+  await page.locator('[data-shot="analysis-table"] tbody tr').first().click()
+  await expect(page.locator('[data-shot="group-trades"] h2')).toContainText('2500')
+  await page.getByRole('tab', { name: /Пары/ }).click()
+  await expect(page).toHaveURL(/tab=pairs/)
+  await expect(strip).toHaveAttribute('data-shown', '24')
+  expect(Date.now() - t1, 'клик по строке и смена вкладки').toBeLessThan(3000)
+  // прокрутили ленту до конца — дорисовалась следующая порция
+  await strip.evaluate((el) => el.scrollTo({ left: el.scrollWidth }))
+  await expect(strip).toHaveAttribute('data-shown', '48')
+})

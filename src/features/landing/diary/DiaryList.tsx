@@ -3,6 +3,7 @@
  * «Фильтры», итог, сортировка по заголовкам; на телефоне — карточки), но сделки — из памяти, а не из базы.
  * Строка / карточка открывает сделку в форме примера (onOpen). Фильтры живут в DiaryTabs: «Разбор» умеет открыть список уже отфильтрованным.
  */
+import { SearchField } from '@/components/SearchField'
 import { useMemo, useState } from 'react'
 import { fmt, useT } from '@/i18n'
 import { SideBadge } from '@/components/SideBadge'
@@ -78,10 +79,9 @@ export function DiaryList({ trades, names, filters, onFilters, fromAnalysis, onO
       <PeriodFilter preset={preset} custom={custom} onPreset={setPreset} onCustom={setCustom} />
 
       <div role="toolbar" aria-label={f.quick} className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
+        <SearchField
           value={filters.symbol}
-          onChange={(e) => set('symbol', e.target.value)}
+          onChange={(v) => set('symbol', v)}
           placeholder={f.search}
           aria-label={f.search}
           className="h-9 w-full rounded-lg border border-border bg-surface-2 px-3 text-sm text-text field-focus placeholder:text-muted/70 sm:w-44"
