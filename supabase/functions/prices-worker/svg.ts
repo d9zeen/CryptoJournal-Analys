@@ -6,6 +6,9 @@
 
 const BAD = [
   /<script/i,
+  // теги с префиксом пространства имён (<x:script xmlns:x="…/svg"> обходил /<script/) и свои префиксы — нет; xlink — можно
+  /<\/?[a-z0-9_.-]+:[a-z]/i,
+  /xmlns:(?!xlink\b)[a-z0-9_.-]+\s*=/i,
   /<foreignObject/i,
   /<iframe|<object|<embed|<image|<audio|<video|<animate|<set\b/i,
   /\bon[a-z]+\s*=/i, // onload=, onclick=…
