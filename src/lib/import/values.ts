@@ -49,6 +49,14 @@ export function parseDateCell(raw: string | undefined, offsetMinutes = 0): strin
     return new Date(ms).toISOString()
   }
 
+  // То же через пробел (Trading 212: «2026-02-22 23:05:11+00:00») — приводим к ISO
+  const spaced = /^(\d{4}-\d{2}-\d{2}) (\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(Z|[+-]\d{2}):?(\d{2})?$/i.exec(s)
+  if (spaced) {
+    const tz = spaced[3].toUpperCase() === 'Z' ? 'Z' : `${spaced[3]}:${spaced[4] ?? '00'}`
+    const d = new Date(`${spaced[1]}T${spaced[2].padStart(spaced[2].indexOf(':') === 1 ? spaced[2].length + 1 : 0, '0')}${tz}`)
+    return Number.isNaN(d.getTime()) ? null : d.toISOString()
+  }
+
   // Явный часовой пояс в самой строке — доверяем ему
   if (/T.*(Z|[+-]\d{2}:?\d{2})$/i.test(s)) {
     const d = new Date(s)

@@ -6,7 +6,7 @@ import { grossPnl, round, type Side } from '@/lib/calc/trade'
 import { parseDateCell, parseNumberCell, stableHash } from './values'
 import { feeCoinOf, feeToUsd, marketOf, normalizeSymbol, positionSide, type ImportField, type SideMeaning } from './fields'
 import type { CsvTable } from './csv'
-import type { ColumnMapping } from './mapping'
+import { normalizeHeader, type ColumnMapping } from './mapping'
 import type { ImportedTrade, ParsedRow, ParseOptions, RowError, RowWarning } from './types'
 import { finalPnl } from './pnl'
 
@@ -28,7 +28,14 @@ export function parsePositions(
 ): ParsedRow[] {
   const seen = new Map<string, number>()
   const has = (f: ImportField) => mapping[f] >= 0
-  return table.rows.map((row, i): ParsedRow => {
+  // Trading 212 CFD: в одном файле ордера, проценты, пополнения и закрытые позиции — сделки только в «Closed position»
+  const byRecord = has('rowType') && normalizeHeader(table.headers[mapping.rowType]) === 'recordtype'
+  return table.rows.flatMap((row, i): ParsedRow[] => {
+    if (byRecord && !/closed position/i.test(row[mapping.rowType] ?? '')) return []
+    return [parseRow(row, i)]
+  })
+
+  function parseRow(row: string[], i: number): ParsedRow {
     const line = i + 2
     const cell = (f: ImportField) => (has(f) ? row[mapping[f]] : undefined)
     const n = (f: ImportField) => parseNumberCell(cell(f))
@@ -74,9 +81,19 @@ export function parsePositions(
     } else warnings.push('noEntryTime')
     if (entryAt > exitAt) return fail('time')
 
-    const funding = (n('funding') ?? 0) * coinToUsd
-    const pnlFile = n('pnl')
     const gross = grossPnl({ marketType: market, side, entryPrice, exitPrice, sizeUsd })!
+    // Trading 212 CFD: цены — в валюте инструмента (USD), итог и проценты — в валюте счёта (EUR) и «Exchange rate».
+    // Переводим суммы в валюту инструмента, чтобы PnL, размер и цены были в одних деньгах; куда делить — по тому,
+    // при каком варианте итог из файла (без ночного переноса — он к ценам отношения не имеет) ближе к PnL по ценам.
+    const rate = n('fxRate')
+    let toInstr = (x: number) => x
+    if (rate !== null && rate > 0 && Math.abs(rate - 1) > 1e-9) {
+      const filePnl = n('pnl') !== null ? n('pnl')! - (n('funding') ?? 0) : gross * rate
+      toInstr = Math.abs(gross * rate - filePnl) <= Math.abs(gross / rate - filePnl) ? (x) => x / rate : (x) => x * rate
+    }
+    const funding = toInstr(n('funding') ?? 0) * coinToUsd
+    const pnlRaw = n('pnl')
+    const pnlFile = pnlRaw === null ? null : toInstr(pnlRaw)
 
     // Комиссии — расход, храним положительным числом, в $
     const hasFeeCols = has('openFee') || has('closeFee') || has('fee')
@@ -125,5 +142,5 @@ export function parsePositions(
       external_id: (dup > 1 ? `${baseId}#${dup}` : baseId).slice(0, 200),
     }
     return { line, trade, error: null, warnings }
-  })
+  }
 }

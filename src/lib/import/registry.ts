@@ -4,6 +4,7 @@
  * «где взять файл» в i18n (import.howTo).
  */
 import { makeParser } from './universal'
+import { FIELDS } from './fields'
 import type { ImportParser } from './types'
 
 export const IMPORT_PARSERS: ImportParser[] = [
@@ -14,7 +15,11 @@ export const IMPORT_PARSERS: ImportParser[] = [
   makeParser('bitget', 'opening'),
   makeParser('mexc', 'opening'),
   makeParser('hyperliquid', 'opening'),
-  makeParser('trading212', 'opening', 'spot'), // акции: Market buy / sell, пополнения и дивиденды пропускаем
+  // Trading 212: акции (Invest) — история Market buy / sell, спот; CFD — строки «Closed position», цена входа — «Average price»
+  makeParser('trading212', 'opening', {
+    market: { fills: 'spot', positions: 'linear' },
+    fields: { ...FIELDS, entryPrice: ['Average price', ...FIELDS.entryPrice] },
+  }),
   makeParser('other', 'opening'),
 ]
 
