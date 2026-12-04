@@ -215,7 +215,9 @@ export function ProfitCalendar({ timeZone }: { timeZone: string }) {
     if (!d.inMonth) return <div aria-hidden className={wide ? 'min-h-24 xl:min-h-28' : 'min-h-14'} />
     const title = d.count ? `${formatDay(d.date)}: ${formatPnl(d.pnl)} · ${plural(d.count, c.tradesN)}` : formatDay(d.date)
     const style = { ...heat(d.pnl), '--k': k } as CSSProperties
-    const base = d.count ? '' : 'border-border bg-surface-2/40'
+    // будущий день — пунктирная рамка без заливки и серое число (без прозрачности: текст остаётся читаемым, аудит 04.12.2026)
+    const future = d.date > today
+    const base = future ? 'border-dashed border-border' : d.count ? '' : 'border-border bg-surface-2/40'
     const cls = `cell-in relative flex flex-col rounded-md border text-center ${wide ? 'min-h-24 justify-center px-1 py-2 xl:min-h-28' : 'min-h-14 justify-start px-0.5 pt-1 pb-1.5'} ${base}`
     const inner = (
       <>
@@ -239,10 +241,10 @@ export function ProfitCalendar({ timeZone }: { timeZone: string }) {
         )}
       </>
     )
-    // будущие дни — бледные, без наведения и не нажимаются
-    if (d.date > today)
+    // будущие дни — серые, без наведения и не нажимаются
+    if (future)
       return (
-        <div data-future title={title} style={style} className={`${cls} opacity-50`}>
+        <div data-future title={title} style={style} className={cls}>
           {inner}
         </div>
       )
@@ -474,7 +476,7 @@ function Row({ label, sub, value, down = false, up = false }: { label: string; s
     <div className="flex items-baseline justify-between gap-3">
       <dt className="text-muted">
         {label}
-        {sub && <span className="ml-1.5 text-xs text-muted/70">{sub}</span>}
+        {sub && <span className="ml-1.5 text-xs text-muted">{sub}</span>}
       </dt>
       <dd className={`num font-semibold ${down ? 'text-down' : up ? 'text-up' : ''}`}>{value}</dd>
     </div>

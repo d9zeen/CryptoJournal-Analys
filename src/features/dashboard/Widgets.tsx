@@ -19,7 +19,7 @@ const TONE = {
   bStroke: 'stroke-muted/40',
   aBg: 'bg-primary',
   bBg: 'bg-muted/40',
-  aPill: 'bg-primary/15 text-primary',
+  aPill: 'bg-primary/15 text-primary-ink',
   bPill: 'bg-surface-2 text-muted',
   aText: 'text-text',
   bText: 'text-muted',

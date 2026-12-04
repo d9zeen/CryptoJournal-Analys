@@ -308,7 +308,7 @@ const PILL: Record<Status, string> = {
   ok: 'bg-up/12 text-up',
   error: 'bg-down/12 text-down',
   paused: 'bg-surface-2 text-muted',
-  syncing: 'bg-primary/12 text-primary',
+  syncing: 'bg-primary/12 text-primary-ink',
   waiting: 'bg-surface-2 text-muted',
 }
 const DOT: Record<Status, string> = { ok: 'bg-up', error: 'bg-down', paused: 'bg-muted', syncing: 'bg-primary', waiting: 'bg-muted' }

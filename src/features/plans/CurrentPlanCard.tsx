@@ -29,7 +29,7 @@ export function CurrentPlanCard({ compareLink = true }: { compareLink?: boolean 
       <div className="flex flex-col gap-3">
         <h2 className="font-medium">{t.settings.plan}</h2>
         <div className="flex items-baseline gap-2">
-          <span className={`rounded-md px-2 py-0.5 text-sm font-semibold ${isPro ? 'bg-primary/15 text-primary' : 'bg-surface-2'}`}>
+          <span className={`rounded-md px-2 py-0.5 text-sm font-semibold ${isPro ? 'bg-primary/15 text-primary-ink' : 'bg-surface-2'}`}>
             {t.plans.names[usage.plan]}
           </span>
           {compareLink && (

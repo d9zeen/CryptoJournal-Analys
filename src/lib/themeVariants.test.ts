@@ -41,3 +41,39 @@ describe('оттенки темы', () => {
       for (const [name, a, b] of pairs) expect(contrast(a, b), `${cls}: ${name}`).toBeGreaterThanOrEqual(4.5)
     })
 })
+
+// Аудит 04.12.2026, этап 4: цветной ТЕКСТ (мятный accent, жёлтый warning, фиолетовый текст пилюль primary-ink) читается на всех оттенках.
+// Светлые оттенки берут accent / warning / primary-ink у основной светлой (.tv-light-warm), тёмные — из @theme.
+describe('цветной текст на всех оттенках (≥ 4,5)', () => {
+  const darkBase = (() => {
+    const body = css.slice(css.indexOf('@theme static {'), css.indexOf('@keyframes'))
+    return Object.fromEntries([...body.matchAll(/--color-([a-z0-9-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2].toLowerCase()]))
+  })()
+  const lightBase = tokens('tv-light-warm')
+  /** цвет a поверх b с долей alpha — подложка вида bg-primary/15 */
+  const mix = (a: string, b: string, alpha: number) =>
+    '#' +
+    [1, 3, 5]
+      .map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * alpha + parseInt(b.slice(i, i + 2), 16) * (1 - alpha)))
+      .map((v) => v.toString(16).padStart(2, '0'))
+      .join('')
+
+  for (const mode of ['light', 'dark'] as const)
+    for (const v of VARIANTS[mode]) {
+      const cls = `tv-${mode}-${v}`
+      it(`${cls}: мятный, жёлтый и фиолетовый текст пилюль`, () => {
+        const t = { ...(mode === 'light' ? lightBase : darkBase), ...tokens(cls) }
+        const ink = t['primary-ink']
+        expect(ink, 'нет --color-primary-ink').toBeTruthy()
+        const pairs: [string, string, string][] = []
+        for (const bg of ['bg', 'surface', 'surface-2']) {
+          pairs.push([`accent / ${bg}`, t.accent, t[bg]], [`warning / ${bg}`, t.warning, t[bg]])
+          // пилюли «Pro Plus», счётчики вкладок: bg-primary/10…/15 на карточке и фоне
+          for (const a of [0.1, 0.15]) pairs.push([`primary-ink / primary ${a * 100}% на ${bg}`, ink, mix(t.primary, t[bg], a)])
+        }
+        // пилюля тарифа в шапке (PlanMenu) при наведении — bg-primary/20 на фоне страницы
+        pairs.push(['primary-ink / primary 20% на bg', ink, mix(t.primary, t.bg, 0.2)])
+        for (const [name, a, b] of pairs) expect(contrast(a, b), `${cls}: ${name}`).toBeGreaterThanOrEqual(4.5)
+      })
+    }
+})

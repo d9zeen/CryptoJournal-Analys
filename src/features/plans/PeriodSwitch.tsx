@@ -50,7 +50,7 @@ export function PeriodSwitch({
             >
               <span className={compact ? '' : 'sm:hidden'}>{p.periods.short[key]}</span>
               {!compact && <span className="hidden sm:inline">{p.periods.names[key]}</span>}
-              {off && <span className={`num text-xs font-bold ${on ? 'text-on-primary/85' : 'text-accent'}`}>{off}</span>}
+              {off && <span className={`num text-xs font-bold ${on ? 'text-on-primary' : 'text-accent'}`}>{off}</span>}
             </button>
           )
         })}

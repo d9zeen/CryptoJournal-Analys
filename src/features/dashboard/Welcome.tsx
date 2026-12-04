@@ -90,7 +90,7 @@ function StartSteps() {
             {i < steps.length - 1 && <span aria-hidden className="absolute top-9 bottom-1 left-[13px] w-px bg-border" />}
             <span
               className={`num flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                done[i] ? 'bg-primary/15 text-primary' : i === current ? 'bg-primary text-on-primary' : 'border border-border bg-surface-2 text-muted'
+                done[i] ? 'bg-primary/15 text-primary-ink' : i === current ? 'bg-primary text-on-primary' : 'border border-border bg-surface-2 text-muted'
               }`}
             >
               {done[i] ? (

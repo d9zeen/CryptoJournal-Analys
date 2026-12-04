@@ -88,7 +88,7 @@ const readPalette = () => ({
   muted: tokenColor('--color-muted'),
   text: tokenColor('--color-text'),
   primary: tokenColor('--color-primary'),
-  accent: tokenColor('--color-accent'),
+  accent: tokenColor('--color-accent-fill'),
   light: document.documentElement.dataset.theme === 'light',
 })
 const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches

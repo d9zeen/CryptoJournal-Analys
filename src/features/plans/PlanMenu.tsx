@@ -70,7 +70,7 @@ export function PlanMenu({ align = 'left' }: { align?: 'left' | 'right' }) {
         title={termText ?? undefined}
         onClick={() => setOpen((v) => !v)}
         className={`rounded-lg px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors ${
-          paid ? 'bg-primary/15 text-primary hover:bg-primary/25' : 'bg-surface-2 text-muted hover:text-text'
+          paid ? 'bg-primary/15 text-primary-ink hover:bg-primary/20' : 'bg-surface-2 text-muted hover:text-text'
         } ${open ? 'ring-2 ring-primary/40' : ''}`}
       >
         {p.names[current]}

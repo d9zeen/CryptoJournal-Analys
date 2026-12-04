@@ -58,7 +58,7 @@ export function ExchangeGrid({ conns, onOpen, recent }: { conns: Connection[]; o
             <span className="flex items-center justify-between gap-2">
               <span className="flex min-w-0 items-center gap-2">
                 <ExchangeLogo id={ex.id} mono={ex.mono} dim={ex.soon} />
-                <span className="truncate font-semibold">{name}</span>
+                <span className={`truncate font-semibold ${ex.soon ? 'text-muted' : ''}`}>{name}</span>
               </span>
               {mine.length > 0 && <span className={`size-2 shrink-0 rounded-full ${broken ? 'bg-down' : 'bg-up'}`} aria-hidden />}
             </span>
@@ -87,8 +87,8 @@ export function ExchangeGrid({ conns, onOpen, recent }: { conns: Connection[]; o
           >
             <span aria-hidden className="glare-shine" />
             {ex.soon ? (
-              // «скоро» — без кнопки: нажимать нечего
-              <div data-soon={name} className={`${cls} opacity-60`}>
+              // «скоро» — без кнопки: нажимать нечего; серый текст без прозрачности (бледный только логотип — dim), аудит 04.12.2026
+              <div data-soon={name} className={cls}>
                 {body}
               </div>
             ) : (

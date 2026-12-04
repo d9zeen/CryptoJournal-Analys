@@ -131,7 +131,7 @@ export function AdminPage() {
   }
 
   const planBadge = (u: AdminUser) => {
-    if (u.is_admin) return <span className="rounded-md bg-primary/15 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-primary">{a.unlimited}</span>
+    if (u.is_admin) return <span className="rounded-md bg-primary/15 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-primary-ink">{a.unlimited}</span>
     const paid = u.effective_plan !== 'free'
     const name = t.plans.names[paid ? u.effective_plan : u.plan]
     const text = paid
@@ -143,7 +143,7 @@ export function AdminPage() {
         : a.free
     return (
       <span className="inline-flex flex-wrap items-center gap-1">
-        <span className={`rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap ${paid ? 'bg-primary/15 text-primary' : 'bg-surface-2 text-muted'}`}>{text}</span>
+        <span className={`rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap ${paid ? 'bg-primary/15 text-primary-ink' : 'bg-surface-2 text-muted'}`}>{text}</span>
         {paid && u.plan_trial && <span className="rounded-md border border-border px-1.5 py-0.5 text-xs whitespace-nowrap text-muted">{a.trialBadge}</span>}
       </span>
     )

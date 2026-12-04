@@ -16,7 +16,7 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & {
   meter?: boolean
 }
 
-const LEVEL_BG = ['', 'bg-loss', 'bg-warning', 'bg-accent', 'bg-profit']
+const LEVEL_BG = ['', 'bg-loss', 'bg-warning', 'bg-accent-fill', 'bg-profit']
 const LEVEL_TEXT = ['', 'text-loss', 'text-warning', 'text-accent', 'text-profit']
 
 export const fieldClass = (invalid?: boolean) =>

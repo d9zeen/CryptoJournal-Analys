@@ -187,7 +187,7 @@ export function SettingsOverview({ icons }: { icons: Record<SettingsTab, string>
 }
 
 function TileIcon({ d, on, warn }: { d: string; on?: boolean; warn?: boolean }) {
-  const tone = on ? 'border-primary/50 bg-primary/10 text-primary' : warn ? 'border-warning/50 text-warning' : 'border-border bg-surface-2 text-muted'
+  const tone = on ? 'border-primary/50 bg-primary/10 text-primary-ink' : warn ? 'border-warning/50 text-warning' : 'border-border bg-surface-2 text-muted'
   return (
     <span className={`grid size-8 shrink-0 place-items-center rounded-lg border ${tone}`}>
       <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>

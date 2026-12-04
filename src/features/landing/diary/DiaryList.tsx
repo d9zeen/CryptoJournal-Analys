@@ -135,7 +135,7 @@ export function DiaryList({ trades, names, filters, onFilters, fromAnalysis, onO
 
       {fromAnalysis && (
         <p data-diary-filtered className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span className="rounded-full bg-primary/10 px-3 py-1 text-primary">{fmt(demo.filtered, { name: fromAnalysis })}</span>
+          <span className="rounded-full bg-primary/10 px-3 py-1 text-primary-ink">{fmt(demo.filtered, { name: fromAnalysis })}</span>
           <button type="button" onClick={() => onFilters(EMPTY_FILTERS)} className="text-muted underline-offset-4 hover:text-text hover:underline">
             {demo.showAll}
           </button>

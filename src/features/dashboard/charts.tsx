@@ -16,7 +16,7 @@ const C = {
   profit: 'var(--color-profit)',
   loss: 'var(--color-loss)',
   primary: 'var(--color-primary)',
-  accent: 'var(--color-accent)',
+  accent: 'var(--color-accent-fill)',
   muted: 'var(--color-muted)',
   grid: 'var(--color-border)',
 }

@@ -154,8 +154,9 @@ test.describe('календарь: «Сегодня», будущие дни, п
     await cal.getByRole('button', { name: 'Сегодня' }).click()
     await expect(cal.getByText('Ноябрь 2026', { exact: true })).toBeVisible()
     await expect(cal.getByRole('button', { name: 'Сегодня' })).toHaveCount(0)
-    // будущие дни — бледные и не нажимаются
-    await expect(cal.locator('[data-future]').first()).toHaveClass(/opacity-50/)
+    // будущие дни — серые (пунктир, без прозрачности — текст читаемый) и не нажимаются
+    await expect(cal.locator('[data-future]').first()).toHaveClass(/border-dashed/)
+    await expect(cal.locator('[data-future]').first()).toHaveCSS('opacity', '1')
     await expect(cal.locator('button[data-day="2026-11-20"]')).toHaveCount(0)
   })
 

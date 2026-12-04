@@ -189,7 +189,7 @@ function Card({
           <p className="mt-3 text-sm text-muted md:min-h-[3lh] lg:min-h-[2lh]">{c.desc[plan.id]}</p>
           <ul className="mt-5 flex flex-1 flex-col gap-2">
             {features.map((f, k) => (
-              <li key={k} data-on={f.on} className={`flex items-start gap-1.5 ${f.on ? '' : 'text-muted opacity-50'}`}>
+              <li key={k} data-on={f.on} className={`flex items-start gap-1.5 ${f.on ? '' : 'text-muted'}`}>
                 <svg
                   viewBox="0 0 20 20"
                   className={`mt-1 size-4 shrink-0 ${f.on ? 'text-primary' : ''}`}

@@ -205,7 +205,7 @@ export function AnalysisPage() {
                 {tab === k && <span className="absolute -top-1 left-1/2 h-1 w-6 -translate-x-1/2 rounded-full bg-primary" aria-hidden />}
                 {t.analysis.tabs[k]}
                 {/* число групп — от 640px; на телефоне подписи 12px и отступы меньше: иначе пять вкладок не помещаются на 390px */}
-                <span className={`num hidden rounded-full px-1.5 text-xs sm:inline ${tab === k ? 'bg-primary/15 text-primary' : 'bg-surface-2 text-muted'}`}>{tabCount[k]}</span>
+                <span className={`num hidden rounded-full px-1.5 text-xs sm:inline ${tab === k ? 'bg-primary/15 text-primary-ink' : 'bg-surface-2 text-muted'}`}>{tabCount[k]}</span>
               </button>
             ))}
           </div>
