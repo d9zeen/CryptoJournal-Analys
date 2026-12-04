@@ -1048,7 +1048,7 @@ select pg_temp.check((select jsonb_array_length(admin_list_payments() -> 'orphan
 select admin_attach_transfer(:'tr2', :'inv2');
 reset role;
 select pg_temp.check((select status = 'paid' from payment_invoices where id = :'inv2') and (select plan = 'pro' from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'админ привязал — счёт оплачен, тариф Pro (другой тариф — от сегодня)');
--- 0030: биржа удержала комиссию из суммы — тот же хвост, разница в целых центах до 2 USDT
+-- 0030 / 0031: биржа удержала комиссию из суммы — тот же хвост, разница в целых центах до 1 USDT (в 0030 было до 2)
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
 select (create_invoice('pro_plus', 1, 'base', 'USDC')).id as inv4 \gset
@@ -1067,6 +1067,7 @@ select amount as amt5 from payment_invoices where id = :'inv5' \gset
 select amount as amt6 from payment_invoices where id = :'inv6' \gset
 select pg_temp.check((:'amt5'::numeric - :'amt6'::numeric) <> round(:'amt5'::numeric - :'amt6'::numeric, 2), 'у соседних счетов одной цены последние два знака хвоста разные');
 select pg_temp.check(pay_record_transfer('base', 'USDC', 'tx-big', 0, '0xfrom', '0x1111111111111111111111111111111111111111', :'amt6'::numeric - 2.5, null) is null, 'не хватает больше 2 USDC — ждёт админа');
+select pg_temp.check(pay_record_transfer('base', 'USDC', 'tx-short', 0, '0xfrom', '0x1111111111111111111111111111111111111111', :'amt6'::numeric - 1.5, null) is null, '0031: не хватает 1,5 USDC (нарочно меньше, хвост тот же) — не засчитывается, ждёт админа');
 select pg_temp.check(pay_record_transfer('base', 'USDC', 'tx-round', 0, '0xfrom', '0x1111111111111111111111111111111111111111', 12, null) is null, 'ровно 12 без хвоста — не засчитывается');
 select pg_temp.check(pay_record_transfer('base', 'USDC', 'tx-odd', 0, '0xfrom', '0x1111111111111111111111111111111111111111', :'amt6'::numeric - 0.2875, null) is null, 'комиссия с хвостом (0,2875) — хвост сбит, ждёт админа');
 select pg_temp.check(pay_record_transfer('base', 'USDC', 'tx-fee6', 0, '0xfrom', '0x1111111111111111111111111111111111111111', :'amt6'::numeric - 0.8, null) = :'inv6', 'пришло на 0,8 меньше — нашёлся именно счёт B');
