@@ -99,7 +99,8 @@ function MfaBlock() {
       {enroll ? (
         <form onSubmit={confirm} className="flex flex-col gap-3">
           <p className="text-sm text-muted">{s.mfaStep1}</p>
-          <img src={enroll.qr} alt="QR" className="size-44 self-start rounded-lg bg-text p-2" />
+          {/* белое поле (--color-qr-bg, как у QR оплаты): у QR от Supabase своего поля нет — на тёмной рамке угловые квадраты сливались (аудит 04.12.2026) */}
+          <img src={enroll.qr} alt={s.mfaQrAlt} data-mfa-qr className="size-44 self-start rounded-lg bg-qr-bg p-3" />
           <p className="text-xs text-muted">
             {s.mfaSecret} <code className="select-all break-all text-text">{enroll.secret}</code>
           </p>

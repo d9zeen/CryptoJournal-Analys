@@ -373,6 +373,7 @@ export const ru = {
     mfaEnable: 'Включить 2FA',
     mfaDisable: 'Отключить 2FA',
     mfaDisableConfirm: 'Отключить двухфакторную защиту? Вход станет только по паролю.',
+    mfaQrAlt: 'QR-код для приложения-аутентификатора',
     mfaStep1: '1. Отсканируйте QR-код в приложении-аутентификаторе (Google Authenticator, Яндекс Ключ, 1Password, Authy).',
     mfaSecret: 'Или введите ключ вручную:',
     mfaStep2: '2. Введите 6-значный код из приложения:',

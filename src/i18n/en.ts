@@ -361,6 +361,7 @@ export const en: Dict = {
     mfaEnable: 'Turn on 2FA',
     mfaDisable: 'Turn off 2FA',
     mfaDisableConfirm: 'Turn off two-factor authentication? Logging in will only need a password.',
+    mfaQrAlt: 'QR code for your authenticator app',
     mfaStep1: '1. Scan the QR code with an authenticator app (Google Authenticator, 1Password, Authy).',
     mfaSecret: 'Or enter the key manually:',
     mfaStep2: '2. Enter the 6-digit code from the app:',

@@ -370,9 +370,14 @@ test.describe('настройки', () => {
     await fakeSupabase(page, db)
     await page.goto('settings#security')
     await page.getByRole('button', { name: 'Включить 2FA' }).click()
-    const qr = page.getByAltText('QR')
+    const qr = page.getByAltText('QR-код для приложения-аутентификатора')
     await expect(qr).toBeVisible()
     expect(await qr.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
+    // белое поле вокруг QR в обеих темах (аудит 04.12.2026: в светлой стоял почти чёрный фон — угловые квадраты сливались с рамкой)
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((th) => (document.documentElement.dataset.theme = th), theme)
+      expect(await qr.evaluate((i) => getComputedStyle(i).backgroundColor), theme).toBe('rgb(255, 255, 255)')
+    }
     await expect(page.getByText('JBSWY3DPEHPK3PXP')).toBeVisible()
   })
 })
