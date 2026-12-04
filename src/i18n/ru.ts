@@ -696,6 +696,9 @@ export const ru = {
       theme: 'Тема',
       dark: 'Тёмная',
       light: 'Светлая',
+      /** оттенки темы (04.12.2026): у светлой и тёмной по три, без названий — превью */
+      variant: 'Оттенок',
+      variantLabel: '{mode}, оттенок {n}',
       palette: 'Цвета плюса и минуса',
       paletteLocked: 'Ещё 5 палитр — в Pro',
       palettes: {

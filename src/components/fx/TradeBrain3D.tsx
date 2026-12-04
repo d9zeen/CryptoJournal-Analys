@@ -932,7 +932,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
     }
     paintMats()
     const mo = new MutationObserver(recolor)
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette'] })
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-variant', 'data-palette'] })
 
     // ---------- мышь и палец ----------
     const ray = new THREE.Raycaster()

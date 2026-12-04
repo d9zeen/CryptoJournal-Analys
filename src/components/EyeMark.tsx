@@ -136,7 +136,7 @@ export function EyeMark({ className = 'size-7' }: { className?: string }) {
       eye.colors = readColors()
       if (still) eye.draw()
     })
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette'] })
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-variant', 'data-palette'] })
     const poke = () => eye.poke()
     canvas.addEventListener('pointerdown', poke)
 

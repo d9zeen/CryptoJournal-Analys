@@ -663,6 +663,8 @@ export const en: Dict = {
       theme: 'Theme',
       dark: 'Dark',
       light: 'Light',
+      variant: 'Shade',
+      variantLabel: '{mode}, shade {n}',
       palette: 'Profit and loss colors',
       paletteLocked: '5 more palettes on Pro',
       palettes: {

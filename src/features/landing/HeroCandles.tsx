@@ -218,7 +218,7 @@ export function HeroCandles({ className = '', style }: { className?: string; sty
       colors = readColors()
       if (!running) draw()
     })
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette'] })
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-variant', 'data-palette'] })
 
     return () => {
       stop()
