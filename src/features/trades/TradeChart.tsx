@@ -146,7 +146,7 @@ function ExcursionPanel({ ex, open }: { ex: Excursion; open: boolean }) {
     <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-1" data-excursion>
       {open && <p className="text-xs text-muted sm:col-span-3 xl:col-span-1">{c.openNow}</p>}
       <Metric label={c.mfe} hint={c.mfeHint} tone="up" data="mfe" main={money(ex.mfeUsd, 1) ?? `+${formatPercent(ex.mfePct, 2)}`} sub={[`+${formatPercent(ex.mfePct, 2)}`, r(ex.mfeR, 1)]} />
-      <Metric label={c.mae} hint={c.maeHint} tone="down" data="mae" main={money(ex.maeUsd, -1) ?? `−${formatPercent(ex.maePct, 2)}`} sub={[`−${formatPercent(ex.maePct, 2)}`, ex.maeR === null ? null : `${r(ex.maeR, -1)} · ${formatPercent(ex.maeR, 0)} ${c.ofStop}`]} />
+      <Metric label={c.mae} hint={c.maeHint} tone="down" data="mae" main={money(ex.maeUsd, -1) ?? formatPercent(-ex.maePct, 2)} sub={[formatPercent(-ex.maePct, 2), ex.maeR === null ? null : `${r(ex.maeR, -1)} · ${formatPercent(ex.maeR, 0)} ${c.ofStop}`]} />
       {!open && (
         <div className="rounded-lg border border-border bg-surface-2/60 p-3" data-efficiency title={c.efficiencyHint}>
           <div className="text-xs text-muted">{c.efficiency}</div>

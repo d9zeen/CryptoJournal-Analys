@@ -88,7 +88,7 @@ describe('ноль — без знака (проверка перед запус
   })
   it('проценты: «0 %», а не «-0 %»', () => {
     expect(n(formatPercent(-0.0004))).toBe('0 %')
-    expect(n(formatPercent(-0.5))).toBe('-50 %')
+    expect(n(formatPercent(-0.5))).toBe('−50 %')
   })
 })
 
@@ -106,5 +106,22 @@ describe('время — в поясе профиля (как дни кален�
     } finally {
       setDisplayTimeZone(undefined)
     }
+  })
+})
+
+import { formatNumber, formatUsdShort } from './format'
+describe('минус — настоящий «−», не дефис (аудит 04.12.2026)', () => {
+  it('проценты, суммы, оси, числа', () => {
+    expect(formatPercent(-6.3, 0)).toBe('−630\u00a0%')
+    expect(formatUsd(-12)).toMatch(/^−12,00/)
+    expect(formatUsdShort(-1_300_000)).toMatch(/^−1,3/)
+    expect(formatNumber(-1.5, 1)).toBe('−1,5')
+    expect(formatRatio(-0.5)).toBe('−0,50')
+    for (const s of [formatPercent(-6.3), formatUsd(-12), formatUsdShort(-1_300_000), formatNumber(-2)]) expect(s).not.toContain('-')
+  })
+  it('округлённое до нуля — без знака', () => {
+    expect(formatPercent(-0.00001)).toBe('0\u00a0%')
+    expect(formatUsdShort(-0.001)).not.toContain('−')
+    expect(formatNumber(-0.001, 2)).toBe('0')
   })
 })

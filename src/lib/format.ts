@@ -19,6 +19,9 @@ const usd = () => nf({ style: 'currency', currency: 'USD', minimumFractionDigits
 /** То, что после округления до digits знаков — ноль, считаем нулём: никаких «−0,00 $» и «-0 %» */
 const zeroed = (n: number, digits: number) => (Math.round(Math.abs(n) * 10 ** digits) === 0 ? 0 : n)
 
+/** Intl пишет минус дефисом «-» — в интерфейсе настоящий минус «−» (аудит 04.12.2026: «−630 %» и «-1,3 млн $» рядом) */
+const minus = (s: string) => s.replace(/-/g, '\u2212')
+
 /**
  * Часовой пояс для показа дат и времени — пояс из профиля (lib/useTimeZone ставит его, когда профиль загрузился),
  * иначе — браузера. Тот же пояс, что у дней в календаре и «Статистике»: время сделки и её день не расходятся.
@@ -45,7 +48,7 @@ export function formatPlanPrice(n: number): string {
 /** 1 234,56 $ (ru) · $1,234.56 (en) */
 export function formatUsd(n: number | null | undefined): string {
   if (n === null || n === undefined) return '—'
-  return amountsHidden() ? masked() : usd().format(zeroed(n, 2))
+  return amountsHidden() ? masked() : minus(usd().format(zeroed(n, 2)))
 }
 
 /** Количество монет (портфель): при «скрыть суммы» — точки, иначе по нему сумма считается в уме */
@@ -57,8 +60,8 @@ export function formatAmount(n: number | null | undefined, maxDigits = 8): strin
 /** Цена монеты в $: от 1 $ — с центами (95 000,00 $), дешевле — 4 значащими цифрами (0,00001234 $) */
 export function formatUsdPrice(n: number | null | undefined): string {
   if (n === null || n === undefined) return '—'
-  if (Math.abs(n) >= 1) return usd().format(n)
-  return nf({ style: 'currency', currency: 'USD', maximumSignificantDigits: 4 }).format(n)
+  if (Math.abs(n) >= 1) return minus(usd().format(n))
+  return minus(nf({ style: 'currency', currency: 'USD', maximumSignificantDigits: 4 }).format(n))
 }
 
 /** +1 234,56 $ / −12,00 $ */
@@ -101,7 +104,7 @@ export function formatPrice(n: number | null | undefined): string {
 
 export function formatNumber(n: number | null | undefined, maxDigits = 2): string {
   if (n === null || n === undefined) return '—'
-  return nf({ maximumFractionDigits: maxDigits }).format(n)
+  return minus(nf({ maximumFractionDigits: maxDigits }).format(zeroed(n, maxDigits)))
 }
 
 /**
@@ -212,20 +215,20 @@ export function pnlClass(n: number | null | undefined): string {
 /** 0.523 → 52,3 % */
 export function formatPercent(n: number | null | undefined, digits = 1): string {
   if (n === null || n === undefined) return '—'
-  return nf({ style: 'percent', maximumFractionDigits: digits }).format(zeroed(n, digits + 2))
+  return minus(nf({ style: 'percent', maximumFractionDigits: digits }).format(zeroed(n, digits + 2)))
 }
 
 /** Profit factor: 1,85 · ∞ · — */
 export function formatRatio(n: number | null | undefined): string {
   if (n === null || n === undefined) return '—'
   if (n === Infinity) return '∞'
-  return nf({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)
+  return minus(nf({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(zeroed(n, 2)))
 }
 
 /** Короткая сумма для осей графиков: 1,2 тыс. $ (ru) · $1.2K (en) */
 export function formatUsdShort(n: number): string {
   if (amountsHidden()) return masked()
-  return nf({ style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(n)
+  return minus(nf({ style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(zeroed(n, 2)))
 }
 
 const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

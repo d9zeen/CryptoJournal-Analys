@@ -6,12 +6,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useT } from '@/i18n'
 import { formatDateTime, formatPnl, formatUsdShort, pnlClass } from '@/lib/format'
-import { niceAxis } from '@/lib/calc/axis'
+import { axisWidth, niceAxis, textWidth } from '@/lib/calc/axis'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import type { EquityPoint } from '@/lib/calc/stats'
 import { shortDate, withTime } from '@/features/dashboard/equityTime'
 
-const LEFT = 60
 const TOP = 22
 const BOTTOM = 30
 
@@ -29,9 +28,12 @@ export function LandingEquity({ points, height = 380 }: { points: EquityPoint[];
     return () => ro.disconnect()
   }, [])
   const wide = useMediaQuery('(min-width: 640px)')
-  const right = wide ? 104 : 16
   const data = useMemo(() => withTime(points), [points])
   const axis = useMemo(() => niceAxis(data.map((d) => d.cum)), [data])
+  // поля — по ширине подписей (как в EquityChart): ничего не обрезается
+  const LEFT = axisWidth(axis.ticks.map(formatUsdShort)) - 4
+  const lastCum = data[data.length - 1]?.cum
+  const right = wide && lastCum !== undefined ? Math.max(72, textWidth(formatPnl(lastCum), 12, true) + 24) : 16
   const [hover, setHover] = useState<number | null>(null)
 
   const iw = Math.max(1, w - LEFT - right)
@@ -113,7 +115,7 @@ export function LandingEquity({ points, height = 380 }: { points: EquityPoint[];
         </div>
       )}
       {/* шторка над областью графика: слева ось Y, справа подпись итога, снизу ось X */}
-      <div aria-hidden className="pointer-events-none absolute top-0 left-[60px] overflow-hidden" style={{ right, bottom: BOTTOM }}>
+      <div aria-hidden className="pointer-events-none absolute top-0 overflow-hidden" style={{ left: LEFT, right, bottom: BOTTOM }}>
         <div className="eq-curtain size-full bg-surface" />
       </div>
     </div>

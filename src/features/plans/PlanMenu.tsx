@@ -20,6 +20,7 @@ export function PlanMenu({ align = 'left' }: { align?: 'left' | 'right' }) {
   const { data: profile } = useProfile()
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
   const id = useId()
   const { pathname } = useLocation()
 
@@ -32,7 +33,10 @@ export function PlanMenu({ align = 'left' }: { align?: 'left' | 'right' }) {
       if (!root.current?.contains(e.target as Node)) setOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      // Esc — фокус обратно на пилюлю тарифа (аудит 04.12.2026: уходил на body)
+      button.current?.focus()
     }
     document.addEventListener('pointerdown', onDown)
     document.addEventListener('keydown', onKey)
@@ -62,6 +66,7 @@ export function PlanMenu({ align = 'left' }: { align?: 'left' | 'right' }) {
   return (
     <div ref={root} className="relative">
       <button
+        ref={button}
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}

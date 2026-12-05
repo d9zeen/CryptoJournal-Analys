@@ -7,7 +7,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useT } from '@/i18n'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { availableMethods, useCreateInvoice, usePaySettings } from '@/features/pay/api'
+import { availableMethods, fetchOpenInvoice, useCreateInvoice, usePaySettings } from '@/features/pay/api'
 import { InvoiceView, PayMethods } from '@/features/pay/PayFlow'
 import { Alert } from '@/components/ui/Alert'
 import { dbErrorMessage } from '@/lib/errors'
@@ -49,6 +49,16 @@ export function CheckoutDialog({
       setError(null)
     }
   }, [open])
+  // открыли окно снова, а счёт на этот тариф ещё ждёт оплаты — показываем его (та же сумма с хвостом), а не новый
+  const planId = order?.plan.id
+  useEffect(() => {
+    if (!open || !planId || planId === 'free' || isGuest || methods.length === 0) return
+    let live = true
+    void fetchOpenInvoice(planId).then((inv) => live && inv && setInvoiceId((cur) => cur ?? inv.id))
+    return () => {
+      live = false
+    }
+  }, [open, planId, isGuest, methods.length])
   async function onPay() {
     const m = methods[method]
     if (!order || !m || order.plan.id === 'free') return

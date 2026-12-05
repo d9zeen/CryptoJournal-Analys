@@ -145,7 +145,13 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       const id = url.searchParams.get('id')?.replace(/^eq\./, '')
       const list = db.invoices ?? []
       if (id) return json(list.find((i) => i.id === id) ?? null)
-      return json(list.filter((i) => i.status === 'paid'))
+      // открытый счёт тарифа (окно «Купить»): status=eq.pending&plan=eq.…&expires_at=gt.…; иначе — история оплат
+      const status = url.searchParams.get('status')?.replace(/^eq\./, '') ?? 'paid'
+      const plan = url.searchParams.get('plan')?.replace(/^eq\./, '')
+      const after = url.searchParams.get('expires_at')?.replace(/^gt\./, '')
+      const found = list.filter((i) => i.status === status && (!plan || i.plan === plan) && (!after || String(i.expires_at) > after))
+      if (req.headers()['accept']?.includes('vnd.pgrst.object')) return json(found.at(-1) ?? null)
+      return json(found)
     }
     if (path.endsWith('/rpc/create_invoice')) {
       const b = body() as Record<string, unknown>

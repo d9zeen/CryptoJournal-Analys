@@ -374,7 +374,8 @@ export function KeyNumbers({
     const tp = withTime(curve)
     return daysBetween(tp[period.peak].t, tp[period.recovery ?? tp.length - 1].t)
   }, [curve, period])
-  const ddValue = s.maxDrawdown <= 0 ? '—' : s.maxDrawdownPct !== null ? `−${formatPercent(s.maxDrawdownPct)}` : `−${formatUsd(s.maxDrawdown)}`
+  // знак — от format.ts: «−0 %» не бывает (аудит 04.12.2026)
+  const ddValue = s.maxDrawdown <= 0 ? '—' : s.maxDrawdownPct !== null ? formatPercent(-s.maxDrawdownPct) : formatUsd(-s.maxDrawdown)
   // выбор владельца 06.11.2026: три мини-панели (разброс сделок, просадка, R) + «форма» последних сделок
   return (
     <KeysPanels summary={s} rwl={rwl} ddValue={ddValue} ddDays={ddDays} recovered={period !== null && period.recovery !== null}>

@@ -14,6 +14,7 @@ import { CONNECTABLE, errorCodeOf, type ConnectableId, type Connection } from '.
 import { AddForm } from './ConnectionsCard'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { GuestLine } from '@/features/demo/DemoBanner'
+import { useReturnFocus } from '@/lib/focus'
 
 type Method = 'api' | 'wallet' | 'file'
 
@@ -131,6 +132,7 @@ export function ExchangePanel({
   const card = EXCHANGE_CARDS.find((x) => x.id === exchange)
   const methods: Method[] = exchange === null ? ['api'] : (card?.methods ?? [])
   const [tab, setTab] = useState<Method>(methods[0] ?? 'file')
+  useReturnFocus(exchange ? `button[data-exchange="${exchange}"]` : undefined)
   useEffect(() => {
     const el = ref.current
     if (el && !el.open) el.showModal()
@@ -145,7 +147,8 @@ export function ExchangePanel({
       aria-labelledby="exchange-panel-title"
       // закрытие вложенного окна («Отключить Bybit?») всплывает в React до панели — закрываемся только от своего
       onClose={(e) => e.target === e.currentTarget && onClose()}
-      onClick={(e) => e.target === ref.current && onClose()}
+      // клик мимо панели — закрыть по-настоящему (close → onClose), а не снять со страницы
+      onClick={(e) => e.target === ref.current && ref.current.close()}
       className="day-sheet mx-0 mt-auto mb-0 max-h-[88dvh] w-full max-w-none rounded-t-2xl border border-border bg-surface p-0 text-text shadow-2xl backdrop:bg-bg/60 md:my-0 md:mr-0 md:ml-auto md:h-dvh md:max-h-none md:w-[460px] md:rounded-none md:rounded-l-2xl"
     >
       <div className="flex h-full flex-col gap-4 overflow-y-auto p-4 sm:p-5">

@@ -76,6 +76,24 @@ export const invoiceExpired = (inv: Pick<Invoice, 'status' | 'expires_at'>, now 
  * счёт: пока не оплачен и не истёк — спрашиваем каждые 8 с; оплачен — обновляем тариф на всём сайте;
  * истёк — больше не спрашиваем (аудит 04.12.2026: опрос шёл каждые 8 с, пока окно открыто)
  */
+/**
+ * Открытый (не оплачен, час не прошёл) счёт на этот тариф — окно «Купить» показывает его снова, а не создаёт новый с другим хвостом
+ * (аудит 04.12.2026: закрыл окно — счёт терялся, повторное открытие давало вторую сумму; человек мог перевести по первой).
+ */
+export async function fetchOpenInvoice(plan: Invoice['plan']): Promise<Invoice | null> {
+  const { data, error } = await supabase
+    .from('payment_invoices')
+    .select('*')
+    .eq('status', 'pending')
+    .eq('plan', plan)
+    .gt('expires_at', new Date().toISOString())
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error) return null
+  return (data as Invoice | null) ?? null
+}
+
 export function useInvoice(id: string | null) {
   const qc = useQueryClient()
   return useQuery({
