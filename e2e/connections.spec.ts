@@ -149,7 +149,7 @@ test('Pro Plus: синхронизация на сервере каждые 3 ч
   // срок ключа виден сразу — строкой под блоком; время следующей синхронизации — в панели биржи
   await expect(page.locator('[data-issue="bybit"]')).toContainText(/Ключ Bybit перестанет работать/)
   const tile = await openConn(page, 'bybit')
-  await expect(tile.getByText(/следующее примерно через 2 ч (59|58) мин/)).toBeVisible()
+  await expect(tile.getByText(/следующее примерно через 2\s?ч\s(59|58)\s?мин/)).toBeVisible()
 })
 
 test('Basic: подключений нет — строка про тарифы, демо Polymarket работает', async ({ page, db }) => {
