@@ -120,8 +120,9 @@ export function ConnectionsCard({ onPickFile }: { onPickFile?: (exchange: string
 
   return (
     <section aria-labelledby="connections-title" className="flex flex-col gap-3">
-      <div className="flex items-start justify-between gap-3">
-        <div>
+      {/* на 320px кнопки «Обновить» и «+ Подключить» уходят под заголовок, а не за край (аудит 04.12.2026) */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-[1_1_12rem]">
           <h2 id="connections-title" className="font-semibold">
             {c.title}
           </h2>
@@ -307,7 +308,7 @@ const PILL: Record<Status, string> = {
   ok: 'bg-up/12 text-up',
   error: 'bg-down/12 text-down',
   paused: 'bg-surface-2 text-muted',
-  syncing: 'bg-primary/12 text-primary',
+  syncing: 'bg-primary/12 text-primary-ink',
   waiting: 'bg-surface-2 text-muted',
 }
 const DOT: Record<Status, string> = { ok: 'bg-up', error: 'bg-down', paused: 'bg-muted', syncing: 'bg-primary', waiting: 'bg-muted' }

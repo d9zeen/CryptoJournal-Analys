@@ -67,7 +67,8 @@ export function SettingsPage() {
           {tab === 'appearance' && <AppearanceCard />}
           {tab === 'security' && <SecurityCard />}
           {tab === 'lists' && (
-            <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+            // minmax(0,1fr): длинное название (до 50 символов) обрезается «…», а не растягивает страницу (аудит 04.12.2026)
+            <div data-lists className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 2xl:grid-cols-3">
               <ListEditor kind="setups" />
               <ListEditor kind="mistake_tags" />
               <ListEditor kind="emotions" />
@@ -215,6 +216,8 @@ function ProfileCard() {
   const update = useUpdateProfile()
   const [tz, setTz] = useState('UTC')
   const [balance, setBalance] = useState('')
+  // «−5», «abc» — поле депозита подсвечено цветом ошибки, текст — в общей строке формы (аудит 04.12.2026)
+  const [balanceBad, setBalanceBad] = useState(false)
   const [status, setStatus] = useState<{
     tone: 'success' | 'error'
     text: string
@@ -248,8 +251,10 @@ function ProfileCard() {
     const startingBalance = balance.trim() === '' ? null : parseDecimal(balance)
     if (balance.trim() !== '' && (startingBalance === null || startingBalance < 0)) {
       setStatus({ tone: 'error', text: t.tradeForm.errors.number })
+      setBalanceBad(true)
       return
     }
+    setBalanceBad(false)
     setSaveState('busy')
     try {
       await update.mutateAsync({
@@ -278,7 +283,17 @@ function ProfileCard() {
               </option>
             ))}
           </SelectField>
-          <NumberField label={t.settings.startingBalance} hint={t.settings.startingBalanceHint} value={balance} onChange={(e) => setBalance(e.target.value)} />
+          <NumberField
+            label={t.settings.startingBalance}
+            hint={t.settings.startingBalanceHint}
+            value={balance}
+            onChange={(e) => {
+              setBalance(e.target.value)
+              setBalanceBad(false)
+            }}
+            aria-invalid={balanceBad || undefined}
+            className={balanceBad ? 'border-loss' : ''}
+          />
         </div>
         {status && <Alert tone={status.tone}>{status.text}</Alert>}
         <FormActions dirty={dirty} state={saveState} onCancel={reset} />

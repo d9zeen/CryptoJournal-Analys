@@ -17,6 +17,7 @@ import { dbErrorMessage } from '@/lib/errors'
 import { formatDay, formatPnl, formatTimeIn, pnlClass } from '@/lib/format'
 import { NOTE_MAX, useDayNote, useSaveDayNote } from './notesApi'
 import { CoinChip } from '@/features/portfolio/CoinChip'
+import { useReturnFocus } from '@/lib/focus'
 
 export type DayTrade = { id: string; symbol: string; title?: string | null; side: 'long' | 'short'; exit_at: string; pnl: number }
 
@@ -25,6 +26,8 @@ export function DayPanel({ day, trades, timeZone, onClose }: { day: string; trad
   const c = t.dashboard.calendar
   const d = c.day
   const ref = useRef<HTMLDialogElement>(null)
+  // закрыли (Esc, клик мимо, ×) — фокус обратно на клетку дня; клетка перерисовалась — найдём по дате
+  useReturnFocus(`[data-day="${day}"]`)
   useEffect(() => {
     const el = ref.current
     if (el && !el.open) el.showModal()
@@ -37,7 +40,7 @@ export function DayPanel({ day, trades, timeZone, onClose }: { day: string; trad
       data-shot="day-panel"
       aria-labelledby="day-panel-title"
       onClose={onClose}
-      onClick={(e) => e.target === ref.current && onClose()}
+      onClick={(e) => e.target === ref.current && ref.current.close()}
       className="day-sheet mx-0 mt-auto mb-0 max-h-[88dvh] w-full max-w-none rounded-t-2xl border border-border bg-surface p-0 text-text shadow-2xl backdrop:bg-bg/60 md:my-0 md:mr-0 md:ml-auto md:h-dvh md:max-h-none md:w-[420px] md:rounded-none md:rounded-l-2xl"
     >
       <div className="flex h-full flex-col gap-4 overflow-y-auto p-4 sm:p-5">

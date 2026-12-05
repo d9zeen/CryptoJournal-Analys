@@ -66,13 +66,43 @@ export function useCreateInvoice() {
   })
 }
 
-/** счёт: пока не оплачен — спрашиваем каждые 8 с; оплачен — обновляем тариф на всём сайте */
+/** 19.004700 → «19.0047»: сумма счёта без хвостовых нулей (отдельно от PayFlow — его с QR грузим только в окне оплаты) */
+export const payAmount = (a: number | string) => String(a).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
+
+/** счёт истёк (час прошёл, не оплачен) */
+export const invoiceExpired = (inv: Pick<Invoice, 'status' | 'expires_at'>, now = Date.now()) => inv.status !== 'paid' && Date.parse(inv.expires_at) <= now
+
+/**
+ * счёт: пока не оплачен и не истёк — спрашиваем каждые 8 с; оплачен — обновляем тариф на всём сайте;
+ * истёк — больше не спрашиваем (аудит 04.12.2026: опрос шёл каждые 8 с, пока окно открыто)
+ */
+/**
+ * Открытый (не оплачен, час не прошёл) счёт на этот тариф — окно «Купить» показывает его снова, а не создаёт новый с другим хвостом
+ * (аудит 04.12.2026: закрыл окно — счёт терялся, повторное открытие давало вторую сумму; человек мог перевести по первой).
+ */
+export async function fetchOpenInvoice(plan: Invoice['plan']): Promise<Invoice | null> {
+  const { data, error } = await supabase
+    .from('payment_invoices')
+    .select('*')
+    .eq('status', 'pending')
+    .eq('plan', plan)
+    .gt('expires_at', new Date().toISOString())
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error) return null
+  return (data as Invoice | null) ?? null
+}
+
 export function useInvoice(id: string | null) {
   const qc = useQueryClient()
   return useQuery({
     queryKey: ['invoice', id],
     enabled: Boolean(id),
-    refetchInterval: (q) => ((q.state.data as Invoice | undefined)?.status === 'paid' ? false : 8000),
+    refetchInterval: (q) => {
+      const inv = q.state.data as Invoice | null | undefined
+      return inv && (inv.status === 'paid' || invoiceExpired(inv)) ? false : 8000
+    },
     queryFn: async () => {
       const { data, error } = await supabase.from('payment_invoices').select('*').eq('id', id!).maybeSingle()
       if (error) throw error

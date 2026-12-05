@@ -2,7 +2,7 @@
  * Главная для тех, кто ещё не вошёл: что это, живой дашборд демо-счёта, биржи (по API / файлом), путь одной сделки, тарифы, вопросы.
  * Превью — настоящие виджеты дашборда на выдуманных сделках (demo.ts), а не картинка.
  */
-import { Fragment, lazy, Suspense, useMemo, useRef } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useSpotlight, useTilt } from '@/lib/motion'
 import { Link } from 'react-router'
 import { fmt, plural, useT } from '@/i18n'
@@ -16,7 +16,6 @@ import { formatDayShort, formatPnl, pnlClass } from '@/lib/format'
 import { Reveal } from './Reveal'
 import { SideBadge } from '@/components/SideBadge'
 import { PlanCards } from './PlanCards'
-import { DiaryTabs } from './DiaryTabs'
 import { HeroCandles } from './HeroCandles'
 import { DEMO_FEATURED, demoAccount, demoMistakeRows, demoWeek } from './demo'
 import { compactPnl } from '@/lib/calc/calendar'
@@ -24,8 +23,34 @@ import type { ClosedTrade } from '@/lib/calc/stats'
 
 import { ExchangeVortex } from '@/components/fx/ExchangeVortex'
 
-/** №1 «Поток в дневник» на главной: шесть бирж по API, все «подключены» — огоньки бегут к дневнику */
-const EquityChart = lazy(() => import('@/features/dashboard/charts').then((m) => ({ default: m.EquityChart })))
+import { LandingEquity } from './LandingEquity'
+
+/**
+ * «Как выглядит дневник изнутри» — живой пример с формой, списком, «Разбором» и графиком: грузится отдельным файлом,
+ * когда до блока остаётся ~800px прокрутки (аудит 04.12.2026: раньше шёл в первой загрузке главной). Пока — заготовка той же высоты.
+ */
+const DiaryTabs = lazy(() => import('./DiaryTabs').then((m) => ({ default: m.DiaryTabs })))
+function LazyDiary() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    if (typeof IntersectionObserver === 'undefined') return setNear(true)
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (!e.isIntersecting) return
+        setNear(true)
+        io.disconnect()
+      },
+      { rootMargin: '800px 0px' },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  const placeholder = <div aria-hidden data-diary-placeholder className="skeleton h-[690px] rounded-xl sm:h-[calc(clamp(420px,calc(100svh-24rem),640px)+8rem)]" />
+  return <div ref={ref}>{near ? <Suspense fallback={placeholder}><DiaryTabs /></Suspense> : placeholder}</div>
+}
 
 /** Полоса бирж: две честные строки — что подключается само по API и что загружается файлом (названия не переводятся) */
 const VIA_API = ['Bybit', 'Binance', 'OKX', 'BingX', 'Bitget', 'Hyperliquid', 'Polymarket']
@@ -67,7 +92,8 @@ export function LandingPage() {
               <Logo />
             </span>
           </Link>
-          <nav className="hidden items-center gap-6 text-sm text-muted md:flex">
+          {/* пункты — в одну строку (аудит 04.12.2026: на 768–832px «Как это работает» переносился); на планшете промежутки уже */}
+          <nav className="hidden min-w-0 items-center gap-4 text-sm whitespace-nowrap text-muted md:flex lg:gap-6">
             <a href="#features" className="hover:text-text">
               {l.nav.features}
             </a>
@@ -175,9 +201,7 @@ export function LandingPage() {
               <div className="flex flex-col gap-3 rounded-lg bg-bg p-3 sm:p-4">
                 <KpiRow summary={demo.summary} score={demo.score} startingBalance={demo.balance} equity={demo.equity} days={demo.days} />
                 <div className="rounded-lg border border-border bg-surface p-4">
-                  <Suspense fallback={<div className="h-[300px]" />}>
-                    <EquityChart points={demo.equity} unit="usd" balance={demo.balance} height={380} />
-                  </Suspense>
+                  <LandingEquity points={demo.equity} height={380} />
                 </div>
               </div>
             </div>
@@ -249,7 +273,7 @@ export function LandingPage() {
             {l.inside.title}
           </Reveal>
           <Reveal>
-            <DiaryTabs />
+            <LazyDiary />
           </Reveal>
         </section>
 

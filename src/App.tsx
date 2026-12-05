@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ComponentType } from 'react'
+import { lazy, Suspense, useEffect, type ComponentType } from 'react'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import { AuthProvider, useAuth } from '@/features/auth/AuthProvider'
 import { GuestOnly, RequireAuth } from '@/features/auth/guards'
@@ -15,7 +15,8 @@ import { queryClient } from '@/lib/queryClient'
 import { BASENAME } from '@/lib/url'
 import { FullPageSpinner } from '@/components/ui/Spinner'
 import { PageSkeleton } from '@/components/Skeleton'
-import { useLang, useT } from '@/i18n'
+import { getT, useLang, useT } from '@/i18n'
+import { pageTitle } from '@/lib/pageTitle'
 import { useAmountsHidden } from '@/lib/privacy'
 
 /**
@@ -111,6 +112,13 @@ export function App() {
   // смена языка и «скрыть суммы» перерисовывают все страницы целиком (key): тексты, числа и даты — в новом формате; кэш данных остаётся
   const lang = useLang()
   const hidden = useAmountsHidden()
+  // заголовок вкладки — название страницы на языке сайта; меняется при переходе и смене языка
+  useEffect(() => {
+    // в router.state.location — адрес с подпапкой GitHub Pages (/CryptoJournal-Analys/trades): её убираем
+    const set = (path: string) => (document.title = pageTitle(BASENAME !== '/' && path.startsWith(BASENAME) ? path.slice(BASENAME.length) || '/' : path, getT()))
+    set(router.state.location.pathname)
+    return router.subscribe((s) => set(s.location.pathname))
+  }, [lang])
   if (!isSupabaseConfigured) return <SetupNeeded />
   return (
     <QueryClientProvider client={queryClient}>

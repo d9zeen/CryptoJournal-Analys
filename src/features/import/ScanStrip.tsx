@@ -37,7 +37,7 @@ export function ScanStrip({ table, mapping, fieldLabel, title }: { table: CsvTab
                   {/* метка над колонкой — в потоке, а не поверх: длинная метка расширяет колонку, соседние не наезжают */}
                   <span
                     data-scan-label={field}
-                    className="scan-label mb-1 block w-max rounded-full bg-primary/14 px-2 py-0.5 font-sans text-xs font-semibold text-primary"
+                    className="scan-label mb-1 block w-max rounded-full bg-primary/14 px-2 py-0.5 font-sans text-xs font-semibold text-primary-ink"
                     style={{ animationDelay: `${0.25 + k * 0.2}s` }}
                   >
                     {fieldLabel(field)}

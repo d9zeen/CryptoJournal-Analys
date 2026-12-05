@@ -59,3 +59,61 @@ test('5000 сделок: сортировка по PnL и быстрый фил�
   await expect(page.locator('tbody tr')).toHaveCount(100)
   expect(await page.evaluate(() => document.querySelectorAll('*').length)).toBeLessThan(3500)
 })
+
+test('5000 сделок: «Разбор» открывается быстро, лента рисуется порциями и догружается при прокрутке', async ({ page, db }) => {
+  db.listNames = ['Пробой уровня', 'Отбой']
+  db.trades = many(5000).map((t, i) => ({ ...t, setup_id: i % 2 ? 's1' : 's2' }))
+  await fakeSupabase(page, db)
+  const t0 = Date.now()
+  await page.goto('analysis')
+  const strip = page.locator('[data-strip]')
+  await expect(strip).toHaveAttribute('data-shown', '24')
+  expect(Date.now() - t0, 'открытие «Разбора»').toBeLessThan(8000)
+  expect(await page.evaluate(() => document.querySelectorAll('*').length)).toBeLessThan(4000)
+  // клик по строке и смена вкладки — без подвисаний
+  const t1 = Date.now()
+  await page.locator('[data-shot="analysis-table"] tbody tr').first().click()
+  await expect(page.locator('[data-shot="group-trades"] h2')).toContainText('2500')
+  await page.getByRole('tab', { name: /Пары/ }).click()
+  await expect(page).toHaveURL(/tab=pairs/)
+  await expect(strip).toHaveAttribute('data-shown', '24')
+  expect(Date.now() - t1, 'клик по строке и смена вкладки').toBeLessThan(3000)
+  // прокрутили ленту до конца — дорисовалась следующая порция
+  await strip.evaluate((el) => el.scrollTo({ left: el.scrollWidth }))
+  await expect(strip).toHaveAttribute('data-shown', '48')
+})
+
+test('«Статистика» на 1500 сделках: смена периода не создаёт форматтеры дат заново на каждую сделку (аудит 04.12.2026)', async ({ page, db, isMobile }) => {
+  test.skip(isMobile, 'одного проекта достаточно')
+  // считаем new Intl.DateTimeFormat: он дорогой, раньше создавался на каждую дату графика, строку таблицы и пояс браузера
+  await page.addInitScript(() => {
+    const Orig = Intl.DateTimeFormat
+    const w = window as unknown as { __dtf: number }
+    w.__dtf = 0
+    const Counted = function (this: unknown, ...a: ConstructorParameters<typeof Intl.DateTimeFormat>) {
+      w.__dtf++
+      return new Orig(...a)
+    } as unknown as typeof Intl.DateTimeFormat
+    Object.assign(Counted, Orig)
+    Counted.prototype = Orig.prototype
+    Intl.DateTimeFormat = Counted
+  })
+  const now = Date.now()
+  db.trades = Array.from({ length: 1500 }, (_, i) =>
+    makeTrade(i, { entry_at: new Date(now - (1500 - i) * 3_600_000 * 5).toISOString(), exit_at: new Date(now - (1500 - i) * 3_600_000 * 5 + 3_600_000).toISOString() }),
+  )
+  await fakeSupabase(page, db)
+  await page.goto('dashboard')
+  await expect(page.getByText('сделок: 1500').first()).toBeVisible()
+  const radios = page.getByRole('radiogroup', { name: 'Период' }).getByRole('radio')
+  const count = () => page.evaluate(() => (window as unknown as { __dtf: number }).__dtf)
+  // первый проход прогревает кэш; дальше смена периода — почти без новых форматтеров
+  for (const k of [0, 1, 2]) await radios.nth(k).click()
+  await page.waitForTimeout(300)
+  const before = await count()
+  for (const k of [0, 1, 2]) {
+    await radios.nth(k).click()
+    await page.waitForTimeout(200)
+  }
+  expect((await count()) - before).toBeLessThan(30)
+})

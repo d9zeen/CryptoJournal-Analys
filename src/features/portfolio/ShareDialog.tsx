@@ -18,6 +18,8 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
   const set = useSetShare()
   const unshare = useUnshare()
   const [copied, setCopied] = useState(false)
+  const [copyFailed, setCopyFailed] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
   // переключатель отвечает сразу (не ждёт ответа базы); ошибка — возвращается как было
   const [amountsLocal, setAmountsLocal] = useState<boolean | null>(null)
   const amounts = amountsLocal ?? share?.show_amounts ?? false
@@ -28,11 +30,15 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
   const close = () => ref.current?.close()
   const url = share ? shareUrl(share.token) : ''
   const copy = async () => {
+    // «Скопировано» — только если буфер правда принял ссылку (аудит 04.12.2026); нет — выделяем ссылку и просим скопировать руками
     try {
       await navigator.clipboard.writeText(url)
     } catch {
-      /* буфер недоступен — ссылка выделена в поле, можно скопировать руками */
+      setCopyFailed(true)
+      input.current?.select()
+      return
     }
+    setCopyFailed(false)
     setCopied(true)
     window.setTimeout(() => setCopied(false), 2000)
   }
@@ -61,6 +67,7 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
                 {s.url}
               </label>
               <input
+                ref={input}
                 id="share-url"
                 readOnly
                 value={url}
@@ -71,6 +78,11 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
                 {copied ? <CheckMark className="size-4 text-up" /> : s.copy}
               </Button>
             </div>
+            {copyFailed && (
+              <p role="alert" data-copy-failed className="text-xs text-warning">
+                {s.copyFailed}
+              </p>
+            )}
             <label className="flex cursor-pointer items-center justify-between gap-3 text-sm">
               <span className="flex flex-col">
                 <span>{s.amounts}</span>

@@ -19,6 +19,9 @@ const usd = () => nf({ style: 'currency', currency: 'USD', minimumFractionDigits
 /** То, что после округления до digits знаков — ноль, считаем нулём: никаких «−0,00 $» и «-0 %» */
 const zeroed = (n: number, digits: number) => (Math.round(Math.abs(n) * 10 ** digits) === 0 ? 0 : n)
 
+/** Intl пишет минус дефисом «-» — в интерфейсе настоящий минус «−» (аудит 04.12.2026: «−630 %» и «-1,3 млн $» рядом) */
+const minus = (s: string) => s.replace(/-/g, '\u2212')
+
 /**
  * Часовой пояс для показа дат и времени — пояс из профиля (lib/useTimeZone ставит его, когда профиль загрузился),
  * иначе — браузера. Тот же пояс, что у дней в календаре и «Статистике»: время сделки и её день не расходятся.
@@ -45,7 +48,7 @@ export function formatPlanPrice(n: number): string {
 /** 1 234,56 $ (ru) · $1,234.56 (en) */
 export function formatUsd(n: number | null | undefined): string {
   if (n === null || n === undefined) return '—'
-  return amountsHidden() ? masked() : usd().format(zeroed(n, 2))
+  return amountsHidden() ? masked() : minus(usd().format(zeroed(n, 2)))
 }
 
 /** Количество монет (портфель): при «скрыть суммы» — точки, иначе по нему сумма считается в уме */
@@ -57,8 +60,8 @@ export function formatAmount(n: number | null | undefined, maxDigits = 8): strin
 /** Цена монеты в $: от 1 $ — с центами (95 000,00 $), дешевле — 4 значащими цифрами (0,00001234 $) */
 export function formatUsdPrice(n: number | null | undefined): string {
   if (n === null || n === undefined) return '—'
-  if (Math.abs(n) >= 1) return usd().format(n)
-  return nf({ style: 'currency', currency: 'USD', maximumSignificantDigits: 4 }).format(n)
+  if (Math.abs(n) >= 1) return minus(usd().format(n))
+  return minus(nf({ style: 'currency', currency: 'USD', maximumSignificantDigits: 4 }).format(n))
 }
 
 /** +1 234,56 $ / −12,00 $ */
@@ -101,7 +104,22 @@ export function formatPrice(n: number | null | undefined): string {
 
 export function formatNumber(n: number | null | undefined, maxDigits = 2): string {
   if (n === null || n === undefined) return '—'
-  return nf({ maximumFractionDigits: maxDigits }).format(n)
+  return minus(nf({ maximumFractionDigits: maxDigits }).format(zeroed(n, maxDigits)))
+}
+
+/**
+ * Форматтер дат из кэша: new Intl.DateTimeFormat — дорогой (аудит 04.12.2026: «Статистика» на 1500 сделках создавала его на каждую дату).
+ * Ключ — язык + настройки (в том числе пояс)
+ */
+const dtfCache = new Map<string, Intl.DateTimeFormat>()
+export function dtf(locale: string, opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = locale + JSON.stringify(opts)
+  let f = dtfCache.get(key)
+  if (!f) {
+    f = new Intl.DateTimeFormat(locale, opts)
+    dtfCache.set(key, f)
+  }
+  return f
 }
 
 /** +1,25R */
@@ -115,7 +133,7 @@ export function formatR(n: number | null | undefined): string {
 /** 03.11.2026, 14:05 (в часовом поясе пользователя — displayTimeZone) */
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '—'
-  return new Intl.DateTimeFormat(intlLocale(), { dateStyle: 'short', timeStyle: 'short', timeZone: displayTz }).format(new Date(iso))
+  return dtf(intlLocale(), { dateStyle: 'short', timeStyle: 'short', timeZone: displayTz }).format(new Date(iso))
 }
 
 /**
@@ -125,25 +143,28 @@ export function formatDateTime(iso: string | null | undefined): string {
 export function formatDuration(ms: number | null | undefined): string {
   if (ms === null || ms === undefined || !Number.isFinite(ms) || ms < 0) return '—'
   const en = getLang() === 'en'
-  const u = en ? { d: 'd', h: 'h', m: 'min', lt: '< 1 min' } : { d: 'д', h: 'ч', m: 'мин', lt: '< 1 мин' }
+  // число и единица — неразрывным пробелом: «5» и «ч» не расходятся по строкам в карточке телефона (аудит 04.12.2026)
+  const u = en ? { d: '\u00a0d', h: '\u00a0h', m: '\u00a0min', lt: '<\u00a01\u00a0min' } : { d: '\u00a0д', h: '\u00a0ч', m: '\u00a0мин', lt: '<\u00a01\u00a0мин' }
   const min = Math.floor(ms / 60_000)
   if (min < 1) return u.lt
   const d = Math.floor(min / 1440)
   const h = Math.floor((min % 1440) / 60)
   const m = min % 60
-  if (d > 0) return h ? `${d} ${u.d} ${h} ${u.h}` : `${d} ${u.d}`
-  if (h > 0) return m ? `${h} ${u.h} ${m} ${u.m}` : `${h} ${u.h}`
-  return `${m} ${u.m}`
+  if (d > 0) return h ? `${d}${u.d} ${h}${u.h}` : `${d}${u.d}`
+  if (h > 0) return m ? `${h}${u.h} ${m}${u.m}` : `${h}${u.h}`
+  return `${m}${u.m}`
 }
 
 /** Только время 14:05 (ru) / 2:05 PM (en) — в часовом поясе пользователя (профиль) */
 export function formatTimeIn(iso: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(intlLocale(), { timeZone, timeStyle: 'short' }).format(new Date(iso))
+  return dtf(intlLocale(), { timeZone, timeStyle: 'short' }).format(new Date(iso))
 }
 
 /** Дата без времени: 12.12.2026 (в часовом поясе пользователя) */
 export function formatDateShort(d: Date | string): string {
-  return new Intl.DateTimeFormat(intlLocale(), { dateStyle: 'short', timeZone: displayTz }).format(typeof d === 'string' ? new Date(d) : d)
+  // en: «Dec 9, 2026», а не «12/9/26» (американский порядок путает: 12 сентября или 9 декабря?); ru — 09.12.2026 (аудит 04.12.2026)
+  const opts: Intl.DateTimeFormatOptions = getLang() === 'en' ? { dateStyle: 'medium' } : { day: '2-digit', month: '2-digit', year: 'numeric' }
+  return dtf(intlLocale(), { ...opts, timeZone: displayTz }).format(typeof d === 'string' ? new Date(d) : d)
 }
 
 /** ISO → значение для <input type="datetime-local"> — время в поясе пользователя (как в списке и календаре) */
@@ -156,7 +177,7 @@ export function isoToLocalInput(iso: string | null | undefined): string {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
   }
   const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-US', { timeZone: displayTz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    dtf('en-US', { timeZone: displayTz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
       .formatToParts(d)
       .map((x) => [x.type, x.value]),
   )
@@ -181,7 +202,7 @@ export function localInputToIso(value: string): string | null {
 /** Смещение пояса в момент t (местное − UTC), мс */
 function tzOffset(t: number, timeZone: string): number {
   const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+    dtf('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
       .formatToParts(new Date(t))
       .map((x) => [x.type, x.value]),
   )
@@ -197,20 +218,20 @@ export function pnlClass(n: number | null | undefined): string {
 /** 0.523 → 52,3 % */
 export function formatPercent(n: number | null | undefined, digits = 1): string {
   if (n === null || n === undefined) return '—'
-  return nf({ style: 'percent', maximumFractionDigits: digits }).format(zeroed(n, digits + 2))
+  return minus(nf({ style: 'percent', maximumFractionDigits: digits }).format(zeroed(n, digits + 2)))
 }
 
 /** Profit factor: 1,85 · ∞ · — */
 export function formatRatio(n: number | null | undefined): string {
   if (n === null || n === undefined) return '—'
   if (n === Infinity) return '∞'
-  return nf({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)
+  return minus(nf({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(zeroed(n, 2)))
 }
 
 /** Короткая сумма для осей графиков: 1,2 тыс. $ (ru) · $1.2K (en) */
 export function formatUsdShort(n: number): string {
   if (amountsHidden()) return masked()
-  return nf({ style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(n)
+  return minus(nf({ style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(zeroed(n, 2)))
 }
 
 const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

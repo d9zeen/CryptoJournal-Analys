@@ -5,18 +5,18 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { fmt, useT } from '@/i18n'
-import { formatDateTime, formatDay, formatDayShort, formatNumber, formatPnl, formatUsdShort, pnlClass } from '@/lib/format'
+import { formatDateTime, formatDay, formatDayShort, formatPercent, formatPnl, formatUsdShort, pnlClass } from '@/lib/format'
 import { useMediaQuery } from '@/lib/useMediaQuery'
-import { formatUnit, inUnit, shortDate, withTime, type EquityUnit, type TimedPoint } from './equityTime'
+import { dateStyle, formatUnit, inUnit, shortDate, withTime, type EquityUnit, type TimedPoint } from './equityTime'
 import type { BarUnit, DayPnl, EquityPoint } from '@/lib/calc/stats'
-import { niceAxis } from '@/lib/calc/axis'
+import { axisWidth, niceAxis, textWidth } from '@/lib/calc/axis'
 import { prefersReducedMotion } from '@/lib/motion'
 
 const C = {
   profit: 'var(--color-profit)',
   loss: 'var(--color-loss)',
   primary: 'var(--color-primary)',
-  accent: 'var(--color-accent)',
+  accent: 'var(--color-accent-fill)',
   muted: 'var(--color-muted)',
   grid: 'var(--color-border)',
 }
@@ -86,9 +86,12 @@ export function EquityChart({
   const last = data[data.length - 1]
   const id = useId().replace(/:/g, '')
   const axis = useMemo(() => niceAxis(data.map((d) => d.v)), [data])
+  const dates = useMemo(() => dateStyle(data.map((d) => d.t)), [data])
   const pctDigits = axis.ticks.some((v) => !Number.isInteger(v)) ? 1 : 0
-  const yTick = (v: number) => (unit === 'usd' ? formatUsdShort(v) : `${formatNumber(v, pctDigits)} %`)
-  const right = wide ? 104 : 16
+  const yTick = (v: number) => (unit === 'usd' ? formatUsdShort(v) : formatPercent(v / 100, pctDigits))
+  // ось и подпись итога — по ширине своего текста: «+19 814 356,24 $» терял «$» при поле 104 px (аудит 04.12.2026)
+  const left = axisWidth(axis.ticks.map(yTick))
+  const right = wide && last ? Math.max(72, textWidth(formatUnit(last.v, unit), 12, true) + 24) : 16
   return (
     // №9: кривая и заливка открываются слева направо — над областью графика едет «шторка» цвета карточки (только transform);
     // в конце точка «щёлкает» и появляется подпись итога (.eq-draw в theme.css). key — нарисовать заново
@@ -115,10 +118,10 @@ export function EquityChart({
             type="number"
             domain={['dataMin', 'dataMax']}
             {...axisProps}
-            tickFormatter={(i: number) => (data[i] ? shortDate(data[i].t) : '')}
+            tickFormatter={(i: number) => (data[i] ? shortDate(data[i].t, dates) : '')}
             minTickGap={40}
           />
-          <YAxis {...axisProps} width={60} tickFormatter={yTick} domain={[axis.lo, axis.hi]} ticks={axis.ticks} allowDataOverflow />
+          <YAxis {...axisProps} width={left} tickFormatter={yTick} domain={[axis.lo, axis.hi]} ticks={axis.ticks} allowDataOverflow />
           <ReferenceLine y={0} stroke={C.muted} strokeOpacity={0.45} strokeDasharray="4 4" />
           <Tooltip
             cursor={{ stroke: C.muted, strokeOpacity: 0.4 }}
@@ -178,8 +181,8 @@ export function EquityChart({
           )}
         </AreaChart>
       </ResponsiveContainer>
-      {/* шторка над областью графика: слева ось Y (60px), справа подпись итога, снизу ось X */}
-      <div aria-hidden className="pointer-events-none absolute top-0 bottom-[30px] left-[60px] overflow-hidden" style={{ right }}>
+      {/* шторка над областью графика: слева ось Y, справа подпись итога, снизу ось X */}
+      <div aria-hidden className="pointer-events-none absolute top-0 bottom-[30px] overflow-hidden" style={{ left, right }}>
         <div className="eq-curtain size-full bg-surface" />
       </div>
     </div>
@@ -213,6 +216,9 @@ export function DailyPnlChart({
   const labels = barLabels(unit, t)
   const [hovered, setHovered] = useState<string | null>(null)
   const active = hovered ?? highlight
+  // деления считаем сами — тогда известна ширина подписей и ось не режет «650 тыс. $» (аудит 04.12.2026)
+  const axis = useMemo(() => niceAxis([0, ...days.map((d) => d.pnl)]), [days])
+  const yw = axisWidth(axis.ticks.map(formatUsdShort))
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart
@@ -226,7 +232,7 @@ export function DailyPnlChart({
       >
         <CartesianGrid stroke={C.grid} vertical={false} />
         <XAxis dataKey="date" {...axisProps} tickFormatter={labels.tick} minTickGap={16} />
-        <YAxis {...axisProps} width={56} tickFormatter={formatUsdShort} />
+        <YAxis {...axisProps} width={yw} tickFormatter={formatUsdShort} domain={[axis.lo, axis.hi]} ticks={axis.ticks} allowDataOverflow />
         <ReferenceLine y={0} stroke={C.muted} strokeOpacity={0.45} strokeDasharray="4 4" />
         <Tooltip
           cursor={{ fill: C.grid, fillOpacity: 0.4 }}

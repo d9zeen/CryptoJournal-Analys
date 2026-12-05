@@ -20,6 +20,7 @@ export function PlanMenu({ align = 'left' }: { align?: 'left' | 'right' }) {
   const { data: profile } = useProfile()
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
   const id = useId()
   const { pathname } = useLocation()
 
@@ -32,7 +33,10 @@ export function PlanMenu({ align = 'left' }: { align?: 'left' | 'right' }) {
       if (!root.current?.contains(e.target as Node)) setOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      // Esc — фокус обратно на пилюлю тарифа (аудит 04.12.2026: уходил на body)
+      button.current?.focus()
     }
     document.addEventListener('pointerdown', onDown)
     document.addEventListener('keydown', onKey)
@@ -62,6 +66,7 @@ export function PlanMenu({ align = 'left' }: { align?: 'left' | 'right' }) {
   return (
     <div ref={root} className="relative">
       <button
+        ref={button}
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -70,7 +75,7 @@ export function PlanMenu({ align = 'left' }: { align?: 'left' | 'right' }) {
         title={termText ?? undefined}
         onClick={() => setOpen((v) => !v)}
         className={`rounded-lg px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors ${
-          paid ? 'bg-primary/15 text-primary hover:bg-primary/25' : 'bg-surface-2 text-muted hover:text-text'
+          paid ? 'bg-primary/15 text-primary-ink hover:bg-primary/20' : 'bg-surface-2 text-muted hover:text-text'
         } ${open ? 'ring-2 ring-primary/40' : ''}`}
       >
         {p.names[current]}

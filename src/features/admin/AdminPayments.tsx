@@ -13,8 +13,7 @@ import { TextField, SelectField } from '@/components/ui/Field'
 import { Switch } from '@/components/ui/Switch'
 import { formatDateTime } from '@/lib/format'
 import { dbErrorMessage } from '@/lib/errors'
-import { payAmount } from '@/features/pay/PayFlow'
-import { usePaySettings, type Invoice } from '@/features/pay/api'
+import { payAmount, usePaySettings, type Invoice } from '@/features/pay/api'
 
 type AdminInvoice = Invoice & { email: string | null }
 type Orphan = { id: string; network: string; token: string; tx_hash: string; from_addr: string | null; amount: number | string; seen_at: string }

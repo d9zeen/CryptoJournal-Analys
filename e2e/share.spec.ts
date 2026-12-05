@@ -58,3 +58,25 @@ test('поделиться: ссылка создаётся, по ней без 
   await expect(guest.locator('[data-shared-missing]')).toBeVisible()
   await guest.close()
 })
+
+test('копирование не удалось — не пишем «Скопировано», ссылка выделена и подсказка (аудит 04.12.2026, п. 37)', async ({ page, db }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  db.coins = [coin('bitcoin', 'BTC', 1, 100000)]
+  db.holdings = [{ id: 'h1', connection_id: null, account: 'manual', symbol: 'BTC', amount: 0.5, value_usd: null, note: null, updated_at: new Date().toISOString() }]
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) }, configurable: true })
+  })
+  await fakeSupabase(page, db)
+  await page.goto('portfolio')
+  await page.getByRole('button', { name: 'Поделиться' }).click()
+  const dialog = page.locator('[data-share-dialog]')
+  await dialog.getByRole('button', { name: 'Создать ссылку' }).click()
+  await dialog.getByRole('button', { name: 'Копировать' }).click()
+  await expect(dialog.locator('[data-copy-failed]')).toContainText('скопируйте её сами')
+  await expect(dialog.getByRole('button', { name: 'Скопировано' })).toHaveCount(0)
+  const selected = await page.evaluate(() => {
+    const el = document.getElementById('share-url') as HTMLInputElement
+    return el.selectionEnd! - el.selectionStart!
+  })
+  expect(selected).toBeGreaterThan(10)
+})

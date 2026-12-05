@@ -6,7 +6,7 @@
  * Сверху — стоимость, изменение за 24 ч, прибыль и вложено (по ценам входа); на xl рядом график стоимости и кольцо «Из чего состоит»;
  * ниже — таблица монет с иконками (на телефоне — карточки). Балансы бирж приходят сами (api.ts), монеты можно добавить руками.
  */
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { fmt, plural, useT } from '@/i18n'
@@ -37,6 +37,9 @@ import {
   type PortfolioRange,
   type PortfolioRow,
   type SeriesPoint,
+  sortCoinRows,
+  type CoinSort,
+  type CoinSortKey,
 } from '@/lib/calc/portfolio'
 import type { Connection } from '@/features/connections/api'
 import {
@@ -164,9 +167,10 @@ export function PortfolioPage() {
             {conns.length > 0 && <span data-spot-only> · {p.spotOnly}</span>}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        {/* min-w-0 max-w-full: пилюли источников не распирают страницу на телефоне (аудит 04.12.2026) — прокручиваются внутри */}
+        <div data-portfolio-actions className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           {sources.length > 1 && (
-            <div role="radiogroup" aria-label={p.sourcesLabel} onKeyDown={radioKeys} className="flex max-w-full overflow-x-auto rounded-full border border-border bg-surface p-1">
+            <div role="radiogroup" aria-label={p.sourcesLabel} onKeyDown={radioKeys} data-sources className="flex min-w-0 max-w-full overflow-x-auto overflow-y-hidden rounded-full border border-border bg-surface p-1">
               {[{ id: null, label: p.all }, ...sources].map((s) => (
                 <button
                   key={s.id ?? 'all'}
@@ -175,7 +179,8 @@ export function PortfolioPage() {
                   aria-checked={source === s.id}
                   tabIndex={source === s.id ? 0 : -1}
                   onClick={() => setSource(s.id)}
-                  className={`shrink-0 rounded-full px-3 py-1 text-sm whitespace-nowrap transition-colors ${source === s.id ? 'bg-surface-2 font-medium text-text' : 'text-muted hover:text-text'}`}
+                  title={s.label}
+                  className={`max-w-[14rem] shrink-0 truncate rounded-full px-3 py-1 text-sm whitespace-nowrap transition-colors ${source === s.id ? 'bg-surface-2 font-medium text-text' : 'text-muted hover:text-text'}`}
                 >
                   {s.label}
                 </button>
@@ -465,6 +470,18 @@ export function Allocation({ rows, amounts = true }: { rows: PortfolioRow[]; amo
   const parts = allocation(rows, 4).filter((s, _, all) => all.length === 1 || s.share >= 0.0005)
   const m = movers(rows)
   const [hover, setHover] = useState<string | null>(null)
+  // подсветка куска — только от настоящей мыши: на телефоне касание «Другого» эмулировало наведение, и остальные строки оставались приглушены (аудит 04.12.2026)
+  const hoverIn = (k: string) => (e: ReactPointerEvent) => {
+    if (e.pointerType === 'mouse') setHover(k)
+  }
+  const hoverOut = () => setHover(null)
+  // с клавиатуры: фокус на строке легенды = наведение; фокус от касания (не :focus-visible) — не подсвечиваем
+  const focusOn = (k: string) => ({
+    onFocus: (e: ReactFocusEvent<HTMLElement>) => {
+      if (e.currentTarget.matches(':focus-visible')) setHover(k)
+    },
+    onBlur: hoverOut,
+  })
   // «Другое» раскрывается списком монет (владелец 01.12.2026: «что значит другое — заполни его полностью»): те же монеты, что вошли в серый кусок
   const [otherOpen, setOtherOpen] = useState(false)
   const tail = rows.filter((r) => r.value !== null && r.value > 0).slice(4)
@@ -540,8 +557,8 @@ export function Allocation({ rows, amounts = true }: { rows: PortfolioRow[]; amo
                     key={key(s)}
                     data-seg={key(s)}
                     data-on={hover === key(s) ? '' : undefined}
-                    onMouseEnter={() => setHover(key(s))}
-                    onMouseLeave={() => setHover(null)}
+                    onPointerEnter={hoverIn(key(s))}
+                    onPointerLeave={hoverOut}
                     onClick={s.symbol === null ? () => setOtherOpen((v) => !v) : undefined}
                     className={`alloc-seg ring-seg ${s.symbol === null ? 'cursor-pointer' : ''}`}
                     style={{ transform: hover === key(s) ? `translate(${dx}px, ${dy}px)` : undefined }}
@@ -571,8 +588,8 @@ export function Allocation({ rows, amounts = true }: { rows: PortfolioRow[]; amo
                     key={key(s)}
                     data-ring-chip={key(s)}
                     data-on={hover === key(s) ? '' : undefined}
-                    onMouseEnter={() => setHover(key(s))}
-                    onMouseLeave={() => setHover(null)}
+                    onPointerEnter={hoverIn(key(s))}
+                    onPointerLeave={hoverOut}
                     className="alloc-seg ring-chip pointer-events-auto absolute flex items-center gap-1.5 rounded-md border border-transparent bg-surface-2 py-0.5 pr-2 pl-0.5 text-xs font-semibold whitespace-nowrap data-[on]:border-primary"
                     style={{
                       left: `${x}%`,
@@ -619,8 +636,9 @@ export function Allocation({ rows, amounts = true }: { rows: PortfolioRow[]; amo
                       aria-expanded={otherOpen}
                       aria-controls={otherListId}
                       onClick={() => setOtherOpen((v) => !v)}
-                      onMouseEnter={() => setHover('other')}
-                      onMouseLeave={() => setHover(null)}
+                      {...focusOn('other')}
+                      onPointerEnter={hoverIn('other')}
+                      onPointerLeave={hoverOut}
                       className="grid w-full cursor-pointer grid-cols-[10px_24px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-md py-2 text-left transition-colors hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-primary"
                     >
                       <i aria-hidden className="ring-coin-bg size-2.5 rounded-[3px]" style={colorFor(s, i)} />
@@ -635,9 +653,10 @@ export function Allocation({ rows, amounts = true }: { rows: PortfolioRow[]; amo
                           ),
                         )}
                       </span>
-                      <span className="flex min-w-0 items-baseline gap-2">
-                        <b className="truncate font-semibold">{name(s)}</b>
-                        <span className="truncate text-xs text-muted">{plural(rest, t.portfolio.kpi.coins)}</span>
+                      {/* «Другое» и число монет — двумя строками: в одну на 390 / 1440 / 1920 обрезались оба (аудит 04.12.2026) */}
+                      <span className="flex min-w-0 flex-col leading-tight">
+                        <b className="font-semibold">{name(s)}</b>
+                        <span data-other-count className="text-xs text-muted">{plural(rest, t.portfolio.kpi.coins)}</span>
                       </span>
                       <span className="num flex items-center gap-1.5 text-right whitespace-nowrap">
                         {amounts && formatUsd(s.value)}
@@ -656,13 +675,14 @@ export function Allocation({ rows, amounts = true }: { rows: PortfolioRow[]; amo
                             <li
                               key={r.symbol}
                               data-other-coin={r.symbol}
-                              onMouseEnter={() => setHover('other')}
-                              onMouseLeave={() => setHover(null)}
+                              onPointerEnter={hoverIn('other')}
+                              onPointerLeave={hoverOut}
                               className="grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-2.5 py-1.5"
                             >
                               <CoinIcon symbol={r.symbol} icon={r.coin?.icon} size={20} />
                               <span className="flex min-w-0 items-baseline gap-2">
-                                <b className="truncate font-semibold">{r.symbol === 'POLYMARKET' ? t.portfolio.polymarket : r.symbol}</b>
+                                {/* тикер целиком, обрезается длинное название */}
+                                <b className="shrink-0 font-semibold">{r.symbol === 'POLYMARKET' ? t.portfolio.polymarket : r.symbol}</b>
                                 <span className="truncate text-xs text-muted">{r.coin?.name ?? ''}</span>
                               </span>
                               <span className="num text-right whitespace-nowrap">
@@ -681,9 +701,11 @@ export function Allocation({ rows, amounts = true }: { rows: PortfolioRow[]; amo
                   key={key(s)}
                   data-seg={key(s)}
                   data-on={hover === key(s) ? '' : undefined}
-                  onMouseEnter={() => setHover(key(s))}
-                  onMouseLeave={() => setHover(null)}
-                  className="alloc-seg grid grid-cols-[10px_24px_minmax(0,1fr)_auto] items-center gap-x-2.5 border-b border-border py-2 text-sm last:border-0"
+                  tabIndex={0}
+                  {...focusOn(key(s))}
+                  onPointerEnter={hoverIn(key(s))}
+                  onPointerLeave={hoverOut}
+                  className="alloc-seg grid grid-cols-[10px_24px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-md border-b border-border py-2 text-sm last:border-0 focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   <i aria-hidden className="ring-coin-bg size-2.5 rounded-[3px]" style={colorFor(s, i)} />
                   {s.symbol === null ? <span aria-hidden className="size-6 rounded-full bg-surface-2" /> : <CoinIcon symbol={s.symbol} icon={row?.coin?.icon} size={24} />}
@@ -802,6 +824,8 @@ function CoinTable({ rows, conns, costs }: { rows: PortfolioRow[]; conns: Connec
   const wide = useMediaQuery('(min-width: 1024px)')
   const [editing, setEditing] = useState<string | null>(null)
   const [removing, setRemoving] = useState<PortfolioRow | null>(null)
+  // null — как пришли (по стоимости, крупные сверху)
+  const [sort, setSort] = useState<CoinSort | null>(null)
   const del = useDeleteManual()
 
   const avgTitle = (r: PortfolioRow) =>
@@ -908,23 +932,44 @@ function CoinTable({ rows, conns, costs }: { rows: PortfolioRow[]; conns: Connec
 
   const th = 'px-3 py-2 text-right text-xs font-semibold whitespace-nowrap text-muted'
   const thLeft = 'px-3 py-2 text-left text-xs font-semibold whitespace-nowrap text-muted'
+  // заголовок-кнопка сортировки — как в списке сделок (aria-sort, ▲▼); повторный клик меняет направление
+  const sortTh = (key: CoinSortKey, label: string, left = false) => {
+    const active = sort?.key === key
+    return (
+      <th aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={left ? thLeft : th}>
+        <button
+          type="button"
+          data-sort={key}
+          onClick={() => setSort(active ? { key, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'coin' ? 'asc' : 'desc' })}
+          aria-label={fmt(t.trades.sort.by, { col: label })}
+          className={`group -my-1 inline-flex items-center gap-1 whitespace-nowrap py-1 transition-colors hover:text-text ${active ? 'text-text' : ''}`}
+        >
+          {label}
+          <span aria-hidden className={`text-xs leading-none ${active ? '' : 'opacity-0 group-hover:opacity-40'}`}>
+            {active && sort.dir === 'asc' ? '▲' : '▼'}
+          </span>
+        </button>
+      </th>
+    )
+  }
+  const shown = sort ? sortCoinRows(rows, sort) : rows
   return (
     <div className="mt-3 overflow-x-auto">
       <table data-portfolio-table className="w-full min-w-[960px] border-collapse text-sm">
         <thead>
           <tr className="border-b border-border">
-            <th className={thLeft}>{c.coin}</th>
-            <th className={th}>{c.price}</th>
+            {sortTh('coin', c.coin, true)}
+            {sortTh('change', c.price)}
             <th className={th}>{c.week}</th>
             <th className={th}>{c.avg}</th>
-            <th className={th}>{c.invested}</th>
-            <th className={th}>{c.pnl}</th>
-            <th className={th}>{c.holdings}</th>
+            {sortTh('invested', c.invested)}
+            {sortTh('pnl', c.pnl)}
+            {sortTh('value', c.holdings)}
             <th className={thLeft}>{c.where}</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
+          {shown.map((r) => (
             <tr key={r.symbol} data-coin={r.symbol} className="border-b border-border last:border-0 hover:bg-surface-2/40">
               <td className="px-3 py-3">
                 <div className="flex items-center gap-3">

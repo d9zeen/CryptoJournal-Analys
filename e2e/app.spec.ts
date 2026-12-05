@@ -19,7 +19,7 @@ test.describe('вход', () => {
   test('регистрация не принимает пароль короче 6 символов', async ({ page, db }) => {
     await fakeSupabase(page, db, { signedIn: false })
     await page.goto('register')
-    await page.getByLabel('Email').fill('new@example.com')
+    await page.getByLabel('Почта').fill('new@example.com')
     await page.getByLabel('Пароль', { exact: true }).fill('abc12')
     await page.getByLabel('Повторите пароль').fill('abc12')
     await page.getByRole('button', { name: 'Создать аккаунт' }).click()
@@ -43,7 +43,7 @@ test.describe('вход', () => {
     db.loginFails = true
     await fakeSupabase(page, db, { signedIn: false })
     await page.goto('login')
-    await page.getByLabel('Email').fill('trader@example.com')
+    await page.getByLabel('Почта').fill('trader@example.com')
     await page.getByLabel('Пароль', { exact: true }).fill('wrong-pass')
     await page.getByRole('button', { name: 'Войти' }).click()
     await expect(page.getByRole('alert')).toHaveText('Неверный email или пароль')
@@ -54,7 +54,7 @@ test.describe('вход', () => {
   test('вход: галочка в кнопке и переход в дневник', async ({ page, db }) => {
     await fakeSupabase(page, db, { signedIn: false })
     await page.goto('login')
-    await page.getByLabel('Email').fill('trader@example.com')
+    await page.getByLabel('Почта').fill('trader@example.com')
     await page.getByLabel('Пароль', { exact: true }).fill('secret12')
     await page.getByRole('button', { name: 'Войти' }).click()
     await expect(page).toHaveURL(/\/dashboard$/)
@@ -65,7 +65,7 @@ test.describe('вход', () => {
     await fakeSupabase(page, db, { signedIn: false })
     await page.clock.install()
     await page.goto('register')
-    await page.getByLabel('Email').fill('new@example.com')
+    await page.getByLabel('Почта').fill('new@example.com')
     await page.getByLabel('Пароль', { exact: true }).fill('qwerty')
     // полоска надёжности только подсказывает: простой пароль из 6 символов разрешён
     await expect(page.getByText('Слабый')).toBeVisible()
@@ -89,7 +89,7 @@ test.describe('вход', () => {
   test('регистрация без подтверждения почты: сразу в дневник', async ({ page, db }) => {
     await fakeSupabase(page, db, { signedIn: false })
     await page.goto('register')
-    await page.getByLabel('Email').fill('new@example.com')
+    await page.getByLabel('Почта').fill('new@example.com')
     await page.getByLabel('Пароль', { exact: true }).fill('qwerty12')
     await page.getByLabel('Повторите пароль').fill('qwerty12')
     await page.getByRole('button', { name: 'Создать аккаунт' }).click()
@@ -216,6 +216,31 @@ test.describe('дашборд и сделки', () => {
     await expect(chip).toHaveAttribute('data-quote', 'USDT')
     await expect(chip).toContainText('OLD/USDT')
     await expect(chip.locator('[data-quote-icon]')).toHaveCount(1)
+  })
+
+  test('логотипы монет: в базу — только нужные монеты и поля логотипа, без мини-графиков (аудит 04.12.2026)', async ({ page, db }) => {
+    db.trades = [makeTrade(0, { symbol: 'BTCUSDT' }), makeTrade(1, { symbol: 'ETHUSDT' })]
+    db.coins = [
+      { id: 'bitcoin', symbol: 'BTC', name: 'Bitcoin', rank: 1, price: 90000, change_24h: 0, change_7d: 0, spark: [1, 2, 3], icon: 'bitcoin.svg', color: null },
+      { id: 'ethereum', symbol: 'ETH', name: 'Ethereum', rank: 2, price: 3000, change_24h: 0, change_7d: 0, spark: [1, 2, 3], icon: 'ethereum.svg', color: null },
+      { id: 'solana', symbol: 'SOL', name: 'Solana', rank: 5, price: 200, change_24h: 0, change_7d: 0, spark: [1, 2, 3], icon: 'solana.svg', color: null },
+    ]
+    const asks: URL[] = []
+    page.on('request', (r) => {
+      if (r.url().includes('/rest/v1/coins')) asks.push(new URL(r.url()))
+    })
+    await fakeSupabase(page, db)
+    await page.goto('trades')
+    const btc = page.locator('[data-coin-chip="BTC"]').filter({ visible: true }).first()
+    await expect(btc.locator('img').first()).toHaveAttribute('src', /bitcoin\.svg/)
+    expect(asks.length).toBeGreaterThan(0)
+    // один общий запрос на все плашки страницы, без spark; монеты — только из сделок (BTC, ETH и котировка USDT)
+    expect(asks.length).toBeLessThanOrEqual(2)
+    for (const u of asks) {
+      expect(u.searchParams.get('select')).not.toContain('spark')
+      expect(u.searchParams.get('symbol') ?? '').toMatch(/^in\./)
+      expect(u.searchParams.get('symbol')).not.toContain('SOL')
+    }
   })
 
   test('пустой дневник предлагает импорт', async ({ page, db }) => {
@@ -370,9 +395,14 @@ test.describe('настройки', () => {
     await fakeSupabase(page, db)
     await page.goto('settings#security')
     await page.getByRole('button', { name: 'Включить 2FA' }).click()
-    const qr = page.getByAltText('QR')
+    const qr = page.getByAltText('QR-код для приложения-аутентификатора')
     await expect(qr).toBeVisible()
     expect(await qr.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
+    // белое поле вокруг QR в обеих темах (аудит 04.12.2026: в светлой стоял почти чёрный фон — угловые квадраты сливались с рамкой)
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((th) => (document.documentElement.dataset.theme = th), theme)
+      expect(await qr.evaluate((i) => getComputedStyle(i).backgroundColor), theme).toBe('rgb(255, 255, 255)')
+    }
     await expect(page.getByText('JBSWY3DPEHPK3PXP')).toBeVisible()
   })
 })
@@ -584,9 +614,11 @@ test.describe('админка', () => {
     expect(db.adminCalls?.[2]).toMatchObject({ fn: 'admin_set_plan', body: { p_user: 'u1', p_plan: 'pro_plus', p_until: null } })
     await page.getByRole('button', { name: 'Сбросить лимит' }).first().click()
     await expect(page.getByText('лимит friend@example.com в этом месяце сброшен')).toBeVisible()
-    // выдать админку (с подтверждением)
-    page.once('dialog', (d) => d.accept())
+    // выдать админку (с подтверждением — своим окном, не системным: аудит 04.12.2026)
     await page.getByRole('button', { name: 'Сделать админом' }).first().click()
+    const ok = page.getByRole('dialog', { name: /Сделать friend@example\.com админом\?/ })
+    await expect(ok).toBeVisible()
+    await ok.getByRole('button', { name: 'Сделать админом' }).click()
     await expect(page.getByText('Готово: friend@example.com теперь админ.')).toBeVisible()
     expect(db.adminCalls?.find((c) => c.fn === 'admin_set_admin')).toMatchObject({ body: { p_user: 'u1', p_admin: true } })
   })
@@ -1144,6 +1176,23 @@ test.describe('«Сделки»: быстрые фильтры, сортиров
     await expect(page.getByRole('button', { name: /^Фильтры/ }).locator('[data-count]')).toHaveText('1')
   })
 
+  test('поиск по паре: быстрый набор не теряет буквы, в адрес — после паузы', async ({ page, db }) => {
+    seed(db)
+    await fakeSupabase(page, db)
+    await page.goto('trades')
+    const box = page.getByRole('searchbox', { name: 'Поиск по паре' })
+    await box.click()
+    await page.keyboard.type('superlongmeme', { delay: 20 })
+    await expect(box).toHaveValue('superlongmeme')
+    await expect(page).toHaveURL(/q=superlongmeme/)
+    await expect(box).toHaveValue('superlongmeme')
+    // стёрли и набрали снова — тоже без потерь; «назад» в адресе подхватывается полем
+    await box.fill('')
+    await page.keyboard.type('ethusdt', { delay: 15 })
+    await expect(page).toHaveURL(/q=ethusdt/)
+    await expect(box).toHaveValue('ethusdt')
+  })
+
   test('массовые действия: назначить сетап выбранным и удалить с подтверждением', async ({ page, db }) => {
     seed(db)
     await fakeSupabase(page, db)
@@ -1270,7 +1319,7 @@ test.describe('«Разбор»: вкладки, «Итого», сортиро�
   })
 })
 
-test('верхнее меню — капсула строго по центру на любой ширине от планшета; активный пункт отмечен, подписи — с 1280px', async ({ page, db }) => {
+test('верхнее меню — капсула строго по центру на любой ширине от планшета; активный пункт отмечен, подписи — с 1280px (у админа — с 1536px)', async ({ page, db }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 768, 'на телефоне — нижнее меню')
   db.isAdmin = true
   await fakeSupabase(page, db)
@@ -1278,7 +1327,7 @@ test('верхнее меню — капсула строго по центру 
   const capsule = page.locator('[data-shot="nav-capsule"]')
   await expect(capsule).toBeVisible()
   await expect(page.locator('aside')).toHaveCount(0) // левой колонки больше нет
-  for (const width of [768, 820, 1024, 1280, 1440, 1920]) {
+  for (const width of [768, 820, 1024, 1280, 1440, 1536, 1920]) {
     await page.setViewportSize({ width, height: 900 })
     const box = (await capsule.boundingBox())!
     expect(Math.abs(box.x + box.width / 2 - width / 2), `ширина ${width}`).toBeLessThanOrEqual(2)
@@ -1287,9 +1336,10 @@ test('верхнее меню — капсула строго по центру 
     expect(right.x, `ширина ${width}`).toBeGreaterThan(box.x + box.width)
     const label = capsule.getByRole('link', { name: 'Календарь' })
     await expect(label).toHaveAttribute('aria-current', 'page')
-    // с 1280px — подпись, раньше — только значок (подпись — всплывающая при наведении)
+    // с 1280px — подпись, раньше — только значок (подпись — всплывающая при наведении);
+    // у админа пунктов на один больше — подписи с 1536px, иначе капсула закрывала пилюлю тарифа (аудит 04.12.2026)
     const caption = label.locator('span:not([role=tooltip])', { hasText: 'Календарь' })
-    if (width >= 1280) {
+    if (width >= 1536) {
       await expect(caption).toBeVisible()
       await expect(label.locator('svg')).toBeHidden()
     } else {
@@ -1402,4 +1452,36 @@ test('логотип — живой глаз из кода: рисуется, д
   await page.mouse.move(300, 600)
   await page.clock.runFor(800)
   expect(await bright()).toBeGreaterThan(open * 0.6)
+})
+
+test('логотип-глаз: вне экрана цикл кадров стоит, появился — снова рисует (аудит 04.12.2026)', async ({ page, db }) => {
+  // считаем вызовы requestAnimationFrame на странице входа: кроме глаза там ничего не анимируется
+  await page.addInitScript(() => {
+    const w = window as unknown as { __raf: number }
+    w.__raf = 0
+    const orig = window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame = (cb) => {
+      w.__raf++
+      return orig(cb)
+    }
+  })
+  await fakeSupabase(page, db, { signedIn: false })
+  await page.goto('login')
+  const eyes = page.locator('canvas[aria-hidden]')
+  await expect(eyes.first()).toBeVisible()
+  const rafs = async (ms: number) => {
+    const a = await page.evaluate(() => (window as unknown as { __raf: number }).__raf)
+    await page.mouse.move(100 + Math.random() * 200, 200)
+    await page.waitForTimeout(ms)
+    return (await page.evaluate(() => (window as unknown as { __raf: number }).__raf)) - a
+  }
+  expect(await rafs(800)).toBeGreaterThan(10)
+  // глаз убрали с экрана — кадров нет, даже когда мышь двигается
+  await eyes.evaluateAll((els) => els.forEach((e) => ((e as HTMLElement).style.display = 'none')))
+  await page.waitForTimeout(200)
+  expect(await rafs(800)).toBeLessThan(3)
+  // вернули — снова рисует
+  await eyes.evaluateAll((els) => els.forEach((e) => ((e as HTMLElement).style.display = '')))
+  await page.waitForTimeout(200)
+  expect(await rafs(800)).toBeGreaterThan(10)
 })

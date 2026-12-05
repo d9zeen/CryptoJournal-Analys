@@ -5,7 +5,8 @@
 import { useState } from 'react'
 import { coinIconUrl } from './api'
 
-export function CoinIcon({ symbol, icon, size = 32 }: { symbol: string; icon: string | null | undefined; size?: number }) {
+/** letter = false — без буквы (кружок меньше 12 px: буква туда не влезет, а тикер и так написан рядом) */
+export function CoinIcon({ symbol, icon, size = 32, letter = true }: { symbol: string; icon: string | null | undefined; size?: number; letter?: boolean }) {
   const [broken, setBroken] = useState(false)
   const src = broken ? null : coinIconUrl(icon ?? null)
   const box = { width: size, height: size }
@@ -28,10 +29,10 @@ export function CoinIcon({ symbol, icon, size = 32 }: { symbol: string; icon: st
     <span
       aria-hidden
       className="num grid shrink-0 place-items-center rounded-full bg-surface-2 font-bold text-muted"
-      style={{ ...box, fontSize: Math.max(10, Math.round(size * 0.32)) }}
+      style={{ ...box, fontSize: Math.max(12, Math.round(size * 0.32)) }}
     >
-      {/* в маленьком кружке три буквы не помещаются и наползают на тикер — там одна */}
-      {symbol.slice(0, size < 24 ? 1 : 3)}
+      {/* буквы не мельче 12 px (аудит 04.12.2026); три таких буквы помещаются только в кружок от 36 px — в меньшем одна */}
+      {letter && size >= 12 ? symbol.slice(0, size < 36 ? 1 : 3) : null}
     </span>
   )
 }

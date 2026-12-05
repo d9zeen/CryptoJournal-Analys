@@ -14,6 +14,7 @@ import { TextField } from '@/components/ui/Field'
 import { authErrorMessage, passwordProblem } from '@/features/auth/errors'
 import { cancelEnroll, disableFactor, startEnroll, useFactors, useRefreshSecurity, verifyCode, type Enrollment } from '@/features/auth/mfa'
 import type { AuthError } from '@supabase/supabase-js'
+import { useConfirm } from '@/components/ui/useConfirm'
 
 /** Безопасность аккаунта: 2FA, смена пароля, выход на всех устройствах */
 export function SecurityCard() {
@@ -31,6 +32,7 @@ export function SecurityCard() {
 }
 
 function MfaBlock() {
+  const [confirmDialog, ask] = useConfirm()
   const t = useT()
   const s = t.security
   const { data: factors, isLoading } = useFactors()
@@ -78,7 +80,7 @@ function MfaBlock() {
   }
 
   async function disable() {
-    if (!active || !window.confirm(s.mfaDisableConfirm)) return
+    if (!active || !(await ask({ title: s.mfaDisableConfirm, confirm: s.mfaDisable }))) return
     setBusy(true)
     setMsg(null)
     try {
@@ -93,13 +95,15 @@ function MfaBlock() {
 
   return (
     <section className="flex flex-col gap-3">
+      {confirmDialog}
       <h3 className="text-sm font-medium">{s.mfaTitle}</h3>
       {!isLoading && <p className={`text-sm ${active ? 'text-profit' : 'text-warning'}`}>{active ? s.mfaOn : s.mfaOff}</p>}
 
       {enroll ? (
         <form onSubmit={confirm} className="flex flex-col gap-3">
           <p className="text-sm text-muted">{s.mfaStep1}</p>
-          <img src={enroll.qr} alt="QR" className="size-44 self-start rounded-lg bg-text p-2" />
+          {/* белое поле (--color-qr-bg, как у QR оплаты): у QR от Supabase своего поля нет — на тёмной рамке угловые квадраты сливались (аудит 04.12.2026) */}
+          <img src={enroll.qr} alt={s.mfaQrAlt} data-mfa-qr className="size-44 self-start rounded-lg bg-qr-bg p-3" />
           <p className="text-xs text-muted">
             {s.mfaSecret} <code className="select-all break-all text-text">{enroll.secret}</code>
           </p>

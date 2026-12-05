@@ -10,7 +10,7 @@ import { useProfile, useUsage } from '@/features/settings/api'
 import { DEFAULT_MONTHS, planInfo, planTerm, type Months, type PlanInfo } from '@/lib/plans'
 import { PlanCards } from '@/features/landing/PlanCards'
 import { CurrentPlanCard } from './CurrentPlanCard'
-import { CheckoutDialog } from './CheckoutDialog'
+import { LazyCheckout as CheckoutDialog } from './LazyCheckout'
 
 export function PlansPage() {
   const t = useT()

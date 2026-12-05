@@ -49,3 +49,18 @@ export function fitAxis(values: number[]): Axis {
   for (let x = a; x <= b + step / 2; x += step) ticks.push(Math.round(x * 1e8) / 1e8)
   return { lo: a, hi: b, ticks }
 }
+
+/**
+ * Примерная ширина подписи в px (шрифт интерфейса): цифры и буквы ≈ 0,62 em, пробел / точка / запятая ≈ 0,3 em, жирный +6 %.
+ * Нужна, чтобы ось и подпись итога не обрезались: «650 тыс. $» шире 56 px (аудит 04.12.2026).
+ */
+export function textWidth(s: string, fontSize: number, bold = false): number {
+  let em = 0
+  for (const ch of s) em += /[\s\u00a0\u202f.,:']/.test(ch) ? 0.3 : /[мшщжюМШЩЖЮMW%]/.test(ch) ? 0.85 : 0.62
+  return Math.ceil(em * fontSize * (bold ? 1.06 : 1))
+}
+
+/** Ширина оси Y под самую длинную подпись делений: не меньше min, плюс отступ до графика */
+export function axisWidth(labels: string[], fontSize = 11, min = 40): number {
+  return Math.max(min, ...labels.map((l) => textWidth(l, fontSize) + 12))
+}

@@ -23,19 +23,29 @@ export function PlanPrice({ plan, months = 1, size = 'md', center = false }: { p
   )
 }
 
-/** «$122 за 12 месяцев · экономия $22» — экономия цветом данных */
+/**
+ * «$122 за 12 месяцев · экономия $22» — экономия цветом данных. Перенос — только после «·» (аудит 04.12.2026: в узких карточках строка обрезалась):
+ * каждая половина неразрывная.
+ */
 export function PeriodLine({ plan, months }: { plan: PlanInfo; months: Months }) {
   const p = useT().plans
-  const [head, tail] = fmt(p.billedPeriod, {
+  const text = fmt(p.billedPeriod, {
     total: formatPlanPrice(periodTotal(plan, months)),
     period: p.periods.names[String(months) as keyof typeof p.periods.names],
     save: '\u0000',
-  }).split('\u0000')
+  })
+  const cut = text.indexOf(' · ')
+  const [first, second] = cut < 0 ? ['', text] : [text.slice(0, cut), text.slice(cut + 3)]
+  const [head, tail] = second.split('\u0000')
   return (
     <>
-      {head}
-      <span className="num font-semibold text-accent">{formatPlanPrice(periodSaving(plan, months))}</span>
-      {tail}
+      {first && <span className="whitespace-nowrap">{first}</span>}
+      {first && ' · '}
+      <span className="whitespace-nowrap">
+        {head}
+        <span className="num font-semibold text-accent">{formatPlanPrice(periodSaving(plan, months))}</span>
+        {tail}
+      </span>
     </>
   )
 }

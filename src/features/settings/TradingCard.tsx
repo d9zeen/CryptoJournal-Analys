@@ -159,7 +159,7 @@ export function TradingCard() {
           )}
           <NumberField
             label={`${s.riskPerTrade}, ${form.unit === 'pct' ? '%' : '$'}`}
-            placeholder={form.unit === 'pct' ? '1' : '50'}
+            placeholder={fmt(t.common.example, { v: formatNumber(form.unit === 'pct' ? 1 : 50, 3) })}
             value={form.risk}
             onChange={(e) => set('risk', e.target.value)}
             error={errors.risk}
@@ -167,7 +167,7 @@ export function TradingCard() {
           />
           <NumberField
             label={`${s.dailyLimit}, ${form.unit === 'pct' ? '%' : '$'}`}
-            placeholder={form.unit === 'pct' ? '3' : '150'}
+            placeholder={fmt(t.common.example, { v: formatNumber(form.unit === 'pct' ? 3 : 150, 3) })}
             value={form.limit}
             onChange={(e) => set('limit', e.target.value)}
             error={errors.limit}
@@ -177,8 +177,8 @@ export function TradingCard() {
 
         <Group title={s.feesTitle} hint={s.feesHint}>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
-            <NumberField label={s.maker} placeholder="0,02" value={form.maker} onChange={(e) => set('maker', e.target.value)} error={errors.maker} />
-            <NumberField label={s.taker} placeholder="0,055" value={form.taker} onChange={(e) => set('taker', e.target.value)} error={errors.taker} />
+            <NumberField label={s.maker} placeholder={fmt(t.common.example, { v: formatNumber(0.02, 3) })} value={form.maker} onChange={(e) => set('maker', e.target.value)} error={errors.maker} />
+            <NumberField label={s.taker} placeholder={fmt(t.common.example, { v: formatNumber(0.055, 3) })} value={form.taker} onChange={(e) => set('taker', e.target.value)} error={errors.taker} />
           </div>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
             <Segmented<Kind> label={s.entry} value={form.entry} onChange={(v) => set('entry', v)} options={kindOptions} />

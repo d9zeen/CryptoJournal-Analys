@@ -16,3 +16,11 @@ describe('toInput', () => {
     expect(toInput(60000)).toBe('60000')
   })
 })
+
+describe('экспонента — не число из поля (аудит 04.12.2026)', () => {
+  it('«1e3» и «2E-1» — ошибка ввода, а не 1000 и 0,2', () => {
+    expect(parseDecimal('1e3')).toBeNull()
+    expect(parseDecimal('2E-1')).toBeNull()
+    expect(parseDecimal('−5')).toBe(-5)
+  })
+})

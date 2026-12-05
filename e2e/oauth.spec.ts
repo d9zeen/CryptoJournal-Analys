@@ -5,7 +5,7 @@ test('без включённого Google на входе и регистрац
   await fakeSupabase(page, db, { signedIn: false })
   for (const path of ['login', 'register']) {
     await page.goto(path)
-    await expect(page.getByLabel('Email')).toBeVisible()
+    await expect(page.getByLabel('Почта')).toBeVisible()
     await expect(page.locator('[data-oauth]')).toHaveCount(0)
   }
 })

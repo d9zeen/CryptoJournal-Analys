@@ -3,6 +3,7 @@
  * «Фильтры», итог, сортировка по заголовкам; на телефоне — карточки), но сделки — из памяти, а не из базы.
  * Строка / карточка открывает сделку в форме примера (onOpen). Фильтры живут в DiaryTabs: «Разбор» умеет открыть список уже отфильтрованным.
  */
+import { SearchField } from '@/components/SearchField'
 import { useMemo, useState } from 'react'
 import { fmt, useT } from '@/i18n'
 import { SideBadge } from '@/components/SideBadge'
@@ -60,7 +61,7 @@ export function DiaryList({ trades, names, filters, onFilters, fromAnalysis, onO
           className={`group -my-1 inline-flex items-center gap-1 whitespace-nowrap py-1 transition-colors hover:text-text ${active ? 'font-medium text-text' : ''}`}
         >
           {label}
-          <span aria-hidden className={`text-[10px] ${active ? '' : 'opacity-0 group-hover:opacity-40'}`}>
+          <span aria-hidden className={`text-xs leading-none ${active ? '' : 'opacity-0 group-hover:opacity-40'}`}>
             {active && sort.dir === 'asc' ? '▲' : '▼'}
           </span>
         </button>
@@ -78,10 +79,9 @@ export function DiaryList({ trades, names, filters, onFilters, fromAnalysis, onO
       <PeriodFilter preset={preset} custom={custom} onPreset={setPreset} onCustom={setCustom} />
 
       <div role="toolbar" aria-label={f.quick} className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
+        <SearchField
           value={filters.symbol}
-          onChange={(e) => set('symbol', e.target.value)}
+          onChange={(v) => set('symbol', v)}
           placeholder={f.search}
           aria-label={f.search}
           className="h-9 w-full rounded-lg border border-border bg-surface-2 px-3 text-sm text-text field-focus placeholder:text-muted/70 sm:w-44"
@@ -135,7 +135,7 @@ export function DiaryList({ trades, names, filters, onFilters, fromAnalysis, onO
 
       {fromAnalysis && (
         <p data-diary-filtered className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span className="rounded-full bg-primary/10 px-3 py-1 text-primary">{fmt(demo.filtered, { name: fromAnalysis })}</span>
+          <span className="rounded-full bg-primary/10 px-3 py-1 text-primary-ink">{fmt(demo.filtered, { name: fromAnalysis })}</span>
           <button type="button" onClick={() => onFilters(EMPTY_FILTERS)} className="text-muted underline-offset-4 hover:text-text hover:underline">
             {demo.showAll}
           </button>

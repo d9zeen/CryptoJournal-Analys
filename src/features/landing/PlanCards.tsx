@@ -180,7 +180,8 @@ function Card({
             <span className="text-sm leading-6 font-semibold tracking-wide text-muted">{paid ? p.month : c.forever}</span>
           </div>
           {/* за срок: «$122 за 12 месяцев · экономия $22» / «оплата помесячно»; у Basic — пустая строка той же высоты (карточки ровные) */}
-          <p data-period-line className="mt-1 h-5 text-sm whitespace-nowrap text-muted">
+          {/* перенос — после «·»: на планшете две строки у всех карточек (min-h), на компьютере — одна */}
+          <p data-period-line className="mt-1 min-h-5 text-sm text-balance text-muted md:min-h-[2lh] lg:min-h-5">
             {paid ? months === 1 ? p.billedMonthly : <PeriodLine plan={plan} months={months} /> : '\u00a0'}
           </p>
           {/* описание — сразу под ценой, когда карточки рядом — не меньше 2 строк (на планшете — 3): список во всех карточках начинается с одной высоты;
@@ -188,7 +189,7 @@ function Card({
           <p className="mt-3 text-sm text-muted md:min-h-[3lh] lg:min-h-[2lh]">{c.desc[plan.id]}</p>
           <ul className="mt-5 flex flex-1 flex-col gap-2">
             {features.map((f, k) => (
-              <li key={k} data-on={f.on} className={`flex items-start gap-1.5 ${f.on ? '' : 'text-muted opacity-50'}`}>
+              <li key={k} data-on={f.on} className={`flex items-start gap-1.5 ${f.on ? '' : 'text-muted'}`}>
                 <svg
                   viewBox="0 0 20 20"
                   className={`mt-1 size-4 shrink-0 ${f.on ? 'text-primary' : ''}`}

@@ -4,10 +4,10 @@
  * Логотип — тот же, что в «Портфеле» (coins.icon из нашего Storage, у тикера — монета с большей капитализацией); монеты нет в базе — буквы.
  * Сделка Polymarket (есть title) — не монета: текст вопроса, как раньше.
  */
-import { createContext, useContext, useMemo } from 'react'
+import { createContext, useContext } from 'react'
 import { baseCoin, coinKey, quoteCoin } from '@/lib/coin'
-import { coinsBySymbol } from '@/lib/calc/portfolio'
-import { useCoins } from './api'
+import { useAuth } from '@/features/auth/AuthProvider'
+import { useCoinLooks } from './coinIcons'
 import { CoinIcon } from './CoinIcon'
 
 /**
@@ -16,12 +16,6 @@ import { CoinIcon } from './CoinIcon'
  * Кэш ['coins'] для этого не трогаем — иначе после входа портфель остался бы с одиннадцатью монетами.
  */
 export const CoinIconsOverride = createContext<ReadonlyMap<string, string> | null>(null)
-
-/** монеты по тикеру — один раз на всё приложение (кэш TanStack Query) */
-export function useCoinMap() {
-  const { data } = useCoins()
-  return useMemo(() => coinsBySymbol(data ?? []), [data])
-}
 
 type Props = {
   /** тикер пары как в сделке: BTCUSDT, ETH-USDT-SWAP… */
@@ -34,9 +28,12 @@ type Props = {
 }
 
 export function CoinChip({ symbol, title, size = 'sm', className = '' }: Props) {
-  const coins = useCoinMap()
   const own = useContext(CoinIconsOverride)
-  const iconOf = (key: string) => (own ? (own.get(key) ?? null) : (coins.get(key)?.icon ?? null))
+  const { user } = useAuth()
+  // логотипы — только этой монеты и котировки, без всей таблицы coins (coinIcons.ts)
+  const quoteKey = title ? null : quoteCoin(symbol)
+  const look = useCoinLooks(title ? [] : quoteKey ? [coinKey(symbol), quoteKey] : [coinKey(symbol)], Boolean(user) && !own)
+  const iconOf = (key: string) => (own ? (own.get(key) ?? null) : (look(key)?.icon ?? null))
   if (title) return <span className={`line-clamp-2 ${className}`}>{title}</span>
   // тикер — как у биржи (TON), логотип — монеты в нашей базе (GRAM)
   const coin = baseCoin(symbol)
@@ -53,7 +50,7 @@ export function CoinChip({ symbol, title, size = 'sm', className = '' }: Props) 
         <CoinIcon symbol={coin} icon={icon} size={big} />
         {quote && (
           <span data-quote-icon className="absolute -right-1 -bottom-1 rounded-full bg-surface-2 p-px">
-            <CoinIcon symbol={quote} icon={qIcon} size={small} />
+            <CoinIcon symbol={quote} icon={qIcon} size={small} letter={false} />
           </span>
         )}
       </span>

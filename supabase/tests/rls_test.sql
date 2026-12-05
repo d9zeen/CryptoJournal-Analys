@@ -1094,6 +1094,25 @@ insert into admins (user_id) values ('aaaaaaaa-0000-0000-0000-000000000001') on 
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
 
+-- 0032: стартовые списки — на языке пользователя (raw_user_meta_data ->> 'lang'): en — английские, иначе русские
+reset role;
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('ffffffff-0000-0000-0000-000000000032', 'en@test', '{"lang":"en","timezone":"Europe/London"}'),
+  ('ffffffff-0000-0000-0000-000000000033', 'ru@test', '{"lang":"ru"}'),
+  ('ffffffff-0000-0000-0000-000000000034', 'none@test', '{}');
+select pg_temp.check((select array_agg(name order by sort_order) from setups where user_id = 'ffffffff-0000-0000-0000-000000000032')
+  = array['Breakout', 'Level bounce', 'Retest', 'With the trend', 'Countertrend', 'News'], '0032: новичок на английском — английские сетапы');
+select pg_temp.check((select count(*) from mistake_tags where user_id = 'ffffffff-0000-0000-0000-000000000032' and name in ('Late entry', 'No stop', 'Moved the stop')) = 3
+  and (select count(*) from emotions where user_id = 'ffffffff-0000-0000-0000-000000000032' and name = 'Calm') = 1, '0032: английские ошибки и эмоции');
+select pg_temp.check((select count(*) from setups where user_id = 'ffffffff-0000-0000-0000-000000000032' and name ~ '[а-яё]') = 0
+  and (select count(*) from emotions where user_id = 'ffffffff-0000-0000-0000-000000000032' and name ~ '[а-яё]') = 0
+  and (select count(*) from mistake_tags where user_id = 'ffffffff-0000-0000-0000-000000000032' and name ~ '[а-яё]') = 0, '0032: у англоязычного ни одного русского названия');
+select pg_temp.check((select array_agg(name order by sort_order) from emotions where user_id = 'ffffffff-0000-0000-0000-000000000033')
+  = array['Спокоен', 'Уверен', 'Сомнение', 'Страх', 'Жадность', 'Азарт', 'Скука', 'Тильт']
+  and (select count(*) from setups where user_id = 'ffffffff-0000-0000-0000-000000000034' and name = 'Пробой уровня') = 1, '0032: ru и без языка — русские, как раньше');
+select pg_temp.check((select plan_trial and plan = 'pro_plus' and timezone = 'Europe/London' from profiles where id = 'ffffffff-0000-0000-0000-000000000032'), '0032: пробный Pro Plus и пояс — как раньше');
+delete from auth.users where id in ('ffffffff-0000-0000-0000-000000000032', 'ffffffff-0000-0000-0000-000000000033', 'ffffffff-0000-0000-0000-000000000034');
+
 -- Удаление аккаунта чистит всё
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';

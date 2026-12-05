@@ -36,6 +36,20 @@ describe('демо-счёт гостя', () => {
     expect(roundPrice(0.163456789)).toBe(0.163457)
   })
 
+  it('списки гостя на английском (0032: lang = en) — сетапы, ошибки и эмоции находятся так же', () => {
+    const en = {
+      setups: [{ id: 's1', name: 'Breakout' }, { id: 's2', name: 'Retest' }],
+      mistakes: [{ id: 'm1', name: 'Late entry' }, { id: 'm2', name: 'No stop' }, { id: 'm3', name: 'Moved the stop' }],
+      emotions: [{ id: 'e1', name: 'Calm' }, { id: 'e2', name: 'Fear' }],
+    }
+    const ru = buildDemoRows(demo.trades, lists, {}, ids())
+    const got = buildDemoRows(demo.trades, en, {}, ids())
+    expect(got.trades.map((t) => [t.setup_id, t.emotion_id])).toEqual(ru.trades.map((t) => [t.setup_id, t.emotion_id]))
+    expect(got.mistakes).toEqual(ru.mistakes)
+    expect(got.mistakes.length).toBeGreaterThan(0)
+    expect(got.trades.some((t) => t.setup_id === 's1')).toBe(true)
+  })
+
   it('без свечей: 60 сделок с тем же PnL, что в превью, цены правдоподобные', () => {
     const { trades, mistakes } = buildDemoRows(demo.trades, lists, {}, ids())
     expect(trades).toHaveLength(60)

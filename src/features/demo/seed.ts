@@ -7,18 +7,29 @@
 import type { Candle } from '@/lib/candles'
 import type { ClosedTrade } from '@/lib/calc/stats'
 import type { DemoMistake } from '@/features/landing/demo'
+import { STARTER, type StarterLang } from '@/lib/starterLists'
 
 /** Примерные цены, если свечей нет (порядок величины — чтобы карточки сделок выглядели правдоподобно) */
 export const FALLBACK_PRICE: Record<string, number> = {
   BTCUSDT: 92000, ETHUSDT: 3100, SOLUSDT: 140, TONUSDT: 2.1, XRPUSDT: 2.2, DOGEUSDT: 0.16, BNBUSDT: 900, SUIUSDT: 1.6, LINKUSDT: 13, AVAXUSDT: 14,
 }
 
-/** Ошибки демо → стартовые теги ошибок нового пользователя (handle_new_user) */
-export const MISTAKE_TAG: Record<DemoMistake, string> = { late: 'Поздний вход', nostop: 'Без стопа', hold: 'Двинул стоп' }
-/** Сетапы и эмоции по кругу — из стартовых списков нового пользователя */
-export const SETUPS = ['Пробой уровня', 'Отбой от уровня', 'Ретест', 'По тренду']
-export const CALM = ['Спокоен', 'Уверен']
-export const NERVOUS = ['Страх', 'Жадность', 'Азарт', 'Тильт']
+/**
+ * Названия стартовых списков, которыми размечены демо-сделки (lib/starterLists — как в handle_new_user, 0032).
+ * Ошибки демо → стартовые теги ошибок; сетапы и эмоции — по кругу.
+ */
+export function demoNames(lang: StarterLang) {
+  const L = STARTER[lang]
+  return {
+    MISTAKE_TAG: { late: L.mistakes[2], nostop: L.mistakes[4], hold: L.mistakes[3] } as Record<DemoMistake, string>,
+    SETUPS: L.setups.slice(0, 4) as string[],
+    CALM: [L.emotions[0], L.emotions[1]] as string[],
+    NERVOUS: [L.emotions[3], L.emotions[4], L.emotions[5], L.emotions[7]] as string[],
+  }
+}
+/** русские — как раньше (превью на главной берёт их как запасные, подписи — из словаря) */
+export const { MISTAKE_TAG, SETUPS, CALM, NERVOUS } = demoNames('ru')
+const EN = demoNames('en')
 
 /** Риск на сделку в $ (как в превью: R = PnL / 90) */
 const RISK_USD = 90
@@ -85,7 +96,8 @@ export function buildDemoRows(
   candles: Record<string, Candle[] | undefined>,
   uuid: () => string,
 ): { trades: DemoRow[]; mistakes: { trade_id: string; tag_id: string }[] } {
-  const byName = (arr: { id: string; name: string }[], name: string) => arr.find((x) => x.name === name)?.id ?? null
+  // списки гостя созданы на языке сайта в момент входа (0032) — ищем и русское, и английское название
+  const byName = (arr: { id: string; name: string }[], ru: string, en: string) => arr.find((x) => x.name === ru || x.name === en)?.id ?? null
   const rows: DemoRow[] = []
   const mistakes: { trade_id: string; tag_id: string }[] = []
   trades.forEach((tr, i) => {
@@ -134,12 +146,14 @@ export function buildDemoRows(
       pnl: tr.pnl,
       pnl_manual: true,
       r_multiple: stop === null ? null : Math.round((tr.pnl / RISK_USD) * 100) / 100,
-      setup_id: byName(lists.setups, SETUPS[i % SETUPS.length]),
-      emotion_id: byName(lists.emotions, mistake ? NERVOUS[i % NERVOUS.length] : CALM[i % CALM.length]),
+      setup_id: byName(lists.setups, SETUPS[i % SETUPS.length], EN.SETUPS[i % SETUPS.length]),
+      emotion_id: mistake
+        ? byName(lists.emotions, NERVOUS[i % NERVOUS.length], EN.NERVOUS[i % NERVOUS.length])
+        : byName(lists.emotions, CALM[i % CALM.length], EN.CALM[i % CALM.length]),
       note: null,
       external_id: `demo:${i}`,
     })
-    const tag = mistake ? byName(lists.mistakes, MISTAKE_TAG[mistake]) : null
+    const tag = mistake ? byName(lists.mistakes, MISTAKE_TAG[mistake], EN.MISTAKE_TAG[mistake]) : null
     if (tag) mistakes.push({ trade_id: id, tag_id: tag })
   })
   return { trades: rows, mistakes }

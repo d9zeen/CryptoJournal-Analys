@@ -33,6 +33,29 @@ test.describe('язык по умолчанию — английский', () =>
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Trading journal')
   })
 
+  test('словари и шрифты — только языка сайта: второй словарь грузится при переключении, шрифты первого экрана предзагружены (аудит 04.12.2026)', async ({ page, db }) => {
+    const dicts: string[] = []
+    page.on('request', (r) => {
+      const m = /\/assets\/(en|ru)-[\w-]+\.js$/.exec(r.url())
+      if (m) dicts.push(m[1])
+    })
+    await fakeSupabase(page, db, { signedIn: false })
+    await page.goto('')
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Trading journal')
+    expect(dicts).toEqual(['en'])
+    // предзагрузка: заголовочный и основной шрифт, латиница
+    const fonts = page.locator('link[rel="preload"][as="font"]')
+    await expect(fonts).toHaveCount(2)
+    for (const href of await fonts.evaluateAll((els) => els.map((e) => (e as HTMLLinkElement).href))) expect(href).toMatch(/(unbounded|manrope)-latin-wght/)
+    // переключили на русский — догрузился русский словарь; после перезагрузки — кириллица
+    await page.getByRole('radiogroup', { name: 'Language' }).getByRole('radio', { name: /^ru$/i }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Дневник сделок')
+    expect(dicts).toEqual(['en', 'ru'])
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Дневник сделок')
+    for (const href of await fonts.evaluateAll((els) => els.map((e) => (e as HTMLLinkElement).href))) expect(href).toMatch(/(unbounded|manrope)-cyrillic-wght/)
+  })
+
   test('переключатель есть на входе', async ({ page, db }) => {
     await fakeSupabase(page, db, { signedIn: false })
     await page.goto('login')

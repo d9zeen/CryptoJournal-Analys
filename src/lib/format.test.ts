@@ -59,21 +59,27 @@ describe('formatPnlShort — короткая сумма для клетки к�
 import { formatDuration } from './format'
 describe('formatDuration — «В сделке»', () => {
   const MIN = 60_000
+  // число и единица — через неразрывный пробел (аудит 04.12.2026); для сравнения — обычный
+  const sp = (s: string) => s.replace(/\u00a0/g, ' ')
+  it('число и единица не разрываются', () => {
+    setLang('ru')
+    expect(formatDuration(5 * 60 * MIN)).toBe('5\u00a0ч')
+  })
   it('ru: минуты, часы с минутами, дни с часами', () => {
     setLang('ru')
-    expect(formatDuration(45 * MIN)).toBe('45 мин')
-    expect(formatDuration((4 * 60 + 12) * MIN)).toBe('4 ч 12 мин')
-    expect(formatDuration(2 * 60 * MIN)).toBe('2 ч')
-    expect(formatDuration((3 * 1440 + 2 * 60 + 40) * MIN)).toBe('3 д 2 ч')
-    expect(formatDuration(1440 * MIN)).toBe('1 д')
-    expect(formatDuration(20_000)).toBe('< 1 мин')
-    expect(formatDuration(null)).toBe('—')
+    expect(sp(formatDuration(45 * MIN))).toBe('45 мин')
+    expect(sp(formatDuration((4 * 60 + 12) * MIN))).toBe('4 ч 12 мин')
+    expect(sp(formatDuration(2 * 60 * MIN))).toBe('2 ч')
+    expect(sp(formatDuration((3 * 1440 + 2 * 60 + 40) * MIN))).toBe('3 д 2 ч')
+    expect(sp(formatDuration(1440 * MIN))).toBe('1 д')
+    expect(sp(formatDuration(20_000))).toBe('< 1 мин')
+    expect(sp(formatDuration(null))).toBe('—')
   })
   it('en', () => {
     setLang('en')
-    expect(formatDuration(45 * MIN)).toBe('45 min')
-    expect(formatDuration((4 * 60 + 12) * MIN)).toBe('4 h 12 min')
-    expect(formatDuration((3 * 1440 + 2 * 60) * MIN)).toBe('3 d 2 h')
+    expect(sp(formatDuration(45 * MIN))).toBe('45 min')
+    expect(sp(formatDuration((4 * 60 + 12) * MIN))).toBe('4 h 12 min')
+    expect(sp(formatDuration((3 * 1440 + 2 * 60) * MIN))).toBe('3 d 2 h')
     setLang('ru')
   })
 })
@@ -88,7 +94,7 @@ describe('ноль — без знака (проверка перед запус
   })
   it('проценты: «0 %», а не «-0 %»', () => {
     expect(n(formatPercent(-0.0004))).toBe('0 %')
-    expect(n(formatPercent(-0.5))).toBe('-50 %')
+    expect(n(formatPercent(-0.5))).toBe('−50 %')
   })
 })
 
@@ -106,5 +112,34 @@ describe('время — в поясе профиля (как дни кален�
     } finally {
       setDisplayTimeZone(undefined)
     }
+  })
+})
+
+import { formatNumber, formatUsdShort } from './format'
+describe('минус — настоящий «−», не дефис (аудит 04.12.2026)', () => {
+  it('проценты, суммы, оси, числа', () => {
+    expect(formatPercent(-6.3, 0)).toBe('−630\u00a0%')
+    expect(formatUsd(-12)).toMatch(/^−12,00/)
+    expect(formatUsdShort(-1_300_000)).toMatch(/^−1,3/)
+    expect(formatNumber(-1.5, 1)).toBe('−1,5')
+    expect(formatRatio(-0.5)).toBe('−0,50')
+    for (const s of [formatPercent(-6.3), formatUsd(-12), formatUsdShort(-1_300_000), formatNumber(-2)]) expect(s).not.toContain('-')
+  })
+  it('округлённое до нуля — без знака', () => {
+    expect(formatPercent(-0.00001)).toBe('0\u00a0%')
+    expect(formatUsdShort(-0.001)).not.toContain('−')
+    expect(formatNumber(-0.001, 2)).toBe('0')
+  })
+})
+
+import { formatDateShort } from './format'
+describe('короткая дата (аудит 04.12.2026)', () => {
+  it('en — «Dec 9, 2026», ru — «09.12.2026»', () => {
+    setDisplayTimeZone('UTC')
+    setLang('en')
+    expect(formatDateShort('2026-12-09T12:00:00Z')).toBe('Dec 9, 2026')
+    setLang('ru')
+    expect(formatDateShort('2026-12-09T12:00:00Z')).toBe('09.12.2026')
+    setDisplayTimeZone(undefined)
   })
 })

@@ -8,7 +8,8 @@ export function parseDecimal(input: string | null | undefined): number | null {
   if (lastDot !== -1 && lastComma !== -1) {
     cleaned = lastComma > lastDot ? cleaned.replace(/\./g, '').replace(',', '.') : cleaned.replace(/,/g, '')
   } else cleaned = cleaned.replace(',', '.')
-  if (cleaned === '' || !/^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(cleaned)) return null
+  // «1e3» человек в поле не пишет — это опечатка, а не тысяча (аудит 04.12.2026: депозит «1e3» сохранялся как 1000)
+  if (cleaned === '' || !/^[-+]?\d*\.?\d+$/.test(cleaned)) return null
   const n = Number(cleaned)
   return Number.isFinite(n) ? n : null
 }

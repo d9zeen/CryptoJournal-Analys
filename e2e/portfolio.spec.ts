@@ -109,6 +109,9 @@ test('портфель: балансы Bybit приходят сами, икон
     await expect(page.locator('[data-hero-scrub]')).toBeVisible()
     await expect(page.locator('[data-scrub-line]')).toContainText('с начала периода')
     await expect(page.locator('[data-portfolio-value] h2')).toHaveText('Стоимость портфеля')
+    // у правого края (поле подписи итога — точек нет): не «первая точка · 0,00 $ (0 %)» (Number(null) = 0, аудит 04.12.2026)
+    await page.mouse.move(box.x + box.width - 30, box.y + box.height / 2, { steps: 4 })
+    await expect(page.getByText('0,00 $ (0 %)')).toHaveCount(0)
     await page.mouse.move(0, 0)
     await expect(page.locator('[data-hero-scrub]')).toHaveCount(0)
     await expect(hero).toHaveText('32 200,50 $')
@@ -338,4 +341,71 @@ test('быстрый уход мыши с графика на медленном
     await expect(hero).toHaveText('32 200,50 $')
   }
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+})
+
+test('таблица монет сортируется кликом по заголовку, как список сделок (аудит 04.12.2026, п. 44)', async ({ page, db, isMobile }) => {
+  test.skip(isMobile, 'таблица — от 1024px, на телефоне карточки')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  db.usage = { plan: 'pro', trades_created: 0, trade_limit: null }
+  db.coins = many(5)
+  db.holdings = manual(['C0', 'C1', 'C2', 'C3', 'C4'])
+  await fakeSupabase(page, db)
+  await page.goto('portfolio')
+  const table = page.locator('[data-portfolio-table]')
+  const order = () => table.locator('tbody tr').evaluateAll((rs) => rs.map((r) => r.getAttribute('data-coin')).join(' '))
+  // по умолчанию — крупные сверху
+  await expect.poll(order).toBe('C0 C1 C2 C3 C4')
+  const value = table.locator('th', { has: page.locator('[data-sort="value"]') })
+  await expect(value).toHaveAttribute('aria-sort', 'none')
+  await table.locator('[data-sort="value"]').click()
+  await expect(value).toHaveAttribute('aria-sort', 'descending')
+  await table.locator('[data-sort="value"]').click()
+  await expect(value).toHaveAttribute('aria-sort', 'ascending')
+  await expect.poll(order).toBe('C4 C3 C2 C1 C0')
+  // по монете — по алфавиту; клавиатурой тоже
+  await table.locator('[data-sort="coin"]').focus()
+  await page.keyboard.press('Enter')
+  await expect(table.locator('th', { has: page.locator('[data-sort="coin"]') })).toHaveAttribute('aria-sort', 'ascending')
+  await expect(value).toHaveAttribute('aria-sort', 'none')
+  await expect.poll(order).toBe('C0 C1 C2 C3 C4')
+  // по 24 ч: у чётных +1 %, у нечётных −1 % → сначала рост
+  await table.locator('[data-sort="change"]').click()
+  await expect.poll(order).toBe('C0 C2 C4 C1 C3')
+})
+
+test('кольцо долей: строки легенды доступны с клавиатуры — фокус подсвечивает кусок (аудит 04.12.2026, п. 45)', async ({ page, db, isMobile }) => {
+  test.skip(isMobile, 'клавиатура — компьютер')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  db.usage = { plan: 'pro', trades_created: 0, trade_limit: null }
+  db.coins = many(7)
+  db.holdings = manual(['C0', 'C1', 'C2', 'C3', 'C4', 'C5', 'C6'])
+  await fakeSupabase(page, db)
+  await page.goto('portfolio')
+  const alloc = page.locator('[data-portfolio-alloc]')
+  const legend = alloc.locator('ul.alloc-legend')
+  await alloc.locator('li[data-seg="C1"]').focus()
+  await expect(legend).toHaveAttribute('data-hover', 'C1')
+  await expect(alloc.locator('[data-alloc-center-coin]')).toContainText('C1')
+  await page.keyboard.press('Tab')
+  await expect(legend).toHaveAttribute('data-hover', 'C2')
+  // «Другое» — тоже: фокус подсвечивает, Enter раскрывает
+  await alloc.locator('[data-alloc-other]').focus()
+  await expect(legend).toHaveAttribute('data-hover', 'other')
+  await page.keyboard.press('Enter')
+  await expect(alloc.locator('[data-alloc-other-list]')).toBeVisible()
+})
+
+test('кольцо долей на телефоне: после касания «Другого» остальные строки не остаются приглушёнными (аудит 04.12.2026, п. 45)', async ({ page, db, isMobile }) => {
+  test.skip(!isMobile, 'касание — телефон')
+  db.usage = { plan: 'pro', trades_created: 0, trade_limit: null }
+  db.coins = many(7)
+  db.holdings = manual(['C0', 'C1', 'C2', 'C3', 'C4', 'C5', 'C6'])
+  await fakeSupabase(page, db)
+  await page.goto('portfolio')
+  const alloc = page.locator('[data-portfolio-alloc]')
+  await alloc.locator('[data-alloc-other]').tap()
+  await expect(alloc.locator('[data-alloc-other-list]')).toBeVisible()
+  // сразу после касания: ни наведение, ни фокус от касания не приглушают остальные строки
+  await expect(alloc.locator('ul.alloc-legend')).not.toHaveAttribute('data-hover', /.+/)
+  await expect(alloc.locator('li[data-seg="C0"]')).toHaveCSS('opacity', '1')
 })

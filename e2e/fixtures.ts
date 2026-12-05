@@ -145,7 +145,13 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       const id = url.searchParams.get('id')?.replace(/^eq\./, '')
       const list = db.invoices ?? []
       if (id) return json(list.find((i) => i.id === id) ?? null)
-      return json(list.filter((i) => i.status === 'paid'))
+      // открытый счёт тарифа (окно «Купить»): status=eq.pending&plan=eq.…&expires_at=gt.…; иначе — история оплат
+      const status = url.searchParams.get('status')?.replace(/^eq\./, '') ?? 'paid'
+      const plan = url.searchParams.get('plan')?.replace(/^eq\./, '')
+      const after = url.searchParams.get('expires_at')?.replace(/^gt\./, '')
+      const found = list.filter((i) => i.status === status && (!plan || i.plan === plan) && (!after || String(i.expires_at) > after))
+      if (req.headers()['accept']?.includes('vnd.pgrst.object')) return json(found.at(-1) ?? null)
+      return json(found)
     }
     if (path.endsWith('/rpc/create_invoice')) {
       const b = body() as Record<string, unknown>
@@ -193,7 +199,12 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       const b = (body() ?? {}) as { p_token?: string }
       return json(db.share && b.p_token === db.share.token ? (db.shared ?? null) : null)
     }
-    if (path === '/rest/v1/coins') return json(db.coins ?? [])
+    if (path === '/rest/v1/coins') {
+      // логотипы плашек просят только свои монеты: symbol=in.(BTC,ETH)
+      const only = /^in\.\((.*)\)$/.exec(url.searchParams.get('symbol') ?? '')
+      const want = only ? new Set(only[1].split(',').map((x) => x.replace(/^"|"$/g, ''))) : null
+      return json((db.coins ?? []).filter((c) => !want || want.has(String(c.symbol))))
+    }
     if (path === '/rest/v1/portfolio_snapshots') return json(db.snapshots ?? [])
     if (path === '/rest/v1/spot_fills') return json(db.spotFills ?? [])
     if (path === '/rest/v1/spot_sync') return json([])

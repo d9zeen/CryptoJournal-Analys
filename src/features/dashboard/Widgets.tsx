@@ -19,7 +19,7 @@ const TONE = {
   bStroke: 'stroke-muted/40',
   aBg: 'bg-primary',
   bBg: 'bg-muted/40',
-  aPill: 'bg-primary/15 text-primary',
+  aPill: 'bg-primary/15 text-primary-ink',
   bPill: 'bg-surface-2 text-muted',
   aText: 'text-text',
   bText: 'text-muted',
@@ -301,7 +301,7 @@ export function DeltaPill({ d, vs }: { d: Delta | null | undefined; vs: string }
   const tone = d.dir === 'up' ? 'bg-up/12 text-up' : d.dir === 'down' ? 'bg-down/12 text-down' : 'bg-surface-2 text-muted'
   return (
     <p data-delta={d.dir} title={d.kind === 'was' ? vs : undefined} className={`num mt-auto inline-flex items-center gap-1 self-start rounded-md px-1.5 py-0.5 text-xs font-medium ${tone}`}>
-      <span aria-hidden className="text-[10px]">
+      <span aria-hidden className="text-xs leading-none">
         {arrow}
       </span>
       {text}
@@ -374,7 +374,8 @@ export function KeyNumbers({
     const tp = withTime(curve)
     return daysBetween(tp[period.peak].t, tp[period.recovery ?? tp.length - 1].t)
   }, [curve, period])
-  const ddValue = s.maxDrawdown <= 0 ? '—' : s.maxDrawdownPct !== null ? `−${formatPercent(s.maxDrawdownPct)}` : `−${formatUsd(s.maxDrawdown)}`
+  // знак — от format.ts: «−0 %» не бывает (аудит 04.12.2026)
+  const ddValue = s.maxDrawdown <= 0 ? '—' : s.maxDrawdownPct !== null ? formatPercent(-s.maxDrawdownPct) : formatUsd(-s.maxDrawdown)
   // выбор владельца 06.11.2026: три мини-панели (разброс сделок, просадка, R) + «форма» последних сделок
   return (
     <KeysPanels summary={s} rwl={rwl} ddValue={ddValue} ddDays={ddDays} recovered={period !== null && period.recovery !== null}>

@@ -43,12 +43,39 @@ function securityMeta(supabaseUrl: string): Plugin {
   }
 }
 
+/**
+ * Предзагрузка шрифтов первого экрана (аудит 04.12.2026: шрифт заголовков догружался поздно — текст перескакивал).
+ * Имена файлов шрифтов — с хешем сборки, а язык сайта известен только в браузере: сборка кладёт в <meta name="cj-fonts">
+ * адреса заголовочного (Unbounded) и основного (Manrope) шрифта для каждого языка, а public/theme-init.js (inline-скрипты
+ * запрещены CSP) ставит <link rel="preload"> только для языка сайта. Адреса — свои (font-src 'self'), с учётом BASE_PATH.
+ */
+function fontPreload(): Plugin {
+  let base = '/'
+  return {
+    name: 'font-preload',
+    apply: 'build',
+    configResolved(c) {
+      base = c.base
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        const files = Object.keys(ctx.bundle ?? {})
+        const pick = (font: string, subset: string) => files.find((f) => new RegExp(`/${font}-${subset}-wght-normal-[^/]+\\.woff2$`).test(`/${f}`))
+        const list = (subset: string) => ['unbounded', 'manrope'].map((f) => pick(f, subset)).filter(Boolean).map((f) => base + f).join(',')
+        const content = `en:${list('latin')};ru:${list('cyrillic')}`
+        return html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta name="cj-fonts" content="${content}" />`)
+      },
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), 'VITE_'), ...process.env }
   return {
     // Подпапка сайта. Локально и на Cloudflare — '/'; на GitHub Pages сборка получает BASE_PATH=/CryptoJournal-Analys/
     base: process.env.BASE_PATH || '/',
-    plugins: [react(), tailwindcss(), securityMeta(env.VITE_SUPABASE_URL ?? '')],
+    plugins: [react(), tailwindcss(), securityMeta(env.VITE_SUPABASE_URL ?? ''), fontPreload()],
     resolve: {
       alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
     },

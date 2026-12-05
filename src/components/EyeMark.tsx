@@ -6,12 +6,16 @@ import { prefersReducedMotion } from '@/lib/motion'
  * Значок-глаз из символов кода (22.11.2026, вариант A владельца): вместо звезды в плитке логотипа — живой глаз.
  * Следит за курсором по всей странице, моргает, рядом с курсором щурится; нажатие — моргнул. Мышь не двигается 5 с — засыпает
  * (веко закрыто), шевельнёшь — просыпается. На сенсорном экране не спит: смотрит по сторонам, касание — смотрит туда.
- * «Уменьшить движение» — один открытый кадр без анимации. Невидимый (скрыт по ширине, ниже экрана) — не рисуется.
+ * «Уменьшить движение» — один открытый кадр без анимации. Невидимый (скрыт по ширине, ниже экрана, вкладка скрыта) — цикл кадров стоит;
+ * уснул и веко закрылось — 4 кадра/с вместо 60 (аудит 04.12.2026: глаз крутил 60 кадров/с и во сне, и вне экрана).
  * Цвета — токены --color-eye-* (theme.css), шрифт — --font-mono. Движок — lib/asciiEye.ts.
  */
 
 const SLEEP_MS = 5000
 const TOUCH_LOOK_MS = 2000
+/** после засыпания веко закрывается ~1 с — дальше дремлет редкими кадрами */
+const DOZE_AFTER_MS = 1500
+const DOZE_FRAME_MS = 250
 
 type Instance = { eye: AsciiEye; canvas: HTMLCanvasElement; visible: boolean }
 
@@ -30,9 +34,11 @@ function onPointer(e: PointerEvent) {
   pointer.y = e.clientY
   pointer.has = true
   pointer.last = performance.now()
+  start()
 }
 function onKey() {
   pointer.last = performance.now()
+  start()
 }
 
 function listen() {
@@ -41,6 +47,7 @@ function listen() {
   window.addEventListener('pointermove', onPointer, { passive: true })
   window.addEventListener('pointerdown', onPointer, { passive: true })
   window.addEventListener('keydown', onKey, { passive: true })
+  document.addEventListener('visibilitychange', () => start())
 }
 
 /** Цвета глаза из токенов theme.css */
@@ -82,14 +89,19 @@ function stepOne(inst: Instance, dt: number, now: number) {
 }
 
 function loop(now: number) {
+  raf = 0
+  // ни одного глаза на экране или вкладка скрыта — цикл останавливается; будит движение мыши, появление на экране, возврат на вкладку
+  if (document.hidden || ![...instances].some((i) => i.visible)) return
+  raf = requestAnimationFrame(loop)
+  // спит (мышь стоит, веко уже закрыто) — редкие кадры
+  if (!isTouch() && now - pointer.last > SLEEP_MS + DOZE_AFTER_MS && now - lastFrame < DOZE_FRAME_MS) return
   const dt = Math.min(0.05, (now - (lastFrame || now)) / 1000)
   lastFrame = now
   for (const inst of instances) if (inst.visible) stepOne(inst, dt, now)
-  raf = instances.size ? requestAnimationFrame(loop) : 0
 }
 
 function start() {
-  if (!raf && !prefersReducedMotion()) {
+  if (!raf && instances.size && !prefersReducedMotion()) {
     lastFrame = 0
     raf = requestAnimationFrame(loop)
   }
@@ -129,6 +141,7 @@ export function EyeMark({ className = 'size-7' }: { className?: string }) {
     ro.observe(canvas)
     const io = new IntersectionObserver(([e]) => {
       inst.visible = e.isIntersecting
+      if (inst.visible) start()
     })
     io.observe(canvas)
     // тема / палитра поменялись — перечитать цвета

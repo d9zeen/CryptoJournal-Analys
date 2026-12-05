@@ -5,14 +5,14 @@
  * До первого снимка — оценка по нынешнему составу (est): та же линия, «оценка» — только в подсказке.
  * «Если бы всё было в BTC» — тоже в подсказке, отдельной линии нет.
  */
-import { useEffect, useId, useMemo, useRef } from 'react'
+import { memo, useEffect, useId, useMemo, useRef } from 'react'
 import { Area, AreaChart, CartesianGrid, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useT } from '@/i18n'
-import { formatDateTime, formatPercent, formatUsd, formatUsdShort } from '@/lib/format'
+import { displayTimeZone, dtf, formatDateTime, formatPercent, formatUsd, formatUsdShort } from '@/lib/format'
 import { fitAxis } from '@/lib/calc/axis'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { intlLocale } from '@/lib/locale'
-import { shortDate } from '@/features/dashboard/equityTime'
+import { dateStyle, shortDate } from '@/features/dashboard/equityTime'
 import type { SeriesPoint } from '@/lib/calc/portfolio'
 
 const axisProps = { tick: { fill: 'var(--color-muted)', fontSize: 11 }, tickLine: false, axisLine: false } as const
@@ -23,8 +23,14 @@ type Row = { i: number; t: number; v: number; est: boolean; btc: number | null }
 export type Scrub = { t: number; v: number; est: boolean; btc: number | null; start: number }
 type TipProps = { active?: boolean; payload?: ReadonlyArray<{ payload?: Row }> }
 
-/** pct — значения в процентах к первой точке (100 = начало): портфель по ссылке со скрытыми суммами */
-export function PortfolioChart({
+/**
+ * pct — значения в процентах к первой точке (100 = начало): портфель по ссылке со скрытыми суммами.
+ * memo: движение мыши меняет крупную цифру на странице — сам график (Recharts) при этом не перерисовывается
+ * (аудит 04.12.2026: рывки 50–119 мс на каждое движение); onScrub зовём, только когда сменилась точка.
+ */
+export const PortfolioChart = memo(PortfolioChartView)
+
+function PortfolioChartView({
   points,
   short,
   pct = false,
@@ -43,6 +49,7 @@ export function PortfolioChart({
   const id = useId().replace(/:/g, '')
   const inside = useRef(false)
   const box = useRef<HTMLDivElement>(null)
+  const lastIdx = useRef<number | null>(null)
   // запасной путь: событие «ушёл с графика» может потеряться (резкий прыжок мыши) — любое движение мыши вне графика
   // тоже возвращает крупную цифру к «сейчас»
   useEffect(() => {
@@ -68,10 +75,12 @@ export function PortfolioChart({
   )
   const axis = useMemo(() => fitAxis(data.map((d) => d.v)), [data])
   const last = data[data.length - 1]
+  // время и даты — в поясе профиля (аудит 04.12.2026: были в поясе браузера); график за годы — с годом
   const label = useMemo(() => {
-    const hm = new Intl.DateTimeFormat(intlLocale(), { hour: '2-digit', minute: '2-digit' })
-    return (ts: number) => (short ? hm.format(ts) : shortDate(ts))
-  }, [short])
+    const hm = dtf(intlLocale(), { hour: '2-digit', minute: '2-digit', timeZone: displayTimeZone() })
+    const style = dateStyle(data.map((d) => d.t))
+    return (ts: number) => (short ? hm.format(ts) : shortDate(ts, style))
+  }, [short, data])
   // ось X — по номеру точки, поэтому подписи ставим сами: первая точка каждой новой даты (иначе «12.11, 12.11» на широком экране),
   // из них — не больше 6 (на телефоне 4), равномерно
   const ticks = useMemo(() => {
@@ -97,6 +106,7 @@ export function PortfolioChart({
       onPointerMove={() => (inside.current = true)}
       onPointerLeave={() => {
         inside.current = false
+        lastIdx.current = null
         onScrub?.(null)
       }}
     >
@@ -106,10 +116,19 @@ export function PortfolioChart({
           margin={{ top: 22, right, bottom: 0, left: 0 }}
           onMouseMove={(st) => {
             if (!onScrub || !inside.current) return
-            const d = data[Number(st?.activeTooltipIndex)]
+            // нет точки под мышью (у правого края) — индекс null; Number(null) = 0 показывал первую точку «0,00 $ (0 %)» (аудит 04.12.2026)
+            const raw = st?.activeTooltipIndex
+            const idx = raw === null || raw === undefined || raw === '' ? NaN : Number(raw)
+            const d = Number.isInteger(idx) ? data[idx] : undefined
+            const key = d ? d.i : null
+            if (key === lastIdx.current) return
+            lastIdx.current = key
             onScrub(d ? { t: d.t, v: d.v, est: d.est, btc: d.btc, start: data[0].v } : null)
           }}
-          onMouseLeave={() => onScrub?.(null)}
+          onMouseLeave={() => {
+            lastIdx.current = null
+            onScrub?.(null)
+          }}
         >
           <defs>
             <linearGradient id={`${id}f`} x1="0" y1="0" x2="0" y2="1">

@@ -116,7 +116,7 @@ export function DateRangePicker({ value, onApply, onClose, anchor }: Props) {
                 setView(new Date(base.getFullYear(), base.getMonth() - (two ? 1 : 0), 1))
               }}
               className={`shrink-0 rounded-lg px-3 py-1.5 text-left text-sm whitespace-nowrap transition-colors ${
-                activeQuick === k ? 'bg-primary/15 text-primary' : 'text-muted hover:bg-surface-2 hover:text-text'
+                activeQuick === k ? 'bg-primary/15 text-primary-ink' : 'text-muted hover:bg-surface-2 hover:text-text'
               }`}
             >
               {p.quick[k]}
@@ -171,7 +171,7 @@ export function DateRangePicker({ value, onApply, onClose, anchor }: Props) {
                               ? 'bg-primary font-semibold text-on-primary'
                               : inRange
                                 ? 'text-text hover:bg-primary/25'
-                                : `hover:bg-surface-2 ${key > today ? 'text-muted/60' : 'text-text'}`
+                                : `hover:bg-surface-2 ${key > today ? 'text-muted' : 'text-text'}`
                           } ${key === today && !edge ? 'ring-1 ring-primary/60' : ''}`}
                         >
                           {d.getDate()}

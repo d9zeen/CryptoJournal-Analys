@@ -71,6 +71,70 @@ test('«Ваша подписка» (настройки → «Тариф»): «�
   await expect(dlg).toContainText(/К оплате\s*194\s\$/) // по умолчанию — год
 })
 
+test('«Настройки → Тариф»: окно оплаты с QR не грузится, пока «Купить» не нажали (аудит 04.12.2026)', async ({ page, db }) => {
+  db.pay = { tron_address: TRON, evm_address: EVM, enabled: true }
+  const chunks: string[] = []
+  page.on('request', (r) => {
+    const m = /\/assets\/(CheckoutDialog|PayFlow|QrCode)[-\w]*\.js$/.exec(r.url())
+    if (m) chunks.push(m[1])
+  })
+  await fakeSupabase(page, db)
+  await page.goto('settings#plan')
+  await expect(page.getByRole('button', { name: /Продлить|Купить|Оплатить/ }).first()).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  expect(chunks).toEqual([])
+  await page.getByRole('button', { name: /Продлить|Купить|Оплатить/ }).first().click()
+  await expect(page.getByRole('dialog', { name: 'Оформление подписки' })).toBeVisible()
+  expect(chunks.length).toBeGreaterThan(0)
+})
+
+test('счёт истёк: «Счёт истёк» сверху, сумма / адрес / QR погашены и не нажимаются; опрос остановлен (аудит 04.12.2026)', async ({ page, db }) => {
+  db.pay = { tron_address: TRON, evm_address: EVM, enabled: true }
+  await page.clock.install()
+  await fakeSupabase(page, db)
+  let polls = 0
+  page.on('request', (r) => {
+    if (r.url().includes('/rest/v1/payment_invoices') && r.url().includes('id=eq.')) polls++
+  })
+  await page.goto('plans')
+  await page.locator('[data-plan="pro_plus"]').getByRole('button', { name: 'Купить' }).click()
+  const dlg = page.getByRole('dialog', { name: 'Оформление подписки' })
+  await dlg.getByRole('button', { name: 'Перейти к оплате' }).click()
+  await expect(dlg.locator('[data-pay-amount]')).toBeVisible()
+  // прошёл час
+  db.invoices![0].expires_at = new Date(Date.now() - 1000).toISOString()
+  await page.clock.fastForward('01:01:00')
+  const top = dlg.locator('[data-pay-expired]')
+  await expect(top).toContainText('Время счёта вышло')
+  // «Время счёта вышло» — выше суммы
+  expect((await top.boundingBox())!.y).toBeLessThan((await dlg.locator('[data-pay-amount]').boundingBox())!.y)
+  // сумма, адрес и QR — недоступны (inert) и бледные; кнопок «Копировать» в доступном дереве нет
+  await expect(dlg.locator('[data-pay-address]').locator('xpath=ancestor::*[@inert][1]')).toHaveCount(1)
+  await expect(dlg.getByRole('button', { name: /Копировать/ })).toHaveCount(0)
+  // опрос счёта больше не идёт
+  const before = polls
+  await page.clock.fastForward('00:01:00')
+  await page.waitForTimeout(300)
+  expect(polls).toBe(before)
+})
+
+test('закрыл окно с открытым счётом — «Купить» снова показывает тот же счёт, второй не создаётся (аудит 04.12.2026)', async ({ page, db }) => {
+  db.pay = { tron_address: TRON, evm_address: EVM, enabled: true }
+  await fakeSupabase(page, db)
+  await page.goto('plans')
+  const buy = page.locator('[data-plan="pro_plus"]').getByRole('button', { name: 'Купить' })
+  await buy.click()
+  const dlg = page.getByRole('dialog', { name: 'Оформление подписки' })
+  await dlg.getByRole('button', { name: 'Перейти к оплате' }).click()
+  await expect(dlg.locator('[data-invoice="inv-1"]')).toBeVisible()
+  await dlg.getByRole('button', { name: 'Закрыть' }).last().click()
+  await expect(dlg).toBeHidden()
+  await buy.click()
+  await expect(dlg.locator('[data-invoice="inv-1"]')).toBeVisible()
+  await expect(dlg.locator('[data-pay-amount]')).toContainText('194.0047')
+  expect((db.payCalls ?? []).filter((c) => c.fn === 'create_invoice')).toHaveLength(1)
+})
+
 test('гость демо: в окне «Купить» оплаты нет', async ({ page, db }) => {
   db.guest = true
   db.pay = { tron_address: TRON, evm_address: EVM, enabled: true }

@@ -396,3 +396,21 @@ export function sharedChange24(coins: SharedCoinLike[]): number | null {
   const before = coins.reduce((a, c) => a + c.share / (1 + (c.change_24h ?? 0) / 100), 0)
   return before > 0 ? 1 / before - 1 : null
 }
+
+/** Сортировка таблицы монет «Портфеля» (аудит 04.12.2026: «нельзя сортировать — как в списке сделок») */
+export type CoinSortKey = 'coin' | 'change' | 'invested' | 'pnl' | 'value'
+export type CoinSort = { key: CoinSortKey; dir: 'asc' | 'desc' }
+
+/** Монеты без значения (нет цены / цены входа) — всегда внизу, в каком бы порядке ни сортировали. Равные — по стоимости. */
+export function sortCoinRows(rows: PortfolioRow[], sort: CoinSort): PortfolioRow[] {
+  const val = (r: PortfolioRow): number | string | null =>
+    sort.key === 'coin' ? r.symbol : sort.key === 'change' ? r.change24 : sort.key === 'invested' ? r.invested : sort.key === 'pnl' ? r.pnl : r.value
+  const k = sort.dir === 'asc' ? 1 : -1
+  return [...rows].sort((a, b) => {
+    const x = val(a)
+    const y = val(b)
+    if (x === null || y === null) return x === null && y === null ? (b.value ?? -1) - (a.value ?? -1) : x === null ? 1 : -1
+    const d = typeof x === 'string' ? x.localeCompare(y as string) : x - (y as number)
+    return d !== 0 ? d * k : (b.value ?? -1) - (a.value ?? -1)
+  })
+}

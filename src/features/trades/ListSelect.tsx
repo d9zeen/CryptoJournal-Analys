@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useT } from '@/i18n'
+import { fmt, useT } from '@/i18n'
 import { useList, useListMutations } from '@/features/settings/api'
 import { SelectField, controlClass } from '@/components/ui/Field'
 import { Button } from '@/components/ui/Button'
@@ -33,6 +33,7 @@ export function ListSelect({ kind, label, value, onChange }: { kind: ListKind; l
             value={name}
             maxLength={50}
             placeholder={t.tradeForm.newItemPlaceholder}
+            aria-label={fmt(t.tradeForm.newItemLabel, { list: label })}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {

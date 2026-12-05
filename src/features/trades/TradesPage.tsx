@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { SearchField } from '@/components/SearchField'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { fmt, useT } from '@/i18n'
 import { SideBadge } from '@/components/SideBadge'
@@ -101,7 +102,7 @@ export function TradesPage() {
           className={`group -my-1 inline-flex items-center gap-1 whitespace-nowrap py-1 transition-colors hover:text-text ${active ? 'font-medium text-text' : ''}`}
         >
           {label}
-          <span aria-hidden className={`text-[10px] ${active ? '' : 'opacity-0 group-hover:opacity-40'}`}>
+          <span aria-hidden className={`text-xs leading-none ${active ? '' : 'opacity-0 group-hover:opacity-40'}`}>
             {active && sort.dir === 'asc' ? '▲' : '▼'}
           </span>
         </button>
@@ -110,7 +111,7 @@ export function TradesPage() {
   }
 
   return (
-    <div className={`flex flex-col gap-4 ${selected.size ? 'pb-24' : ''}`}>
+    <div className={`flex flex-col gap-4 ${selected.size ? 'pb-56 md:pb-24' : ''}`}>
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-xl font-semibold">{t.trades.title}</h1>
         <div className="flex gap-2">
@@ -132,10 +133,9 @@ export function TradesPage() {
 
       {/* быстрые фильтры — всегда на виду (образец — 21st.dev data-table-with-filters: строка фильтров над таблицей) */}
       <div role="toolbar" aria-label={f.quick} data-shot="quick-filters" className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
+        <SearchField
           value={filters.symbol}
-          onChange={(e) => set('symbol', e.target.value)}
+          onChange={(v) => set('symbol', v)}
           placeholder={f.search}
           aria-label={f.search}
           className="h-9 w-full rounded-lg border border-border bg-surface-2 px-3 text-sm text-text field-focus placeholder:text-muted/70 sm:w-44"
@@ -346,8 +346,11 @@ export function TradesPage() {
                       <td data-duration className="num whitespace-nowrap px-4 py-3 text-muted">
                         <Grow open={fresh.has(tr.id)}>{formatDuration(durationMs(tr))}</Grow>
                       </td>
-                      <td className="px-4 py-3 text-muted">
-                        <Grow open={fresh.has(tr.id)}>{tr.setup_id ? setupName.get(tr.setup_id) : '—'}</Grow>
+                      {/* сетап — одной строкой, длинный обрезается, полное имя — в подсказке (аудит 04.12.2026: «Пробой уровня» переносился в каждой строке) */}
+                      <td className="max-w-[11rem] px-4 py-3 text-muted" title={tr.setup_id ? setupName.get(tr.setup_id) : undefined}>
+                        <Grow open={fresh.has(tr.id)}>
+                          <span className="block truncate whitespace-nowrap">{tr.setup_id ? setupName.get(tr.setup_id) : '—'}</span>
+                        </Grow>
                       </td>
                       <td data-pnl className={`num whitespace-nowrap px-4 py-3 text-right font-semibold ${pnlClass(tr.pnl)}`}>
                         <Grow open={fresh.has(tr.id)}>{formatPnl(tr.pnl)}</Grow>
@@ -472,7 +475,7 @@ function BulkBar({
         role="region"
         aria-label={fmt(b.selected, { n })}
         data-shot="bulk-bar"
-        className="fixed inset-x-3 bottom-20 z-30 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface p-3 shadow-2xl md:inset-x-auto md:bottom-4 md:left-1/2 md:-translate-x-1/2 md:flex-nowrap lg:ml-[140px]"
+        className="fixed inset-x-3 bottom-20 z-30 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface p-3 shadow-2xl md:inset-x-auto md:bottom-4 md:left-1/2 md:-translate-x-1/2 md:flex-nowrap"
       >
         {/* телефон: «Выбрано» и «Снять» — сверху, выбор сетапа — во всю ширину, кнопки — под ним; компьютер — всё в одну строку */}
         <span className="num order-1 flex-1 px-1 text-sm font-semibold whitespace-nowrap md:flex-none">{fmt(b.selected, { n })}</span>

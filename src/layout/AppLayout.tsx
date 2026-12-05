@@ -8,13 +8,15 @@ import { PlanMenu } from '@/features/plans/PlanMenu'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { LangSwitch } from '@/components/LangSwitch'
 import { useIsAdmin } from '@/features/admin/api'
-import { useAutoSync } from '@/features/connections/api'
 import { ActivityToast } from '@/components/ActivityToast'
-import { DemoBanner } from '@/features/demo/DemoBanner'
 import { LossLimitBanner } from '@/features/settings/LossLimitBanner'
 import { useProfile, useUsage } from '@/features/settings/api'
 import { applyPalette, canUsePalette, isPalette } from '@/lib/palette'
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
+
+// подключённые биржи подтягивают сделки сами; плашка демо-счёта — только у гостя: оба — отдельными файлами (не в первой загрузке сайта)
+const AutoSync = lazy(() => import('@/features/connections/AutoSync'))
+const DemoBanner = lazy(() => import('@/features/demo/DemoBanner').then((m) => ({ default: m.DemoBanner })))
 
 const SETTINGS_ICON =
   'M12 15a3 3 0 100-6 3 3 0 000 6zm7.4-3a7.4 7.4 0 00-.1-1.3l2-1.6-2-3.4-2.4 1a7.6 7.6 0 00-2.2-1.3L14.3 2h-4l-.4 2.4a7.6 7.6 0 00-2.2 1.3l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 000 2.6l-2 1.6 2 3.4 2.4-1c.7.5 1.4 1 2.2 1.3l.4 2.4h4l.4-2.4c.8-.3 1.5-.8 2.2-1.3l2.4 1 2-3.4-2-1.6c.1-.4.1-.9.1-1.3z'
@@ -56,13 +58,16 @@ export function AppLayout() {
   const items = useNavItems()
   // нижнее меню телефона — 6 пунктов; настройки — шестерёнкой в шапке, админка — из настроек
   const phoneItems = items.filter((i) => PHONE_NAV.includes(i.to))
-  useAutoSync() // подключённые биржи подтягивают сделки сами
   usePaletteSync()
   // форма сделки (/trades/new, /trades/:id): нижнего меню и «+» в шапке нет — меню вместе с кнопками формы закрывало поля, «+» ведёт туда же, где человек уже есть
   const phoneNav = useMatch('/trades/:id') === null
+  const { isGuest } = useAuth()
 
   return (
     <div className={`min-h-dvh md:pb-0 ${phoneNav ? 'pb-20' : ''}`}>
+      <Suspense fallback={null}>
+        <AutoSync />
+      </Suspense>
       {/* Верхняя полоса меню — планшет и компьютер (как у Scout; образец 21st.dev header-2). Левой панели больше нет */}
       <TopNav items={items} />
 
@@ -92,7 +97,11 @@ export function AppLayout() {
       {/* контент — по той же ширине, что и верхняя полоса (до 2200 px) */}
       <main className="mx-auto max-w-[2200px] px-4 py-6 lg:px-8 lg:py-8">
         {/* гость «Открыть демо»: это демо-счёт + «Создать свой аккаунт» */}
-        <DemoBanner />
+        {isGuest && (
+          <Suspense fallback={null}>
+            <DemoBanner />
+          </Suspense>
+        )}
         {/* убыток за сегодня дошёл до дневного лимита («Настройки → Торговля») */}
         <LossLimitBanner />
         <Outlet />
@@ -102,10 +111,12 @@ export function AppLayout() {
       <ActivityToast />
 
       {/* Нижнее меню на телефоне: там нет наведения, поэтому подписи остаются. На форме сделки его нет */}
+      {/* уже 440px у открытого пункта колонка шире (подпись целиком: аудит 04.12.2026 — «Статисти…»), остальные — значки */}
       <nav
         hidden={!phoneNav}
-        className="fixed inset-x-0 bottom-0 z-10 grid border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
-        style={{ gridTemplateColumns: `repeat(${phoneItems.length}, minmax(0, 1fr))` }}
+        aria-label={t.nav.main}
+        data-phone-nav
+        className="fixed inset-x-0 bottom-0 z-10 flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {phoneItems.map((item) => (
           <NavLink
@@ -113,7 +124,9 @@ export function AppLayout() {
             to={item.to}
             viewTransition
             aria-label={item.label}
-            className={({ isActive }) => `flex min-w-0 flex-col items-center justify-center gap-1 py-2 text-xs transition-colors ${isActive ? 'text-primary' : 'text-muted'}`}
+            className={({ isActive }) =>
+              `flex min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-1 py-2 text-xs transition-colors ${isActive ? 'text-primary max-[439px]:flex-[1.9]' : 'text-muted'}`
+            }
           >
             {({ isActive }) => (
               <>
@@ -142,15 +155,19 @@ type NavItem = ReturnType<typeof useNavItems>[number]
 function TopNav({ items }: { items: NavItem[] }) {
   const t = useT()
   const { user, signOut } = useAuth()
+  // у админа пунктов на один больше («Админка»): подписи в капсуле — только с 1536px, иначе на 1280–1500px
+  // капсула закрывает пилюлю тарифа (аудит 04.12.2026); логотип с названием — тоже с 1536px
+  const long = items.length > 8
+  const [iconOnly, labelOnly] = long ? ['2xl:hidden', 'hidden 2xl:inline'] : ['xl:hidden', 'hidden xl:inline']
   return (
     <header data-shot="topnav" className="sticky top-0 z-20 hidden border-b border-border bg-bg/85 backdrop-blur md:block">
       <div className="mx-auto grid h-16 max-w-[2200px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-4 lg:gap-5 lg:px-8">
         <div className="flex min-w-0 items-center gap-2">
           <NavLink to="/dashboard" viewTransition aria-label={t.app.name} className="flex shrink-0 items-center rounded-xl p-1">
-            <span className="xl:hidden">
+            <span className={iconOnly}>
               <EyeMark className="size-8" />
             </span>
-            <span className="hidden xl:inline">
+            <span className={labelOnly}>
               <Logo />
             </span>
           </NavLink>
@@ -174,14 +191,14 @@ function TopNav({ items }: { items: NavItem[] }) {
                 <>
                   {/* «лампа» над активным пунктом, как в образце */}
                   {isActive && <span className="absolute -top-1 left-1/2 h-1 w-6 -translate-x-1/2 rounded-full bg-primary" aria-hidden />}
-                  <span className="xl:hidden">
+                  <span className={iconOnly}>
                     <Icon d={item.icon} />
                   </span>
-                  <span className="hidden xl:inline">{item.label}</span>
+                  <span className={labelOnly}>{item.label}</span>
                   {/* подпись при наведении — пока в капсуле одни значки (до 1280px) */}
                   <span
                     role="tooltip"
-                    className="pointer-events-none absolute top-full left-1/2 mt-2 -translate-x-1/2 -translate-y-1 rounded-lg border border-border bg-surface-2 px-2.5 py-1 text-xs font-medium whitespace-nowrap text-text opacity-0 shadow-lg transition-[opacity,translate] duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100 xl:hidden"
+                    className={`pointer-events-none absolute top-full left-1/2 mt-2 -translate-x-1/2 -translate-y-1 rounded-lg border border-border bg-surface-2 px-2.5 py-1 text-xs font-medium whitespace-nowrap text-text opacity-0 shadow-lg transition-[opacity,translate] duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100 ${iconOnly}`}
                   >
                     {item.label}
                   </span>
