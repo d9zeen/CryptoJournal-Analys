@@ -22,6 +22,7 @@ import { displayTimeZone, formatPercent, formatPnl, formatPrice, formatR, format
 import { intlLocale } from '@/lib/locale'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import type { Trade } from '@/types/db'
+import { radioKeys } from '@/lib/radioKeys'
 
 export type ChartTrade = Pick<Trade, 'id' | 'exchange' | 'symbol' | 'market_type' | 'side' | 'entry_at' | 'exit_at' | 'entry_price' | 'exit_price' | 'stop_loss' | 'take_profit' | 'size_usd' | 'pnl'>
 type Choice = 'auto' | Interval
@@ -84,7 +85,7 @@ export function TradeChartCard({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-medium">{c.title}</h2>
         {allowed && (
-          <div role="radiogroup" aria-label={c.intervalLabel} className="flex overflow-x-auto rounded-full border border-border bg-surface-2 p-0.5">
+          <div role="radiogroup" aria-label={c.intervalLabel} onKeyDown={radioKeys} className="flex overflow-x-auto rounded-full border border-border bg-surface-2 p-0.5">
             {CHOICES.map((o) => {
               const active = o === choice
               return (
@@ -93,6 +94,7 @@ export function TradeChartCard({
                   type="button"
                   role="radio"
                   aria-checked={active}
+                  tabIndex={active ? 0 : -1}
                   data-interval={o}
                   onClick={() => setChoice(o)}
                   className={`num shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${active ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}

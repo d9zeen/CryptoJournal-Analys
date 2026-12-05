@@ -143,15 +143,16 @@ export function formatDateTime(iso: string | null | undefined): string {
 export function formatDuration(ms: number | null | undefined): string {
   if (ms === null || ms === undefined || !Number.isFinite(ms) || ms < 0) return '—'
   const en = getLang() === 'en'
-  const u = en ? { d: 'd', h: 'h', m: 'min', lt: '< 1 min' } : { d: 'д', h: 'ч', m: 'мин', lt: '< 1 мин' }
+  // число и единица — неразрывным пробелом: «5» и «ч» не расходятся по строкам в карточке телефона (аудит 04.12.2026)
+  const u = en ? { d: '\u00a0d', h: '\u00a0h', m: '\u00a0min', lt: '<\u00a01\u00a0min' } : { d: '\u00a0д', h: '\u00a0ч', m: '\u00a0мин', lt: '<\u00a01\u00a0мин' }
   const min = Math.floor(ms / 60_000)
   if (min < 1) return u.lt
   const d = Math.floor(min / 1440)
   const h = Math.floor((min % 1440) / 60)
   const m = min % 60
-  if (d > 0) return h ? `${d} ${u.d} ${h} ${u.h}` : `${d} ${u.d}`
-  if (h > 0) return m ? `${h} ${u.h} ${m} ${u.m}` : `${h} ${u.h}`
-  return `${m} ${u.m}`
+  if (d > 0) return h ? `${d}${u.d} ${h}${u.h}` : `${d}${u.d}`
+  if (h > 0) return m ? `${h}${u.h} ${m}${u.m}` : `${h}${u.h}`
+  return `${m}${u.m}`
 }
 
 /** Только время 14:05 (ru) / 2:05 PM (en) — в часовом поясе пользователя (профиль) */
@@ -161,7 +162,9 @@ export function formatTimeIn(iso: string, timeZone: string): string {
 
 /** Дата без времени: 12.12.2026 (в часовом поясе пользователя) */
 export function formatDateShort(d: Date | string): string {
-  return dtf(intlLocale(), { dateStyle: 'short', timeZone: displayTz }).format(typeof d === 'string' ? new Date(d) : d)
+  // en: «Dec 9, 2026», а не «12/9/26» (американский порядок путает: 12 сентября или 9 декабря?); ru — 09.12.2026 (аудит 04.12.2026)
+  const opts: Intl.DateTimeFormatOptions = getLang() === 'en' ? { dateStyle: 'medium' } : { day: '2-digit', month: '2-digit', year: 'numeric' }
+  return dtf(intlLocale(), { ...opts, timeZone: displayTz }).format(typeof d === 'string' ? new Date(d) : d)
 }
 
 /** ISO → значение для <input type="datetime-local"> — время в поясе пользователя (как в списке и календаре) */

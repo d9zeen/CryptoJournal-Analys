@@ -301,7 +301,7 @@ export function DeltaPill({ d, vs }: { d: Delta | null | undefined; vs: string }
   const tone = d.dir === 'up' ? 'bg-up/12 text-up' : d.dir === 'down' ? 'bg-down/12 text-down' : 'bg-surface-2 text-muted'
   return (
     <p data-delta={d.dir} title={d.kind === 'was' ? vs : undefined} className={`num mt-auto inline-flex items-center gap-1 self-start rounded-md px-1.5 py-0.5 text-xs font-medium ${tone}`}>
-      <span aria-hidden className="text-[10px]">
+      <span aria-hidden className="text-xs leading-none">
         {arrow}
       </span>
       {text}

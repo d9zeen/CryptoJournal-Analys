@@ -61,7 +61,7 @@ export function DiaryList({ trades, names, filters, onFilters, fromAnalysis, onO
           className={`group -my-1 inline-flex items-center gap-1 whitespace-nowrap py-1 transition-colors hover:text-text ${active ? 'font-medium text-text' : ''}`}
         >
           {label}
-          <span aria-hidden className={`text-[10px] ${active ? '' : 'opacity-0 group-hover:opacity-40'}`}>
+          <span aria-hidden className={`text-xs leading-none ${active ? '' : 'opacity-0 group-hover:opacity-40'}`}>
             {active && sort.dir === 'asc' ? '▲' : '▼'}
           </span>
         </button>

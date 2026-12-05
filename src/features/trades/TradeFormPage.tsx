@@ -28,6 +28,7 @@ import { formatNumber, formatPnl, formatR, formatUsd, isoToLocalInput, pnlClass 
 import { dbErrorMessage } from '@/lib/errors'
 import type { MarketType, Side } from '@/lib/calc/trade'
 import { CoinChip } from '@/features/portfolio/CoinChip'
+import { useConfirm } from '@/components/ui/useConfirm'
 
 // график сделки тянет Recharts — грузим лениво, отдельным файлом
 const TradeChart = lazy(() => import('./TradeChart').then((m) => ({ default: m.TradeChart })))
@@ -80,6 +81,7 @@ export function TradeFormPage() {
 
 function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data'] }) {
   const t = useT()
+  const [confirmDialog, ask] = useConfirm()
   const guest = useAuth().isGuest
   const navigate = useNavigate()
   const isNew = !existing
@@ -158,7 +160,7 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
   }
 
   async function onDelete() {
-    if (!existing || !window.confirm(t.tradeForm.deleteConfirm)) return
+    if (!existing || !(await ask({ title: t.tradeForm.deleteConfirm, confirm: t.common.delete }))) return
     try {
       await del.mutateAsync(existing)
       navigate('/trades', { replace: true })
@@ -169,6 +171,7 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
 
   return (
     <form ref={formRef} onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      {confirmDialog}
       {/* на телефоне «Сохранить» — здесь, справа от заголовка (нижней полосы и нижнего меню на этой странице нет — они закрывали поля) */}
       <div className="flex items-center justify-between gap-2 md:gap-3">
         <div className="flex min-w-0 items-center gap-3">

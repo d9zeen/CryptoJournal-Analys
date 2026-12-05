@@ -14,7 +14,7 @@ import { useTheme, useVariant, VARIANTS } from '@/lib/theme'
 import { canUsePalette, isPalette } from '@/lib/palette'
 import { amountsHidden, setAmountsHidden, useAmountsHidden } from '@/lib/privacy'
 import { planInfo, planTerm } from '@/lib/plans'
-import { formatDateShort, formatNumber, formatUsd } from '@/lib/format'
+import { formatDateShort, formatPercent, formatUsd } from '@/lib/format'
 import { dailyLossLimitUsd, defaultFeeRatePct, riskPerTradeUsd } from '@/lib/calc/tradingSettings'
 import { Switch } from '@/components/ui/Switch'
 import { useIsAdmin } from '@/features/admin/api'
@@ -60,10 +60,10 @@ export function SettingsOverview({ icons }: { icons: Record<SettingsTab, string>
   const rate = defaultFeeRatePct(profile, false)
   const riskValue =
     profile?.risk_per_trade && risk !== null
-      ? fmt(o.risk, { value: profile.risk_unit === 'pct' ? `${formatNumber(profile.risk_per_trade)} %` : formatUsd(risk) }) +
+      ? fmt(o.risk, { value: profile.risk_unit === 'pct' ? formatPercent(profile.risk_per_trade / 100, 2) : formatUsd(risk) }) +
         (profile.risk_unit === 'pct' ? ` (${formatUsd(risk)})` : '')
       : o.noRisk
-  const tradingSub = [limit !== null && fmt(o.limitDay, { sum: formatUsd(limit) }), rate !== null && fmt(o.fee, { rate: formatNumber(rate, 4) })].filter(Boolean).join(dot)
+  const tradingSub = [limit !== null && fmt(o.limitDay, { sum: formatUsd(limit) }), rate !== null && fmt(o.fee, { rate: formatPercent(rate / 100, 4) })].filter(Boolean).join(dot)
 
   // Тариф
   const term = usage ? planTerm(profile, usage.plan) : null

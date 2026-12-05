@@ -18,10 +18,12 @@ import { planInfo } from '@/lib/plans'
 import { SelectField } from '@/components/ui/Field'
 import { AdminPayments } from './AdminPayments'
 import { useAdminResetUsage, useAdminSetAdmin, useAdminSetPlan, useAdminUsers, useIsAdmin } from './api'
+import { useConfirm } from '@/components/ui/useConfirm'
 
 const dateOnly = () => new Intl.DateTimeFormat(intlLocale(), { day: '2-digit', month: '2-digit', year: 'numeric' })
 
 export function AdminPage() {
+  const [confirmDialog, ask] = useConfirm()
   const t = useT()
   const a = t.admin
   const { user } = useAuth()
@@ -76,7 +78,9 @@ export function AdminPage() {
               variant="ghost"
               className={small0}
               disabled={busy}
-              onClick={() => window.confirm(fmt(a.removeAdminConfirm, { email })) && run(() => setAdmin.mutateAsync({ userId: u.id, admin: false }), fmt(a.done.adminRemoved, { email }))}
+              onClick={async () => {
+                if (await ask({ title: fmt(a.removeAdminConfirm, { email }), confirm: a.removeAdmin })) run(() => setAdmin.mutateAsync({ userId: u.id, admin: false }), fmt(a.done.adminRemoved, { email }))
+              }}
             >
               {a.removeAdmin}
             </Button>
@@ -122,7 +126,9 @@ export function AdminPage() {
           variant="ghost"
           className={small}
           disabled={busy}
-          onClick={() => window.confirm(fmt(a.makeAdminConfirm, { email })) && run(() => setAdmin.mutateAsync({ userId: u.id, admin: true }), fmt(a.done.adminGiven, { email }))}
+          onClick={async () => {
+            if (await ask({ title: fmt(a.makeAdminConfirm, { email }), confirm: a.makeAdmin, tone: 'primary' })) run(() => setAdmin.mutateAsync({ userId: u.id, admin: true }), fmt(a.done.adminGiven, { email }))
+          }}
         >
           {a.makeAdmin}
         </Button>
@@ -162,7 +168,9 @@ export function AdminPage() {
 
   const who = (u: AdminUser) => (
     <div className="min-w-0">
-      <div className="truncate font-medium">{u.email ?? u.id}</div>
+      <div className="truncate font-medium" title={u.email ?? u.id}>
+        {u.email ?? u.id}
+      </div>
       <div className="mt-0.5 flex gap-1.5 text-xs">
         {u.id === user?.id && <span className="text-accent">{a.you}</span>}
         {u.is_admin && <span className="text-primary">{a.adminBadge}</span>}
@@ -181,6 +189,7 @@ export function AdminPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      {confirmDialog}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">{a.title}</h1>

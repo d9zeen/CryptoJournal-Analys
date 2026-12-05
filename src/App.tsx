@@ -114,7 +114,8 @@ export function App() {
   const hidden = useAmountsHidden()
   // заголовок вкладки — название страницы на языке сайта; меняется при переходе и смене языка
   useEffect(() => {
-    const set = (path: string) => (document.title = pageTitle(path, getT()))
+    // в router.state.location — адрес с подпапкой GitHub Pages (/CryptoJournal-Analys/trades): её убираем
+    const set = (path: string) => (document.title = pageTitle(BASENAME !== '/' && path.startsWith(BASENAME) ? path.slice(BASENAME.length) || '/' : path, getT()))
     set(router.state.location.pathname)
     return router.subscribe((s) => set(s.location.pathname))
   }, [lang])

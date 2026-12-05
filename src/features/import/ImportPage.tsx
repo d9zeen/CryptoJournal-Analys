@@ -30,6 +30,7 @@ import { ScanStrip } from './ScanStrip'
 import { CalendarLanding } from './CalendarLanding'
 import { Shimmer } from '@/components/fx/Shimmer'
 import { CoinChip } from '@/features/portfolio/CoinChip'
+import { useConfirm } from '@/components/ui/useConfirm'
 
 const MAX_BYTES = 5 * 1024 * 1024
 const PREVIEW_ROWS = 100
@@ -537,7 +538,8 @@ function HistoryPanel({ onClose }: { onClose: () => void }) {
     <dialog
       ref={ref}
       aria-labelledby="history-title"
-      onClose={onClose}
+      // «Отменить импорт?» — окно внутри этого; его закрытие всплывает сюда — закрываемся только от своего
+      onClose={(e) => e.target === e.currentTarget && onClose()}
       onClick={(e) => e.target === ref.current && onClose()}
       className="day-sheet mx-0 mt-auto mb-0 max-h-[88dvh] w-full max-w-none rounded-t-2xl border border-border bg-surface p-0 text-text shadow-2xl backdrop:bg-bg/60 md:my-0 md:mr-0 md:ml-auto md:h-dvh md:max-h-none md:w-[460px] md:rounded-none md:rounded-l-2xl"
     >
@@ -560,11 +562,13 @@ function HistoryPanel({ onClose }: { onClose: () => void }) {
 
 function ImportHistory() {
   const t = useT()
+  const [confirmDialog, ask] = useConfirm()
   const { data: imports = [] } = useImports()
   const del = useDeleteImport()
 
   return (
     <div data-history>
+      {confirmDialog}
       {del.error && (
         <div className="mt-2">
           <Alert tone="error">{dbErrorMessage(del.error, t)}</Alert>
@@ -589,8 +593,8 @@ function ImportHistory() {
                 variant="ghost"
                 className="shrink-0 py-1.5"
                 loading={del.isPending && del.variables === imp.id}
-                onClick={() => {
-                  if (window.confirm(fmt(t.import.undoConfirm, { n: imp.rows_imported }))) del.mutate(imp.id)
+                onClick={async () => {
+                  if (await ask({ title: fmt(t.import.undoConfirm, { n: imp.rows_imported }), confirm: t.import.undo })) del.mutate(imp.id)
                 }}
               >
                 {t.import.undo}

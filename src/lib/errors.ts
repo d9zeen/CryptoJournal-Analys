@@ -13,7 +13,8 @@ export function dbErrorMessage(error: unknown, t: Dict): string {
   if (msg.includes('PLAN_FEATURE')) return t.errors.planFeature
   if (msg.includes('PAY_DISABLED')) return t.errors.payDisabled
   if (msg.includes('TOO_MANY_INVOICES')) return t.errors.tooManyInvoices
-  if (msg.includes('GUEST_FORBIDDEN')) return t.errors.guestPay
+  // гостю демо запрещены подключения, ссылка «поделиться», скриншоты и оплата — текст общий (аудит 04.12.2026: всегда был про оплату)
+  if (msg.includes('GUEST_FORBIDDEN')) return t.errors.guestForbidden
   if (code === '23505') return t.errors.duplicate
   if (code === '23514') return t.errors.invalidData
   if (msg.toLowerCase().includes('failed to fetch') || msg.toLowerCase().includes('network')) return t.errors.network

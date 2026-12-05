@@ -155,7 +155,8 @@ export function GroupTrades({ name, trades, onReset, canPick = true }: Props) {
                 className="group flex h-full flex-col gap-1.5 rounded-xl border border-border bg-surface-2/40 p-1.5 transition-colors hover:border-primary/60 focus-visible:outline-2 focus-visible:outline-primary"
               >
                 {withShots && (
-                  <div className="relative aspect-[16/10] overflow-hidden rounded-lg bg-surface-2">
+                  // на компьютере картинка ниже (160 px, обрезается по краям): ряд со скриншотами не уводит таблицу под экран на 1440 × 900 (аудит 04.12.2026)
+                  <div className="relative aspect-[16/10] overflow-hidden rounded-lg bg-surface-2 lg:aspect-auto lg:h-40">
                     {url ? (
                       <img src={url} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
                     ) : (

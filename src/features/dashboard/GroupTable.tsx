@@ -63,7 +63,7 @@ export function GroupTable({ title, hint, rows, total, mode = 'default', empty, 
           onClick={() => setSort((s) => (s.key === key ? { key, dir: s.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: 'desc' }))}
           className={`group -my-1 inline-flex items-center gap-1 py-1 transition-colors hover:text-text ${active ? 'font-medium text-text' : ''}`}
         >
-          <span aria-hidden className={`text-[10px] ${active ? '' : 'opacity-0 group-hover:opacity-40'}`}>
+          <span aria-hidden className={`text-xs leading-none ${active ? '' : 'opacity-0 group-hover:opacity-40'}`}>
             {active && sort.dir === 'asc' ? '▲' : '▼'}
           </span>
           {label}

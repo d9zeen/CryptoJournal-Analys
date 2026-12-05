@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useT } from '@/i18n'
 import type { CustomRange, PeriodPreset } from '@/lib/period'
 import { DateRangePicker, formatRange } from './DateRangePicker'
+import { radioKeys } from '@/lib/radioKeys'
 
 type Props = {
   preset: PeriodPreset
@@ -47,6 +48,7 @@ export function PeriodFilter({ preset, custom, onPreset, onCustom }: Props) {
         className="relative flex max-w-full overflow-x-auto rounded-lg border border-border bg-surface p-1"
         role="radiogroup"
         aria-label={t.period.label}
+        onKeyDown={radioKeys}
       >
         {pill && (
           <span
@@ -56,7 +58,7 @@ export function PeriodFilter({ preset, custom, onPreset, onCustom }: Props) {
           />
         )}
         {presets.map((p) => (
-          <button key={p} type="button" role="radio" aria-checked={preset === p} onClick={() => onPreset(p)} className={item(preset === p)}>
+          <button key={p} type="button" role="radio" aria-checked={preset === p} tabIndex={preset === p ? 0 : -1} onClick={() => onPreset(p)} className={item(preset === p)}>
             {t.period[p]}
           </button>
         ))}
@@ -64,6 +66,7 @@ export function PeriodFilter({ preset, custom, onPreset, onCustom }: Props) {
           type="button"
           role="radio"
           aria-checked={preset === 'custom'}
+          tabIndex={preset === 'custom' ? 0 : -1}
           aria-expanded={open}
           aria-haspopup="dialog"
           onClick={() => setOpen((o) => !o)}

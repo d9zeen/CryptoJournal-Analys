@@ -5,7 +5,7 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { fmt, useT } from '@/i18n'
-import { formatDateTime, formatDay, formatDayShort, formatNumber, formatPnl, formatUsdShort, pnlClass } from '@/lib/format'
+import { formatDateTime, formatDay, formatDayShort, formatPercent, formatPnl, formatUsdShort, pnlClass } from '@/lib/format'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { dateStyle, formatUnit, inUnit, shortDate, withTime, type EquityUnit, type TimedPoint } from './equityTime'
 import type { BarUnit, DayPnl, EquityPoint } from '@/lib/calc/stats'
@@ -88,7 +88,7 @@ export function EquityChart({
   const axis = useMemo(() => niceAxis(data.map((d) => d.v)), [data])
   const dates = useMemo(() => dateStyle(data.map((d) => d.t)), [data])
   const pctDigits = axis.ticks.some((v) => !Number.isInteger(v)) ? 1 : 0
-  const yTick = (v: number) => (unit === 'usd' ? formatUsdShort(v) : `${formatNumber(v, pctDigits)} %`)
+  const yTick = (v: number) => (unit === 'usd' ? formatUsdShort(v) : formatPercent(v / 100, pctDigits))
   // ось и подпись итога — по ширине своего текста: «+19 814 356,24 $» терял «$» при поле 104 px (аудит 04.12.2026)
   const left = axisWidth(axis.ticks.map(yTick))
   const right = wide && last ? Math.max(72, textWidth(formatUnit(last.v, unit), 12, true) + 24) : 16

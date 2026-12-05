@@ -50,7 +50,7 @@ export function CoinChip({ symbol, title, size = 'sm', className = '' }: Props) 
         <CoinIcon symbol={coin} icon={icon} size={big} />
         {quote && (
           <span data-quote-icon className="absolute -right-1 -bottom-1 rounded-full bg-surface-2 p-px">
-            <CoinIcon symbol={quote} icon={qIcon} size={small} />
+            <CoinIcon symbol={quote} icon={qIcon} size={small} letter={false} />
           </span>
         )}
       </span>

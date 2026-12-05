@@ -19,7 +19,7 @@ test.describe('вход', () => {
   test('регистрация не принимает пароль короче 6 символов', async ({ page, db }) => {
     await fakeSupabase(page, db, { signedIn: false })
     await page.goto('register')
-    await page.getByLabel('Email').fill('new@example.com')
+    await page.getByLabel('Почта').fill('new@example.com')
     await page.getByLabel('Пароль', { exact: true }).fill('abc12')
     await page.getByLabel('Повторите пароль').fill('abc12')
     await page.getByRole('button', { name: 'Создать аккаунт' }).click()
@@ -43,7 +43,7 @@ test.describe('вход', () => {
     db.loginFails = true
     await fakeSupabase(page, db, { signedIn: false })
     await page.goto('login')
-    await page.getByLabel('Email').fill('trader@example.com')
+    await page.getByLabel('Почта').fill('trader@example.com')
     await page.getByLabel('Пароль', { exact: true }).fill('wrong-pass')
     await page.getByRole('button', { name: 'Войти' }).click()
     await expect(page.getByRole('alert')).toHaveText('Неверный email или пароль')
@@ -54,7 +54,7 @@ test.describe('вход', () => {
   test('вход: галочка в кнопке и переход в дневник', async ({ page, db }) => {
     await fakeSupabase(page, db, { signedIn: false })
     await page.goto('login')
-    await page.getByLabel('Email').fill('trader@example.com')
+    await page.getByLabel('Почта').fill('trader@example.com')
     await page.getByLabel('Пароль', { exact: true }).fill('secret12')
     await page.getByRole('button', { name: 'Войти' }).click()
     await expect(page).toHaveURL(/\/dashboard$/)
@@ -65,7 +65,7 @@ test.describe('вход', () => {
     await fakeSupabase(page, db, { signedIn: false })
     await page.clock.install()
     await page.goto('register')
-    await page.getByLabel('Email').fill('new@example.com')
+    await page.getByLabel('Почта').fill('new@example.com')
     await page.getByLabel('Пароль', { exact: true }).fill('qwerty')
     // полоска надёжности только подсказывает: простой пароль из 6 символов разрешён
     await expect(page.getByText('Слабый')).toBeVisible()
@@ -89,7 +89,7 @@ test.describe('вход', () => {
   test('регистрация без подтверждения почты: сразу в дневник', async ({ page, db }) => {
     await fakeSupabase(page, db, { signedIn: false })
     await page.goto('register')
-    await page.getByLabel('Email').fill('new@example.com')
+    await page.getByLabel('Почта').fill('new@example.com')
     await page.getByLabel('Пароль', { exact: true }).fill('qwerty12')
     await page.getByLabel('Повторите пароль').fill('qwerty12')
     await page.getByRole('button', { name: 'Создать аккаунт' }).click()
@@ -614,9 +614,11 @@ test.describe('админка', () => {
     expect(db.adminCalls?.[2]).toMatchObject({ fn: 'admin_set_plan', body: { p_user: 'u1', p_plan: 'pro_plus', p_until: null } })
     await page.getByRole('button', { name: 'Сбросить лимит' }).first().click()
     await expect(page.getByText('лимит friend@example.com в этом месяце сброшен')).toBeVisible()
-    // выдать админку (с подтверждением)
-    page.once('dialog', (d) => d.accept())
+    // выдать админку (с подтверждением — своим окном, не системным: аудит 04.12.2026)
     await page.getByRole('button', { name: 'Сделать админом' }).first().click()
+    const ok = page.getByRole('dialog', { name: /Сделать friend@example\.com админом\?/ })
+    await expect(ok).toBeVisible()
+    await ok.getByRole('button', { name: 'Сделать админом' }).click()
     await expect(page.getByText('Готово: friend@example.com теперь админ.')).toBeVisible()
     expect(db.adminCalls?.find((c) => c.fn === 'admin_set_admin')).toMatchObject({ body: { p_user: 'u1', p_admin: true } })
   })

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useT } from '@/i18n'
+import { fmt, useT } from '@/i18n'
 import { useList, useListMutations } from '@/features/settings/api'
 import { Chip } from '@/components/ui/Chip'
 
@@ -38,6 +38,7 @@ export function MistakePicker({ value, onChange }: { value: string[]; onChange: 
             value={name}
             maxLength={50}
             placeholder={t.tradeForm.newItemPlaceholder}
+            aria-label={fmt(t.tradeForm.newItemLabel, { list: t.tradeForm.mistakes })}
             onChange={(e) => setName(e.target.value)}
             onBlur={submit}
             onKeyDown={(e) => {

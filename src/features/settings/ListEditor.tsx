@@ -7,9 +7,11 @@ import { Alert } from '@/components/ui/Alert'
 import { controlClass } from '@/components/ui/Field'
 import { dbErrorMessage } from '@/lib/errors'
 import type { ListItem, ListKind } from '@/types/db'
+import { useConfirm } from '@/components/ui/useConfirm'
 
 /** Редактор личного списка: сетапы, теги ошибок, эмоции */
 export function ListEditor({ kind }: { kind: ListKind }) {
+  const [confirmDialog, ask] = useConfirm()
   const t = useT()
   const { data: items = [], isLoading } = useList(kind)
   const { add, update, remove } = useListMutations(kind)
@@ -27,6 +29,7 @@ export function ListEditor({ kind }: { kind: ListKind }) {
 
   return (
     <Card className="flex flex-col gap-3">
+      {confirmDialog}
       <div>
         <h2 className="font-medium">{t.settings.lists[kind]}</h2>
         <p className="text-sm text-muted">{t.settings.lists[`${kind}Hint`]}</p>
@@ -42,7 +45,9 @@ export function ListEditor({ kind }: { kind: ListKind }) {
               item={item}
               onRename={(n) => run(() => update.mutateAsync({ id: item.id, name: n }))}
               onArchive={() => run(() => update.mutateAsync({ id: item.id, archived: !item.archived }))}
-              onDelete={() => window.confirm(fmt(t.settings.lists.deleteConfirm, { name: item.name })) && run(() => remove.mutateAsync(item.id))}
+              onDelete={async () => {
+                if (await ask({ title: fmt(t.settings.lists.deleteConfirm, { name: item.name }), confirm: t.common.delete })) run(() => remove.mutateAsync(item.id))
+              }}
             />
           ))}
         </ul>

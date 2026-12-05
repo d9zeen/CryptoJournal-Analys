@@ -86,3 +86,66 @@ test('заголовок вкладки — название страницы н
   await page.goto('calendar')
   await expect(page).toHaveTitle('Календарь · CryptoHex')
 })
+
+test('удаление сделки — своё окно подтверждения, «Отмена» ничего не удаляет (аудит 04.12.2026, п. 35)', async ({ page, db }) => {
+  db.trades = [makeTrade(1)]
+  let native = 0
+  page.on('dialog', (d) => {
+    native++
+    void d.dismiss()
+  })
+  await fakeSupabase(page, db)
+  await page.goto('trades/00000000-0000-0000-0000-000000000001')
+  await page.getByRole('button', { name: 'Удалить', exact: true }).first().click()
+  const ask = page.getByRole('dialog', { name: /Удалить сделку\?/ })
+  await expect(ask).toBeVisible()
+  await ask.getByRole('button', { name: 'Отмена' }).click()
+  await expect(ask).toBeHidden()
+  await expect(page).toHaveURL(/\/trades\/0{8}/)
+  await page.getByRole('button', { name: 'Удалить', exact: true }).first().click()
+  await ask.getByRole('button', { name: 'Удалить' }).click()
+  await expect(page).toHaveURL(/\/trades$/)
+  expect(native).toBe(0)
+})
+
+test('подсказки — примеры, а не значения; депозит «−5» подсвечен (аудит 04.12.2026, п. 38)', async ({ page, db }) => {
+  await fakeSupabase(page, db)
+  await page.goto('settings#trading')
+  await expect(page.getByLabel('Maker (лимитный ордер), %')).toHaveAttribute('placeholder', 'например, 0,02')
+  await page.goto('trades/new')
+  await expect(page.getByLabel('Пара')).toHaveAttribute('placeholder', 'например, BTCUSDT')
+  await page.goto('settings#profile')
+  const dep = page.getByLabel('Стартовый депозит, $')
+  for (const bad of ['-5', '1e3']) {
+    await dep.fill(bad)
+    await page.getByRole('button', { name: 'Сохранить' }).first().click()
+    await expect(dep).toHaveAttribute('aria-invalid', 'true')
+  }
+})
+
+test.describe('на английском', () => {
+  test.use({ lang: 'en' })
+  test('подсказки с точкой, а не русской запятой', async ({ page, db }) => {
+    await fakeSupabase(page, db)
+    await page.goto('settings#trading')
+    await expect(page.getByLabel('Maker (limit order), %')).toHaveAttribute('placeholder', 'e.g. 0.02')
+  })
+})
+
+test('текст не мельче 12 px: стрелки сортировки, буквы монет без логотипа (аудит 04.12.2026, п. 39)', async ({ page, db }) => {
+  db.trades = [makeTrade(0, { symbol: 'ZZZUSDT' }), makeTrade(1), makeTrade(2)]
+  await fakeSupabase(page, db)
+  for (const path of ['trades?sort=pnl&dir=asc', 'dashboard', 'analysis']) {
+    await page.goto(path)
+    await expect(page.locator('main')).toBeVisible()
+    await page.waitForTimeout(600)
+    const tiny = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('main *')]
+        .filter((el) => !(el instanceof SVGElement) && !el.closest('svg') && el.offsetParent !== null)
+        .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()))
+        .filter((el) => parseFloat(getComputedStyle(el).fontSize) < 12)
+        .map((el) => `${el.tagName}.${el.className}: ${el.textContent!.trim().slice(0, 20)}`),
+    )
+    expect(tiny, path).toEqual([])
+  }
+})

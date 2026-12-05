@@ -5,6 +5,7 @@
  */
 import { setLang, useLang, useT } from '@/i18n'
 import { LANGS } from '@/lib/locale'
+import { radioKeys } from '@/lib/radioKeys'
 
 export function LangSwitch({ className = '' }: { className?: string }) {
   const t = useT()
@@ -14,6 +15,7 @@ export function LangSwitch({ className = '' }: { className?: string }) {
     <div
       role="radiogroup"
       aria-label={t.lang.label}
+      onKeyDown={radioKeys}
       className={`relative inline-grid shrink-0 grid-cols-2 rounded-lg border border-border bg-surface-2 p-0.5 text-xs font-semibold ${className}`}
     >
       {/* подложка выбранного: ширина — половина, сдвиг — на свою половину */}
@@ -28,6 +30,7 @@ export function LangSwitch({ className = '' }: { className?: string }) {
           type="button"
           role="radio"
           aria-checked={l === lang}
+          tabIndex={l === lang ? 0 : -1}
           lang={l}
           title={t.lang.names[l]}
           onClick={() => setLang(l)}

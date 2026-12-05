@@ -10,6 +10,7 @@ import { useT } from '@/i18n'
 import { useProfile, useUpdateProfile, useUsage } from '@/features/settings/api'
 import { applyPalette, canUsePalette, isPalette, PALETTES, type Palette } from '@/lib/palette'
 import { dbErrorMessage } from '@/lib/errors'
+import { radioKeys } from '@/lib/radioKeys'
 
 export function PaletteStrip({ inline = false }: { inline?: boolean }) {
   const t = useT()
@@ -45,7 +46,7 @@ export function PaletteStrip({ inline = false }: { inline?: boolean }) {
           </Link>
         )}
       </div>
-      <div role="radiogroup" aria-label={a.palette} className="flex flex-wrap gap-1.5">
+      <div role="radiogroup" aria-label={a.palette} onKeyDown={radioKeys} className="flex flex-wrap gap-1.5">
         {PALETTES.map((p) => {
           const active = p === current
           const locked = !canUsePalette(p, plan)
@@ -55,6 +56,7 @@ export function PaletteStrip({ inline = false }: { inline?: boolean }) {
               type="button"
               role="radio"
               aria-checked={active}
+              tabIndex={active ? 0 : -1}
               aria-label={a.palettes[p]}
               title={locked ? `${a.palettes[p]} · ${a.paletteLocked}` : a.palettes[p]}
               disabled={locked}

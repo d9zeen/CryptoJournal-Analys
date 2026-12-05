@@ -39,7 +39,7 @@ type TextProps = InputHTMLAttributes<HTMLInputElement> & { label?: string; hint?
 export function TextField({ label, hint, error, wrapClassName, className = '', ...rest }: TextProps) {
   return (
     <FieldWrap label={label} hint={hint} error={error} className={wrapClassName}>
-      {(id, describedBy) => <input id={id} aria-describedby={describedBy} {...rest} aria-invalid={Boolean(error)} className={`${controlClass} ${error ? 'border-loss' : ''} ${className}`} />}
+      {(id, describedBy) => <input id={id} aria-describedby={describedBy} aria-invalid={error ? true : undefined} {...rest} className={`${controlClass} ${error ? 'border-loss' : ''} ${className}`} />}
     </FieldWrap>
   )
 }

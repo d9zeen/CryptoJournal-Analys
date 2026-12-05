@@ -102,7 +102,7 @@ export function TradesPage() {
           className={`group -my-1 inline-flex items-center gap-1 whitespace-nowrap py-1 transition-colors hover:text-text ${active ? 'font-medium text-text' : ''}`}
         >
           {label}
-          <span aria-hidden className={`text-[10px] ${active ? '' : 'opacity-0 group-hover:opacity-40'}`}>
+          <span aria-hidden className={`text-xs leading-none ${active ? '' : 'opacity-0 group-hover:opacity-40'}`}>
             {active && sort.dir === 'asc' ? '▲' : '▼'}
           </span>
         </button>
@@ -346,8 +346,11 @@ export function TradesPage() {
                       <td data-duration className="num whitespace-nowrap px-4 py-3 text-muted">
                         <Grow open={fresh.has(tr.id)}>{formatDuration(durationMs(tr))}</Grow>
                       </td>
-                      <td className="px-4 py-3 text-muted">
-                        <Grow open={fresh.has(tr.id)}>{tr.setup_id ? setupName.get(tr.setup_id) : '—'}</Grow>
+                      {/* сетап — одной строкой, длинный обрезается, полное имя — в подсказке (аудит 04.12.2026: «Пробой уровня» переносился в каждой строке) */}
+                      <td className="max-w-[11rem] px-4 py-3 text-muted" title={tr.setup_id ? setupName.get(tr.setup_id) : undefined}>
+                        <Grow open={fresh.has(tr.id)}>
+                          <span className="block truncate whitespace-nowrap">{tr.setup_id ? setupName.get(tr.setup_id) : '—'}</span>
+                        </Grow>
                       </td>
                       <td data-pnl className={`num whitespace-nowrap px-4 py-3 text-right font-semibold ${pnlClass(tr.pnl)}`}>
                         <Grow open={fresh.has(tr.id)}>{formatPnl(tr.pnl)}</Grow>
