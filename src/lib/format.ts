@@ -104,6 +104,21 @@ export function formatNumber(n: number | null | undefined, maxDigits = 2): strin
   return nf({ maximumFractionDigits: maxDigits }).format(n)
 }
 
+/**
+ * Форматтер дат из кэша: new Intl.DateTimeFormat — дорогой (аудит 04.12.2026: «Статистика» на 1500 сделках создавала его на каждую дату).
+ * Ключ — язык + настройки (в том числе пояс)
+ */
+const dtfCache = new Map<string, Intl.DateTimeFormat>()
+export function dtf(locale: string, opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = locale + JSON.stringify(opts)
+  let f = dtfCache.get(key)
+  if (!f) {
+    f = new Intl.DateTimeFormat(locale, opts)
+    dtfCache.set(key, f)
+  }
+  return f
+}
+
 /** +1,25R */
 export function formatR(n: number | null | undefined): string {
   if (n === null || n === undefined) return '—'
@@ -115,7 +130,7 @@ export function formatR(n: number | null | undefined): string {
 /** 03.11.2026, 14:05 (в часовом поясе пользователя — displayTimeZone) */
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '—'
-  return new Intl.DateTimeFormat(intlLocale(), { dateStyle: 'short', timeStyle: 'short', timeZone: displayTz }).format(new Date(iso))
+  return dtf(intlLocale(), { dateStyle: 'short', timeStyle: 'short', timeZone: displayTz }).format(new Date(iso))
 }
 
 /**
@@ -138,12 +153,12 @@ export function formatDuration(ms: number | null | undefined): string {
 
 /** Только время 14:05 (ru) / 2:05 PM (en) — в часовом поясе пользователя (профиль) */
 export function formatTimeIn(iso: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(intlLocale(), { timeZone, timeStyle: 'short' }).format(new Date(iso))
+  return dtf(intlLocale(), { timeZone, timeStyle: 'short' }).format(new Date(iso))
 }
 
 /** Дата без времени: 12.12.2026 (в часовом поясе пользователя) */
 export function formatDateShort(d: Date | string): string {
-  return new Intl.DateTimeFormat(intlLocale(), { dateStyle: 'short', timeZone: displayTz }).format(typeof d === 'string' ? new Date(d) : d)
+  return dtf(intlLocale(), { dateStyle: 'short', timeZone: displayTz }).format(typeof d === 'string' ? new Date(d) : d)
 }
 
 /** ISO → значение для <input type="datetime-local"> — время в поясе пользователя (как в списке и календаре) */
@@ -156,7 +171,7 @@ export function isoToLocalInput(iso: string | null | undefined): string {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
   }
   const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-US', { timeZone: displayTz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    dtf('en-US', { timeZone: displayTz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
       .formatToParts(d)
       .map((x) => [x.type, x.value]),
   )
@@ -181,7 +196,7 @@ export function localInputToIso(value: string): string | null {
 /** Смещение пояса в момент t (местное − UTC), мс */
 function tzOffset(t: number, timeZone: string): number {
   const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+    dtf('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
       .formatToParts(new Date(t))
       .map((x) => [x.type, x.value]),
   )

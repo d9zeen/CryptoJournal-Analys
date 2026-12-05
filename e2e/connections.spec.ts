@@ -619,3 +619,39 @@ test('«Мозг из сделок»: сделки за 30 дней, списо�
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(new RegExp(`/trades/${id}$`))
 })
+
+test('«Мозг»: при «уменьшить движение» кадры только по событию, заготовка убрана, 1000PEPE и PEPE — одна доля (аудит 04.12.2026)', async ({ page, db }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
+  db.connections = [{ id: 'c1', exchange: 'bybit', label: null, api_key: 'AbCdEf123456', last_sync_at: new Date().toISOString(), cursor_at: new Date().toISOString(), last_error: null, created_at: '' }]
+  db.trades = [
+    makeTrade(1, { exchange: 'bybit', symbol: '1000PEPEUSDT', pnl: 10 }),
+    makeTrade(2, { exchange: 'bybit', symbol: 'PEPEUSDT', pnl: 20 }),
+    makeTrade(3, { exchange: 'bybit', symbol: 'SOLUSDT', pnl: -5 }),
+  ]
+  await fakeSupabase(page, db)
+  await page.route(PROXY_URL, (route) => route.fulfill({ status: 500, body: '' }))
+  await page.goto('import')
+  const spiral = page.locator('[data-linked-orbit] [data-brain]')
+  await expect(spiral).toHaveAttribute('data-brain-ready', '', { timeout: 15_000 })
+  // сцена уснула: цикл кадров остановлен — за полсекунды ни одного requestAnimationFrame от сцены
+  await expect(spiral).toHaveAttribute('data-brain-sleep', '', { timeout: 10_000 })
+  // невидимой заготовки с бесконечным отблеском под сценой больше нет
+  await expect(spiral.locator('[data-brain-placeholder]')).toHaveCount(0)
+  // доли монет: PEPE (1000PEPE + PEPE) и SOL — две плашки, «1000PEPE» нет
+  const coins = spiral.locator('button[data-brain-coin]')
+  await expect(coins.filter({ hasText: 'PEPE' })).toHaveCount(1)
+  await expect(coins.filter({ hasText: '1000PEPE' })).toHaveCount(0)
+  await expect(coins.filter({ hasText: 'PEPE' })).toContainText('2')
+  // спит — кадры не рисуются
+  const frames = async () => Number(await spiral.getAttribute('data-brain-frames'))
+  const asleep = await frames()
+  await page.waitForTimeout(600)
+  expect(await frames()).toBe(asleep)
+  // мышь над сценой — проснулась, нарисовала кадр и снова уснула
+  const box = (await spiral.boundingBox())!
+  await page.mouse.move(box.x + 20, box.y + 20)
+  await page.mouse.move(box.x + 30, box.y + 30)
+  await expect.poll(frames).toBeGreaterThan(asleep)
+  await expect(spiral).toHaveAttribute('data-brain-sleep', '')
+})

@@ -218,6 +218,31 @@ test.describe('дашборд и сделки', () => {
     await expect(chip.locator('[data-quote-icon]')).toHaveCount(1)
   })
 
+  test('логотипы монет: в базу — только нужные монеты и поля логотипа, без мини-графиков (аудит 04.12.2026)', async ({ page, db }) => {
+    db.trades = [makeTrade(0, { symbol: 'BTCUSDT' }), makeTrade(1, { symbol: 'ETHUSDT' })]
+    db.coins = [
+      { id: 'bitcoin', symbol: 'BTC', name: 'Bitcoin', rank: 1, price: 90000, change_24h: 0, change_7d: 0, spark: [1, 2, 3], icon: 'bitcoin.svg', color: null },
+      { id: 'ethereum', symbol: 'ETH', name: 'Ethereum', rank: 2, price: 3000, change_24h: 0, change_7d: 0, spark: [1, 2, 3], icon: 'ethereum.svg', color: null },
+      { id: 'solana', symbol: 'SOL', name: 'Solana', rank: 5, price: 200, change_24h: 0, change_7d: 0, spark: [1, 2, 3], icon: 'solana.svg', color: null },
+    ]
+    const asks: URL[] = []
+    page.on('request', (r) => {
+      if (r.url().includes('/rest/v1/coins')) asks.push(new URL(r.url()))
+    })
+    await fakeSupabase(page, db)
+    await page.goto('trades')
+    const btc = page.locator('[data-coin-chip="BTC"]').filter({ visible: true }).first()
+    await expect(btc.locator('img').first()).toHaveAttribute('src', /bitcoin\.svg/)
+    expect(asks.length).toBeGreaterThan(0)
+    // один общий запрос на все плашки страницы, без spark; монеты — только из сделок (BTC, ETH и котировка USDT)
+    expect(asks.length).toBeLessThanOrEqual(2)
+    for (const u of asks) {
+      expect(u.searchParams.get('select')).not.toContain('spark')
+      expect(u.searchParams.get('symbol') ?? '').toMatch(/^in\./)
+      expect(u.searchParams.get('symbol')).not.toContain('SOL')
+    }
+  })
+
   test('пустой дневник предлагает импорт', async ({ page, db }) => {
     await fakeSupabase(page, db)
     await page.goto('trades')
@@ -1425,4 +1450,36 @@ test('логотип — живой глаз из кода: рисуется, д
   await page.mouse.move(300, 600)
   await page.clock.runFor(800)
   expect(await bright()).toBeGreaterThan(open * 0.6)
+})
+
+test('логотип-глаз: вне экрана цикл кадров стоит, появился — снова рисует (аудит 04.12.2026)', async ({ page, db }) => {
+  // считаем вызовы requestAnimationFrame на странице входа: кроме глаза там ничего не анимируется
+  await page.addInitScript(() => {
+    const w = window as unknown as { __raf: number }
+    w.__raf = 0
+    const orig = window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame = (cb) => {
+      w.__raf++
+      return orig(cb)
+    }
+  })
+  await fakeSupabase(page, db, { signedIn: false })
+  await page.goto('login')
+  const eyes = page.locator('canvas[aria-hidden]')
+  await expect(eyes.first()).toBeVisible()
+  const rafs = async (ms: number) => {
+    const a = await page.evaluate(() => (window as unknown as { __raf: number }).__raf)
+    await page.mouse.move(100 + Math.random() * 200, 200)
+    await page.waitForTimeout(ms)
+    return (await page.evaluate(() => (window as unknown as { __raf: number }).__raf)) - a
+  }
+  expect(await rafs(800)).toBeGreaterThan(10)
+  // глаз убрали с экрана — кадров нет, даже когда мышь двигается
+  await eyes.evaluateAll((els) => els.forEach((e) => ((e as HTMLElement).style.display = 'none')))
+  await page.waitForTimeout(200)
+  expect(await rafs(800)).toBeLessThan(3)
+  // вернули — снова рисует
+  await eyes.evaluateAll((els) => els.forEach((e) => ((e as HTMLElement).style.display = '')))
+  await page.waitForTimeout(200)
+  expect(await rafs(800)).toBeGreaterThan(10)
 })

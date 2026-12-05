@@ -962,3 +962,15 @@
     transform: none !important;
   }
 }
+
+/* кривая превью на главной (landing/LandingEquity, SVG без Recharts): точка итога щёлкает, подпись проявляется — как у EquityChart */
+.eq-draw .eq-end circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: var(--animate-pop);
+  animation-delay: 1.1s;
+}
+.eq-draw .eq-end text {
+  animation: var(--animate-fade-in);
+  animation-delay: 1.2s;
+}

@@ -71,6 +71,23 @@ test('«Ваша подписка» (настройки → «Тариф»): «�
   await expect(dlg).toContainText(/К оплате\s*194\s\$/) // по умолчанию — год
 })
 
+test('«Настройки → Тариф»: окно оплаты с QR не грузится, пока «Купить» не нажали (аудит 04.12.2026)', async ({ page, db }) => {
+  db.pay = { tron_address: TRON, evm_address: EVM, enabled: true }
+  const chunks: string[] = []
+  page.on('request', (r) => {
+    const m = /\/assets\/(CheckoutDialog|PayFlow|QrCode)[-\w]*\.js$/.exec(r.url())
+    if (m) chunks.push(m[1])
+  })
+  await fakeSupabase(page, db)
+  await page.goto('settings#plan')
+  await expect(page.getByRole('button', { name: /Продлить|Купить|Оплатить/ }).first()).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  expect(chunks).toEqual([])
+  await page.getByRole('button', { name: /Продлить|Купить|Оплатить/ }).first().click()
+  await expect(page.getByRole('dialog', { name: 'Оформление подписки' })).toBeVisible()
+  expect(chunks.length).toBeGreaterThan(0)
+})
+
 test('гость демо: в окне «Купить» оплаты нет', async ({ page, db }) => {
   db.guest = true
   db.pay = { tron_address: TRON, evm_address: EVM, enabled: true }

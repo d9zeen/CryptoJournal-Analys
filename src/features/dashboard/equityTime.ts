@@ -1,7 +1,7 @@
 /** Время точек кривой капитала — для оси дат и подсказок. */
 import { getLang, intlLocale } from '@/lib/locale'
 import type { EquityPoint } from '@/lib/calc/stats'
-import { formatPercent, formatPnl } from '@/lib/format'
+import { dtf, formatPercent, formatPnl } from '@/lib/format'
 
 export type EquityUnit = 'usd' | 'pct'
 
@@ -40,12 +40,12 @@ export function withPoints(down: EquityPoint[], full: EquityPoint[], ns: number[
 /** 03.11 (ru) · Nov 3 (en) — как подписи «PnL по дням» */
 export function shortDate(ms: number): string {
   const opts: Intl.DateTimeFormatOptions = getLang() === 'en' ? { month: 'short', day: 'numeric' } : { day: '2-digit', month: '2-digit' }
-  return new Intl.DateTimeFormat(intlLocale(), opts).format(ms)
+  return dtf(intlLocale(), opts).format(ms)
 }
 
 /** 3 ноября */
 export function longDate(ms: number): string {
-  return new Intl.DateTimeFormat(intlLocale(), { day: 'numeric', month: 'long' }).format(ms)
+  return dtf(intlLocale(), { day: 'numeric', month: 'long' }).format(ms)
 }
 
 /** Сколько полных дней между двумя моментами */

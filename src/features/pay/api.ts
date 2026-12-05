@@ -66,13 +66,25 @@ export function useCreateInvoice() {
   })
 }
 
-/** счёт: пока не оплачен — спрашиваем каждые 8 с; оплачен — обновляем тариф на всём сайте */
+/** 19.004700 → «19.0047»: сумма счёта без хвостовых нулей (отдельно от PayFlow — его с QR грузим только в окне оплаты) */
+export const payAmount = (a: number | string) => String(a).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
+
+/** счёт истёк (час прошёл, не оплачен) */
+export const invoiceExpired = (inv: Pick<Invoice, 'status' | 'expires_at'>, now = Date.now()) => inv.status !== 'paid' && Date.parse(inv.expires_at) <= now
+
+/**
+ * счёт: пока не оплачен и не истёк — спрашиваем каждые 8 с; оплачен — обновляем тариф на всём сайте;
+ * истёк — больше не спрашиваем (аудит 04.12.2026: опрос шёл каждые 8 с, пока окно открыто)
+ */
 export function useInvoice(id: string | null) {
   const qc = useQueryClient()
   return useQuery({
     queryKey: ['invoice', id],
     enabled: Boolean(id),
-    refetchInterval: (q) => ((q.state.data as Invoice | undefined)?.status === 'paid' ? false : 8000),
+    refetchInterval: (q) => {
+      const inv = q.state.data as Invoice | null | undefined
+      return inv && (inv.status === 'paid' || invoiceExpired(inv)) ? false : 8000
+    },
     queryFn: async () => {
       const { data, error } = await supabase.from('payment_invoices').select('*').eq('id', id!).maybeSingle()
       if (error) throw error

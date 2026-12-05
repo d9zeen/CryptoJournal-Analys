@@ -13,11 +13,11 @@ import { CheckMark } from '@/components/CheckMark'
 import { Shimmer } from '@/components/fx/Shimmer'
 import { radioKeys } from '@/lib/radioKeys'
 import { formatDateShort } from '@/lib/format'
-import { useInvoice, type Invoice, type PAY_METHODS } from './api'
+import { payAmount, useInvoice, type Invoice, type PAY_METHODS } from './api'
 import { QrCode } from './QrCode'
 
 /** 15.004700 → «15.0047» */
-export const payAmount = (a: number | string) => String(a).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
+export { payAmount }
 
 type Method = (typeof PAY_METHODS)[number]
 

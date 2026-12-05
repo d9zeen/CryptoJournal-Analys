@@ -30,3 +30,24 @@
     // хранилище недоступно — остаётся lang="en" из index.html
   }
 })()
+// Шрифты первого экрана — предзагрузка для языка сайта (адреса с хешем сборки кладёт vite.config.ts → <meta name="cj-fonts">)
+;(function () {
+  var m = document.querySelector('meta[name="cj-fonts"]')
+  if (!m) return
+  var lang = document.documentElement.lang === 'ru' ? 'ru' : 'en'
+  var parts = (m.getAttribute('content') || '').split(';')
+  for (var i = 0; i < parts.length; i++) {
+    var kv = parts[i].split(':')
+    if (kv[0] !== lang || !kv[1]) continue
+    var urls = kv[1].split(',')
+    for (var j = 0; j < urls.length; j++) {
+      var link = document.createElement('link')
+      link.rel = 'preload'
+      link.as = 'font'
+      link.type = 'font/woff2'
+      link.crossOrigin = 'anonymous'
+      link.href = urls[j]
+      document.head.appendChild(link)
+    }
+  }
+})()

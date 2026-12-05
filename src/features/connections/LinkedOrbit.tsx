@@ -15,7 +15,7 @@ import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from '
 import { useNavigate } from 'react-router'
 import { fmt, useT } from '@/i18n'
 import { exchangeName } from '@/lib/exchanges'
-import { coinKey } from '@/lib/coin'
+import { baseCoin, coinKey } from '@/lib/coin'
 import { formatDayShort, formatDuration, formatPercent, formatPnl, formatTimeIn } from '@/lib/format'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { radioKeys } from '@/lib/radioKeys'
@@ -29,7 +29,8 @@ import { Skeleton } from '@/components/Skeleton'
 import type { BrainTrade } from '@/components/fx/TradeBrain3D'
 import { useTrades } from '@/features/trades/api'
 import { useProfile } from '@/features/settings/api'
-import { coinIconUrl, useCoins } from '@/features/portfolio/api'
+import { coinIconUrl } from '@/features/portfolio/api'
+import { useCoinLooks } from '@/features/portfolio/coinIcons'
 import { diaryTrades } from '@/features/landing/diary/data'
 import { errorCodeOf, type Connection } from './api'
 
@@ -62,14 +63,15 @@ type Props = {
   cta?: ReactNode
 }
 
-/** BTCUSDT → BTC, ETH-USDT-SWAP → ETH, Polymarket — начало вопроса */
+/**
+ * Доля монеты в «Мозге»: BTCUSDT → BTC, ETH-USDT-SWAP → ETH, 1000PEPE / kPEPE → PEPE (одна доля с PEPE — baseCoin, как в плашках монет;
+ * аудит 04.12.2026: 1000PEPE была отдельной долей, и её плашка наезжала на соседние); Polymarket — начало вопроса
+ */
 function shortLabel(symbol: string, title?: string | null): string {
   if (title) return title.length > 16 ? title.slice(0, 15) + '…' : title
-  const s = symbol.toUpperCase().replace(/-SWAP$|[-_/]?PERP$/, '').replace(/[-_/:]?(USDT|USDC|USD|FDUSD|BUSD)$/, '')
-  return s.replace(/[-_/:]$/, '') || symbol
+  return baseCoin(symbol) || symbol
 }
 
-/** 1000PEPE → PEPE, kPEPE → PEPE: множитель в тикере бирж — не часть монеты */
 
 export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, mode = 'live', cta }: Props) {
   const t = useT()
@@ -124,13 +126,20 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
   )
   const total = useMemo(() => closed.reduce((s, tr) => s + Number(tr.pnl), 0), [closed])
   const counts = useMemo(() => closed.reduce<Record<string, number>>((m, tr) => ((m[tr.exchange] = (m[tr.exchange] ?? 0) + 1), m), {}), [closed])
-  // иконки монет — те же, что в «Портфеле» (coins, у тикера — монета с большей капитализацией: список уже по рангу)
-  const { data: coins } = useCoins()
+  // иконки и цвета монет — те же, что в «Портфеле» (у тикера — монета с большей капитализацией), только монеты из сделок (coinIcons.ts)
+  const coinKeys = useMemo(() => [...new Set(closed.filter((tr) => tr.market_type !== 'prediction').map((tr) => coinKey(tr.symbol)))].sort(), [closed])
+  const look = useCoinLooks(coinKeys)
+  const lookSig = coinKeys.map((k) => look(k)?.icon ?? '').join('|')
   const icons = useMemo(() => {
     const m = new Map<string, { icon: string | null; color: string | null }>()
-    for (const cn of coins ?? []) if (!m.has(cn.symbol.toUpperCase())) m.set(cn.symbol.toUpperCase(), { icon: cn.icon ?? null, color: cn.color ?? null })
+    for (const k of coinKeys) {
+      const l = look(k)
+      if (l) m.set(k, l)
+    }
     return m
-  }, [coins])
+    // lookSig — логотипы пришли
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coinKeys, lookSig])
   const spiral = useMemo<BrainTrade[]>(
     () =>
       closed.slice(-MAX_NODES).map((tr) => {

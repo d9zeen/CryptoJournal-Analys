@@ -4,6 +4,8 @@ import '@/styles/theme.css'
 import { App } from './App'
 import { applyTheme, readTheme } from '@/lib/theme'
 import { applyPalette, readPalette } from '@/lib/palette'
+import { loadLang } from '@/i18n'
+import { getLang } from '@/lib/locale'
 
 // тема и палитра — до первой отрисовки, чтобы цвета не мигали
 applyTheme(readTheme())
@@ -14,9 +16,12 @@ applyPalette(readPalette())
 if (window.top !== window.self) {
   document.body.textContent = ''
 } else {
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
-  )
+  // словарь языка сайта — до первой отрисовки (второй язык грузится, только если его выберут)
+  const render = () =>
+    createRoot(document.getElementById('root')!).render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    )
+  loadLang(getLang()).then(render, render)
 }

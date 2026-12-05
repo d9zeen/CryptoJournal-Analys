@@ -193,7 +193,12 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       const b = (body() ?? {}) as { p_token?: string }
       return json(db.share && b.p_token === db.share.token ? (db.shared ?? null) : null)
     }
-    if (path === '/rest/v1/coins') return json(db.coins ?? [])
+    if (path === '/rest/v1/coins') {
+      // логотипы плашек просят только свои монеты: symbol=in.(BTC,ETH)
+      const only = /^in\.\((.*)\)$/.exec(url.searchParams.get('symbol') ?? '')
+      const want = only ? new Set(only[1].split(',').map((x) => x.replace(/^"|"$/g, ''))) : null
+      return json((db.coins ?? []).filter((c) => !want || want.has(String(c.symbol))))
+    }
     if (path === '/rest/v1/portfolio_snapshots') return json(db.snapshots ?? [])
     if (path === '/rest/v1/spot_fills') return json(db.spotFills ?? [])
     if (path === '/rest/v1/spot_sync') return json([])

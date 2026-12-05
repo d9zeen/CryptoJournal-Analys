@@ -159,8 +159,18 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
   const [sel, setSel] = useState<string | null>(null)
   live.current.sel = sel
   const [inner, setInner] = useState(false)
-  // пока сцена не построена — заготовка; готова — сцена проявляется, заготовка тает (без резкой смены)
+  // пока сцена не построена — заготовка; готова — сцена проявляется, заготовка тает (без резкой смены) и убирается совсем:
+  // у заготовки бесконечный отблеск — невидимой она всё равно гоняла анимацию (аудит 04.12.2026)
   const [ready, setReady] = useState(false)
+  const [phGone, setPhGone] = useState(false)
+  useEffect(() => {
+    if (!ready) return setPhGone(false)
+    const id = window.setTimeout(() => setPhGone(true), reduced() ? 0 : 600)
+    return () => window.clearTimeout(id)
+  }, [ready])
+  // разбудить цикл кадров: сцена спит, когда ничего не меняется (см. tick)
+  const wakeRef = useRef<() => void>(() => {})
+  useEffect(() => wakeRef.current(), [trades, focus, busy, coin, coins, sel])
   const W = Math.round(size * 1.3)
   const small = size < 330
   const wheelLabel = labels.wheel
@@ -931,7 +941,10 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       buildHaze(hazeOrder)
     }
     paintMats()
-    const mo = new MutationObserver(recolor)
+    const mo = new MutationObserver(() => {
+      recolor()
+      wake()
+    })
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-variant', 'data-palette'] })
 
     // ---------- мышь и палец ----------
@@ -1028,6 +1041,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
     canvas.addEventListener('pointerdown', onDown)
     canvas.addEventListener('pointerup', onUp)
     canvas.addEventListener('pointerleave', onLeave)
+    canvas.addEventListener('pointerleave', wake)
     // колесо: вверх — ближе / внутрь, вниз — наружу — только после клика по сцене (увёл мышь — снова прокрутка страницы);
     // до клика колесо крутит страницу, а над сценой на миг появляется подсказка «нажми, чтобы приближать колесом»
     let armed = false
@@ -1085,7 +1099,10 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
     }
 
     let visible = true
-    const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting))
+    const io = new IntersectionObserver(([e]) => {
+      visible = e.isIntersecting
+      if (visible) wake()
+    })
     io.observe(host)
 
     const v3 = new THREE.Vector3()
@@ -1110,11 +1127,35 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
     let lastCoin: string | null = null
     let steer = false
     let coinK = 0
-    const tick = (now: number) => {
+    // Сон (аудит 04.12.2026: в покое мозг ел 46–50 % процессора, при «уменьшить движение» — всё равно 60 кадров/с):
+    // вне экрана и на скрытой вкладке кадров нет; «уменьшить движение» — кадр только пока что-то меняется (наведение, перетаскивание,
+    // новые сделки, тема); обычный режим — после IDLE_MS без мыши / клавиатуры / прокрутки сцена замирает, любое движение будит
+    const IDLE_MS = 15000
+    let rendered = 0
+    let sleeping = false
+    let lastInput = performance.now()
+    let alive = true
+    function wake() {
+      lastInput = performance.now()
+      if (!sleeping || !alive) return
+      sleeping = false
+      lastNow = -1
       raf = requestAnimationFrame(tick)
-      if (!visible || document.hidden) return
+    }
+    wakeRef.current = wake
+    const onPage = () => wake()
+    const pageEvents = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'scroll', 'touchstart'] as const
+    for (const ev of pageEvents) window.addEventListener(ev, onPage, { passive: true, capture: true })
+    document.addEventListener('visibilitychange', onPage)
+    const tick = (now: number) => {
+      raf = 0
+      if (!visible || document.hidden) {
+        sleeping = true
+        return
+      }
+      raf = requestAnimationFrame(tick)
       frame++
-      // спокойная сцена — 30 кадров/с (без видеокарты — 20), пока что-то происходит — сколько может (без видеокарты — 30)
+      // спокойная сцена — 30 кадров/с (без видеокарты — 20), пока человек что-то делает — сколько может (без видеокарты — 30)
       if (frame % (calm ? (soft ? 3 : 2) : soft ? 2 : 1)) return
       nowT = now
       sync(now)
@@ -1351,8 +1392,21 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       }
 
       renderer.render(scene, camera)
-      calm =
-        grown >= growTo && !sparks.length && !flashes.size && !ghostInst && !drag && !inside && target < 0 && !focusEx && Math.abs(yawV) < 0.0005 && Math.abs(pitchV) < 0.0005 && !levelBack && Math.abs(zoomT - zoom) < 0.01 && Math.abs(zoomV) < 0.01 && Math.abs(coinK - (ci >= 0 ? 1 : 0)) < 0.01
+      // искры и тающие нейроны — не повод для 60 кадров/с: полный темп только пока человек двигает, наводит, входит внутрь
+      const settled =
+        grown >= growTo && !drag && target < 0 && !focusEx && Math.abs(yawV) < 0.0005 && Math.abs(pitchV) < 0.0005 && !levelBack && Math.abs(zoomT - zoom) < 0.01 && Math.abs(zoomV) < 0.01 && Math.abs(coinK - (ci >= 0 ? 1 : 0)) < 0.01
+      calm = settled && !inside
+      const quiet = settled && !sparks.length && !flashes.size && !ghostInst && !b && Math.abs(hazeU.uShown.value - hazeShownTo) < 0.01
+      // число нарисованных кадров — для проверки сна в e2e (пишем раз в 30 кадров и при засыпании: DOM не трогаем каждый кадр)
+      rendered++
+      if (rendered % 30 === 1) host.dataset.brainFrames = String(rendered)
+      if (quiet && (still || (!inside && now - lastInput > IDLE_MS))) {
+        host.dataset.brainFrames = String(rendered)
+        cancelAnimationFrame(raf)
+        raf = 0
+        sleeping = true
+        host.dataset.brainSleep = ''
+      } else delete host.dataset.brainSleep
 
       // подписи монет у самых больших долей; выбрана монета — только её подпись (рамкой цвета кнопок)
       const shown = ci >= 0 ? clusters.filter((c) => c.label === coinNow) : clusters
@@ -1371,7 +1425,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
           el.innerHTML =
             (c.icon
               ? `<img src="${esc(c.icon)}" alt="" class="size-[18px] rounded-full bg-surface">`
-              : `<span class="grid size-[18px] place-items-center rounded-full bg-surface text-[10px] text-muted">${esc(c.label.slice(0, 2))}</span>`) +
+              : `<span class="grid size-[18px] place-items-center rounded-full bg-surface text-xs text-muted">${esc(c.label.slice(0, 2))}</span>`) +
             `<span>${esc(c.label)}</span><span class="font-normal text-muted">${c.n}</span>`
         }
         el.classList.toggle('border-primary', ci >= 0)
@@ -1417,13 +1471,18 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
     setReady(true)
 
     return () => {
+      alive = false
+      wakeRef.current = () => {}
       cancelAnimationFrame(raf)
+      for (const ev of pageEvents) window.removeEventListener(ev, onPage, { capture: true })
+      document.removeEventListener('visibilitychange', onPage)
       mo.disconnect()
       io.disconnect()
       canvas.removeEventListener('pointermove', onMove)
       canvas.removeEventListener('pointerdown', onDown)
       canvas.removeEventListener('pointerup', onUp)
       canvas.removeEventListener('pointerleave', onLeave)
+      canvas.removeEventListener('pointerleave', wake)
       canvas.removeEventListener('wheel', onWheel)
       host.removeEventListener('brain-toggle', toggle)
       host.removeEventListener('keydown', onKey)
@@ -1447,7 +1506,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
   const recent = trades.slice(-12).reverse()
   return (
     <div ref={wrap} data-brain role="group" aria-label={labels.scene} className="relative overflow-hidden" style={{ width: W, height: size, maxWidth: '100%' }}>
-      <BrainPlaceholder size={size} className={`absolute inset-0 transition-opacity duration-500 motion-reduce:transition-none ${ready ? 'opacity-0' : ''}`} />
+      {!phGone && <BrainPlaceholder size={size} className={`absolute inset-0 transition-opacity duration-500 motion-reduce:transition-none ${ready ? 'opacity-0' : ''}`} />}
 {onRefresh && (
       <button
         type="button"

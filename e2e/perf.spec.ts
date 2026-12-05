@@ -82,3 +82,38 @@ test('5000 сделок: «Разбор» открывается быстро, �
   await strip.evaluate((el) => el.scrollTo({ left: el.scrollWidth }))
   await expect(strip).toHaveAttribute('data-shown', '48')
 })
+
+test('«Статистика» на 1500 сделках: смена периода не создаёт форматтеры дат заново на каждую сделку (аудит 04.12.2026)', async ({ page, db, isMobile }) => {
+  test.skip(isMobile, 'одного проекта достаточно')
+  // считаем new Intl.DateTimeFormat: он дорогой, раньше создавался на каждую дату графика, строку таблицы и пояс браузера
+  await page.addInitScript(() => {
+    const Orig = Intl.DateTimeFormat
+    const w = window as unknown as { __dtf: number }
+    w.__dtf = 0
+    const Counted = function (this: unknown, ...a: ConstructorParameters<typeof Intl.DateTimeFormat>) {
+      w.__dtf++
+      return new Orig(...a)
+    } as unknown as typeof Intl.DateTimeFormat
+    Object.assign(Counted, Orig)
+    Counted.prototype = Orig.prototype
+    Intl.DateTimeFormat = Counted
+  })
+  const now = Date.now()
+  db.trades = Array.from({ length: 1500 }, (_, i) =>
+    makeTrade(i, { entry_at: new Date(now - (1500 - i) * 3_600_000 * 5).toISOString(), exit_at: new Date(now - (1500 - i) * 3_600_000 * 5 + 3_600_000).toISOString() }),
+  )
+  await fakeSupabase(page, db)
+  await page.goto('dashboard')
+  await expect(page.getByText('сделок: 1500').first()).toBeVisible()
+  const radios = page.getByRole('radiogroup', { name: 'Период' }).getByRole('radio')
+  const count = () => page.evaluate(() => (window as unknown as { __dtf: number }).__dtf)
+  // первый проход прогревает кэш; дальше смена периода — почти без новых форматтеров
+  for (const k of [0, 1, 2]) await radios.nth(k).click()
+  await page.waitForTimeout(300)
+  const before = await count()
+  for (const k of [0, 1, 2]) {
+    await radios.nth(k).click()
+    await page.waitForTimeout(200)
+  }
+  expect((await count()) - before).toBeLessThan(30)
+})

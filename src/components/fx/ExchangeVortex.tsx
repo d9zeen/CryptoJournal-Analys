@@ -203,20 +203,29 @@ export function ExchangeVortex({ className = '' }: { className?: string }) {
     svg.addEventListener('pointerenter', slow)
     svg.addEventListener('pointerleave', fast)
     let visible = false
-    const io = new IntersectionObserver((es) => (visible = es[0].isIntersecting))
+    // вне экрана и на скрытой вкладке цикл кадров стоит совсем (аудит 04.12.2026), появилась — продолжает со своего времени
+    const resume = () => {
+      if (raf || !visible || document.hidden) return
+      prev = -1
+      raf = requestAnimationFrame(frame)
+    }
+    const io = new IntersectionObserver((es) => {
+      visible = es[0].isIntersecting
+      resume()
+    })
     io.observe(svg)
+    document.addEventListener('visibilitychange', resume)
 
     const intro = [back, front, logo, caption, count]
     intro.forEach((e) => (e.style.opacity = '0'))
     let start = -1, prev = 0, clock = 0, next = 0, raf = 0, kickAt = -1e9, spin = 0, shownAt = 0
     let pending: Comet | null = null
     const frame = (now: number) => {
+      raf = 0
+      if (!visible || document.hidden) return
       raf = requestAnimationFrame(frame)
-      if (!visible || document.hidden) {
-        prev = now
-        return
-      }
       if (start < 0) start = prev = now
+      if (prev < 0) prev = now
       const dt = Math.min(64, now - prev)
       prev = now
       clock += dt // своё время сцены: вне экрана стоит, а не «догоняет»
@@ -279,10 +288,11 @@ export function ExchangeVortex({ className = '' }: { className?: string }) {
         return true
       })
     }
-    raf = requestAnimationFrame(frame)
     return () => {
       cancelAnimationFrame(raf)
+      raf = -1 // resume больше не запустит
       io.disconnect()
+      document.removeEventListener('visibilitychange', resume)
       svg.removeEventListener('pointerenter', slow)
       svg.removeEventListener('pointerleave', fast)
       g0.replaceChildren()

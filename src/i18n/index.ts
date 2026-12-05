@@ -1,25 +1,57 @@
 import { useSyncExternalStore } from 'react'
-import { ru, type Dict } from './ru'
-import { en } from './en'
-import { getLang, setLang, subscribeLang, type Lang } from '@/lib/locale'
+import type { Dict } from './ru'
+import { getLang, setLang as storeLang, subscribeLang, type Lang } from '@/lib/locale'
 
-const dicts: Record<Lang, Dict> = { en, ru }
+/**
+ * Словари грузятся отдельными файлами: только язык сайта (аудит 04.12.2026 — ru + en вместе весили ~153 КБ на каждой странице).
+ * До первой отрисовки main.tsx ждёт loadLang(getLang()); смена языка — setLang: сначала догружает словарь, потом переключает.
+ */
+const dicts: Partial<Record<Lang, Dict>> = {}
+const loaders: Record<Lang, () => Promise<Dict>> = {
+  en: () => import('./en').then((m) => m.en),
+  ru: () => import('./ru').then((m) => m.ru),
+}
+
+/** Загрузить словарь языка (повторно — сразу) */
+export function loadLang(lang: Lang): Promise<void> {
+  if (dicts[lang]) return Promise.resolve()
+  return loaders[lang]().then((d) => {
+    dicts[lang] = d
+  })
+}
+
+/** Словарь уже есть в памяти (тесты подставляют оба сразу) */
+export function registerDict(lang: Lang, dict: Dict) {
+  dicts[lang] = dict
+}
+
+/** Сменить язык: словарь догружается, потом всё приложение перерисовывается на новом языке */
+export async function setLang(lang: Lang): Promise<void> {
+  await loadLang(lang)
+  storeLang(lang)
+}
 
 /** Текущий язык; компонент перерисуется при смене */
 export function useLang(): Lang {
   return useSyncExternalStore(subscribeLang, getLang, getLang)
 }
 
-export { setLang, type Lang }
+export type { Lang }
+
+function dictFor(lang: Lang): Dict {
+  const d = dicts[lang] ?? Object.values(dicts)[0]
+  if (!d) throw new Error(`i18n: словарь «${lang}» не загружен (loadLang до первой отрисовки)`)
+  return d
+}
 
 /** Доступ к текстам: const t = useT(); t.auth.login.title */
 export function useT(): Dict {
-  return dicts[useLang()]
+  return dictFor(useLang())
 }
 
 /** Тексты вне компонентов (например, в обработчиках) — по текущему языку */
 export function getT(): Dict {
-  return dicts[getLang()]
+  return dictFor(getLang())
 }
 
 /** Подстановка параметров: fmt('Привет, {name}', { name: 'Аня' }) */
