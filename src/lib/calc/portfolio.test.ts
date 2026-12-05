@@ -221,3 +221,24 @@ describe('сверка с настоящим портфелем (19.11.2026, п�
     expect(t.change24Usd).toBeCloseTo(-4.58, 1)
   })
 })
+
+import { sortCoinRows, type PortfolioRow } from './portfolio'
+describe('sortCoinRows — таблица монет сортируется (аудит 04.12.2026)', () => {
+  const r = (symbol: string, value: number | null, pnl: number | null, change24: number | null = null): PortfolioRow =>
+    ({ symbol, value, pnl, change24, invested: pnl === null ? null : 100 } as PortfolioRow)
+  const rows = [r('BTC', 500, 50, 2), r('ETH', 300, -20, -1), r('XYZ', null, null), r('SOL', 100, 80, 5)]
+  const syms = (xs: PortfolioRow[]) => xs.map((x) => x.symbol).join(' ')
+  it('по прибыли в обе стороны, без значения — внизу', () => {
+    expect(syms(sortCoinRows(rows, { key: 'pnl', dir: 'desc' }))).toBe('SOL BTC ETH XYZ')
+    expect(syms(sortCoinRows(rows, { key: 'pnl', dir: 'asc' }))).toBe('ETH BTC SOL XYZ')
+  })
+  it('по монете — по алфавиту, по 24 ч, по стоимости', () => {
+    expect(syms(sortCoinRows(rows, { key: 'coin', dir: 'asc' }))).toBe('BTC ETH SOL XYZ')
+    expect(syms(sortCoinRows(rows, { key: 'change', dir: 'desc' }))).toBe('SOL BTC ETH XYZ')
+    expect(syms(sortCoinRows(rows, { key: 'value', dir: 'asc' }))).toBe('SOL ETH BTC XYZ')
+  })
+  it('исходный массив не меняется', () => {
+    sortCoinRows(rows, { key: 'coin', dir: 'desc' })
+    expect(syms(rows)).toBe('BTC ETH XYZ SOL')
+  })
+})

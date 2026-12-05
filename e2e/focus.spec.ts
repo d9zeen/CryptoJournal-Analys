@@ -149,3 +149,22 @@ test('текст не мельче 12 px: стрелки сортировки, �
     expect(tiny, path).toEqual([])
   }
 })
+
+test('«Разбор» на 1440×900: лента со скриншотами не выталкивает таблицу за экран (аудит 04.12.2026, п. 44)', async ({ page, db, isMobile }) => {
+  test.skip(isMobile, 'раскладка компьютера')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  db.listNames = ['Пробой уровня', 'Отбой']
+  db.trades = Array.from({ length: 12 }, (_, i) => {
+    const id = `00000000-0000-0000-0000-${String(i).padStart(12, '0')}`
+    return makeTrade(i, {
+      setup_id: i % 2 ? 's1' : 's2',
+      trade_screenshots: [{ id: `sh${i}`, trade_id: id, path: `11111111-1111-1111-1111-111111111111/t/${i}.webp`, sort_order: 0, created_at: '' }],
+    })
+  })
+  await fakeSupabase(page, db)
+  await page.goto('analysis')
+  const row = page.locator('[data-shot="analysis-table"] tbody tr').first()
+  await expect(row).toBeVisible()
+  const box = await row.boundingBox()
+  expect(box!.y + box!.height).toBeLessThanOrEqual(900)
+})
