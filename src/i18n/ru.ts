@@ -343,6 +343,8 @@ export const ru = {
     viewerNext: 'Следующий',
     viewerClose: 'Закрыть',
     viewerCount: '{i} из {n}',
+    viewerTitle: 'Скриншот графика',
+    viewerOpen: 'Открыть картинку в полном размере в новой вкладке',
     screenshotProcessing: 'Обработка изображения…',
     screenshotError: 'Не удалось обработать картинку.',
     save: 'Сохранить сделку',

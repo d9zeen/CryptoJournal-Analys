@@ -8,11 +8,11 @@
 import { memo, useEffect, useId, useMemo, useRef } from 'react'
 import { Area, AreaChart, CartesianGrid, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useT } from '@/i18n'
-import { formatDateTime, formatPercent, formatUsd, formatUsdShort } from '@/lib/format'
+import { displayTimeZone, dtf, formatDateTime, formatPercent, formatUsd, formatUsdShort } from '@/lib/format'
 import { fitAxis } from '@/lib/calc/axis'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { intlLocale } from '@/lib/locale'
-import { shortDate } from '@/features/dashboard/equityTime'
+import { dateStyle, shortDate } from '@/features/dashboard/equityTime'
 import type { SeriesPoint } from '@/lib/calc/portfolio'
 
 const axisProps = { tick: { fill: 'var(--color-muted)', fontSize: 11 }, tickLine: false, axisLine: false } as const
@@ -75,10 +75,12 @@ function PortfolioChartView({
   )
   const axis = useMemo(() => fitAxis(data.map((d) => d.v)), [data])
   const last = data[data.length - 1]
+  // время и даты — в поясе профиля (аудит 04.12.2026: были в поясе браузера); график за годы — с годом
   const label = useMemo(() => {
-    const hm = new Intl.DateTimeFormat(intlLocale(), { hour: '2-digit', minute: '2-digit' })
-    return (ts: number) => (short ? hm.format(ts) : shortDate(ts))
-  }, [short])
+    const hm = dtf(intlLocale(), { hour: '2-digit', minute: '2-digit', timeZone: displayTimeZone() })
+    const style = dateStyle(data.map((d) => d.t))
+    return (ts: number) => (short ? hm.format(ts) : shortDate(ts, style))
+  }, [short, data])
   // ось X — по номеру точки, поэтому подписи ставим сами: первая точка каждой новой даты (иначе «12.11, 12.11» на широком экране),
   // из них — не больше 6 (на телефоне 4), равномерно
   const ticks = useMemo(() => {

@@ -41,3 +41,48 @@ test('меню тарифа: Esc — фокус на пилюле тарифа',
   await expect(pill).toHaveAttribute('aria-expanded', 'false')
   await expect(pill).toBeFocused()
 })
+
+/** Аудит 04.12.2026, п. 31: доступность */
+test('подсказка поля связана с полем (aria-describedby) — диктор читает её вместе с полем', async ({ page, db }) => {
+  await fakeSupabase(page, db)
+  await page.goto('settings#profile')
+  await expect(page.getByLabel('Часовой пояс')).toHaveAccessibleDescription('Используется для статистики по часам и дням недели.')
+})
+
+test('окно скриншота: есть название, фокус внутри, Esc — фокус обратно на миниатюру', async ({ page, db }) => {
+  const shot = (n: number) => ({ id: `sh${n}`, trade_id: '00000000-0000-0000-0000-000000000001', path: `11111111-1111-1111-1111-111111111111/t/${n}.webp`, sort_order: n, created_at: '' })
+  db.trades = [makeTrade(1, { trade_screenshots: [shot(1), shot(2)] })]
+  await fakeSupabase(page, db)
+  await page.goto('trades/00000000-0000-0000-0000-000000000001')
+  const thumb = page.locator('button.aspect-video').first()
+  await thumb.click()
+  const viewer = page.getByRole('dialog', { name: /Скриншот графика/ })
+  await expect(viewer).toBeVisible()
+  await expect(viewer.getByRole('button', { name: 'Закрыть' })).toBeFocused()
+  // Tab не уходит под окно
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Tab')
+  expect(await viewer.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(viewer).toHaveCount(0)
+  await expect(thumb).toBeFocused()
+})
+
+test('таблица кривой капитала: сделку открывают с клавиатуры', async ({ page, db }) => {
+  db.trades = Array.from({ length: 3 }, (_, i) => makeTrade(i))
+  await fakeSupabase(page, db)
+  await page.goto('dashboard')
+  await page.getByRole('button', { name: 'Таблица сделок' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Таблица сделок' })
+  const link = dialog.locator('tbody tr').first().getByRole('link')
+  await link.focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/trades\/0{8}-/)
+})
+
+test('заголовок вкладки — название страницы на языке сайта (аудит 04.12.2026, п. 32)', async ({ page, db }) => {
+  await fakeSupabase(page, db)
+  await page.goto('trades')
+  await expect(page).toHaveTitle('Сделки · CryptoHex')
+  await page.goto('calendar')
+  await expect(page).toHaveTitle('Календарь · CryptoHex')
+})

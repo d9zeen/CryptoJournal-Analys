@@ -4,7 +4,7 @@
  * Длинные списки рисуются порциями по 100 (как список сделок), клик по строке открывает сделку.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { fmt, useT } from '@/i18n'
 import type { EquityPoint } from '@/lib/calc/stats'
 import { formatDateTime, pnlClass } from '@/lib/format'
@@ -83,7 +83,20 @@ export function EquityTableDialog({ open, onClose, curve, unit, balance }: Props
                     onClick={() => r.id && navigate(`/trades/${r.id}`)}
                     className="num cursor-pointer border-t border-border transition-colors hover:bg-surface-2/60"
                   >
-                    <td className="px-3 py-2 whitespace-nowrap text-muted">{formatDateTime(r.at)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap text-muted">
+                      {/* ссылка в строке — чтобы сделку открывали и с клавиатуры (Tab → Enter), не только мышью (аудит 04.12.2026) */}
+                      {r.id ? (
+                        <Link
+                          to={`/trades/${r.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="rounded-sm hover:text-text focus-visible:outline-2 focus-visible:outline-primary"
+                        >
+                          {formatDateTime(r.at)}
+                        </Link>
+                      ) : (
+                        formatDateTime(r.at)
+                      )}
+                    </td>
                     <td className="px-3 py-2">{r.symbol ? <CoinChip symbol={r.symbol} /> : null}</td>
                     <td className={`px-3 py-2 text-right whitespace-nowrap ${pnlClass(trade)}`}>{formatUnit(trade, unit)}</td>
                     <td className={`px-3 py-2 text-right whitespace-nowrap ${pnlClass(total)}`}>{formatUnit(total, unit)}</td>

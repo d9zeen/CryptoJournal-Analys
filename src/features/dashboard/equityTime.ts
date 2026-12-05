@@ -1,7 +1,7 @@
 /** Время точек кривой капитала — для оси дат и подсказок. */
 import { getLang, intlLocale } from '@/lib/locale'
 import type { EquityPoint } from '@/lib/calc/stats'
-import { dtf, formatPercent, formatPnl } from '@/lib/format'
+import { displayTimeZone, dtf, formatPercent, formatPnl } from '@/lib/format'
 
 export type EquityUnit = 'usd' | 'pct'
 
@@ -37,15 +37,44 @@ export function withPoints(down: EquityPoint[], full: EquityPoint[], ns: number[
   return extra.length ? [...down, ...extra].sort((a, b) => a.n - b.n) : down
 }
 
-/** 03.11 (ru) · Nov 3 (en) — как подписи «PnL по дням» */
-export function shortDate(ms: number): string {
-  const opts: Intl.DateTimeFormatOptions = getLang() === 'en' ? { month: 'short', day: 'numeric' } : { day: '2-digit', month: '2-digit' }
-  return dtf(intlLocale(), opts).format(ms)
+/** Как подписывать даты на оси: день и месяц; данные в разных годах — с годом; дольше ~4 месяцев в разных годах — месяц и год */
+export type DateStyle = 'day' | 'dayYear' | 'month'
+
+/** Стиль подписей по всему диапазону точек (аудит 04.12.2026: кривая за 2 года показывала «03.11» без года) */
+export function dateStyle(times: number[]): DateStyle {
+  const known = times.filter(Number.isFinite)
+  if (known.length < 2) return 'day'
+  const a = Math.min(...known)
+  const b = Math.max(...known)
+  const year = (ms: number) => dtf('en-US', { year: 'numeric', timeZone: displayTimeZone() }).format(ms)
+  if (year(a) === year(b)) return 'day'
+  return b - a > 120 * 86_400_000 ? 'month' : 'dayYear'
 }
 
-/** 3 ноября */
+/**
+ * 03.11 (ru) · Nov 3 (en) — как подписи «PnL по дням»; с годом — 03.11.25 / Nov 3, 2025; месяц — 11.2025 / Nov 2025.
+ * Дата — в поясе профиля (как дни календаря), а не браузера.
+ */
+export function shortDate(ms: number, style: DateStyle = 'day'): string {
+  const en = getLang() === 'en'
+  const opts: Intl.DateTimeFormatOptions =
+    style === 'month'
+      ? en
+        ? { month: 'short', year: 'numeric' }
+        : { month: '2-digit', year: 'numeric' }
+      : style === 'dayYear'
+        ? en
+          ? { month: 'short', day: 'numeric', year: 'numeric' }
+          : { day: '2-digit', month: '2-digit', year: '2-digit' }
+        : en
+          ? { month: 'short', day: 'numeric' }
+          : { day: '2-digit', month: '2-digit' }
+  return dtf(intlLocale(), { ...opts, timeZone: displayTimeZone() }).format(ms)
+}
+
+/** 3 ноября (в поясе профиля) */
 export function longDate(ms: number): string {
-  return dtf(intlLocale(), { day: 'numeric', month: 'long' }).format(ms)
+  return dtf(intlLocale(), { day: 'numeric', month: 'long', timeZone: displayTimeZone() }).format(ms)
 }
 
 /** Сколько полных дней между двумя моментами */

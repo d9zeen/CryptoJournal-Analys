@@ -331,6 +331,8 @@ export const en: Dict = {
     viewerNext: 'Next',
     viewerClose: 'Close',
     viewerCount: '{i} of {n}',
+    viewerTitle: 'Chart screenshot',
+    viewerOpen: 'Open the full-size image in a new tab',
     screenshotProcessing: 'Processing image…',
     screenshotError: 'Could not process the image.',
     save: 'Save trade',

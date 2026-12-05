@@ -9,7 +9,7 @@ import { formatDateTime, formatPnl, formatUsdShort, pnlClass } from '@/lib/forma
 import { axisWidth, niceAxis, textWidth } from '@/lib/calc/axis'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import type { EquityPoint } from '@/lib/calc/stats'
-import { shortDate, withTime } from '@/features/dashboard/equityTime'
+import { dateStyle, shortDate, withTime } from '@/features/dashboard/equityTime'
 
 const TOP = 22
 const BOTTOM = 30
@@ -30,6 +30,7 @@ export function LandingEquity({ points, height = 380 }: { points: EquityPoint[];
   const wide = useMediaQuery('(min-width: 640px)')
   const data = useMemo(() => withTime(points), [points])
   const axis = useMemo(() => niceAxis(data.map((d) => d.cum)), [data])
+  const dates = useMemo(() => dateStyle(data.map((d) => d.t)), [data])
   // поля — по ширине подписей (как в EquityChart): ничего не обрезается
   const LEFT = axisWidth(axis.ticks.map(formatUsdShort)) - 4
   const lastCum = data[data.length - 1]?.cum
@@ -76,7 +77,7 @@ export function LandingEquity({ points, height = 380 }: { points: EquityPoint[];
           {axis.lo < 0 && axis.hi > 0 && <line x1={LEFT} x2={LEFT + iw} y1={y(0)} y2={y(0)} stroke="var(--color-muted)" strokeOpacity={0.45} strokeDasharray="4 4" />}
           {xTicks.map((i) => (
             <text key={i} x={x(i)} y={TOP + ih + 20} textAnchor="middle" fill="var(--color-muted)" fontSize={11}>
-              {shortDate(data[i].t)}
+              {shortDate(data[i].t, dates)}
             </text>
           ))}
           <path d={area} fill={`url(#${id}f)`} />

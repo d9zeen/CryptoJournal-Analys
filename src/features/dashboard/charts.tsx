@@ -7,7 +7,7 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ReferenceDot, Refe
 import { fmt, useT } from '@/i18n'
 import { formatDateTime, formatDay, formatDayShort, formatNumber, formatPnl, formatUsdShort, pnlClass } from '@/lib/format'
 import { useMediaQuery } from '@/lib/useMediaQuery'
-import { formatUnit, inUnit, shortDate, withTime, type EquityUnit, type TimedPoint } from './equityTime'
+import { dateStyle, formatUnit, inUnit, shortDate, withTime, type EquityUnit, type TimedPoint } from './equityTime'
 import type { BarUnit, DayPnl, EquityPoint } from '@/lib/calc/stats'
 import { axisWidth, niceAxis, textWidth } from '@/lib/calc/axis'
 import { prefersReducedMotion } from '@/lib/motion'
@@ -86,6 +86,7 @@ export function EquityChart({
   const last = data[data.length - 1]
   const id = useId().replace(/:/g, '')
   const axis = useMemo(() => niceAxis(data.map((d) => d.v)), [data])
+  const dates = useMemo(() => dateStyle(data.map((d) => d.t)), [data])
   const pctDigits = axis.ticks.some((v) => !Number.isInteger(v)) ? 1 : 0
   const yTick = (v: number) => (unit === 'usd' ? formatUsdShort(v) : `${formatNumber(v, pctDigits)} %`)
   // ось и подпись итога — по ширине своего текста: «+19 814 356,24 $» терял «$» при поле 104 px (аудит 04.12.2026)
@@ -117,7 +118,7 @@ export function EquityChart({
             type="number"
             domain={['dataMin', 'dataMax']}
             {...axisProps}
-            tickFormatter={(i: number) => (data[i] ? shortDate(data[i].t) : '')}
+            tickFormatter={(i: number) => (data[i] ? shortDate(data[i].t, dates) : '')}
             minTickGap={40}
           />
           <YAxis {...axisProps} width={left} tickFormatter={yTick} domain={[axis.lo, axis.hi]} ticks={axis.ticks} allowDataOverflow />
