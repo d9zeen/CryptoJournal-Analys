@@ -2699,7 +2699,123 @@ async function callExchange(exchange, cred, path, params, fetchFn = fetch) {
 	return reply;
 }
 
+// src/lib/solana.ts
+/**
+* Адреса Solana без библиотек: base58 и счёт монеты владельца (associated token account, ATA).
+*
+* Зачем: публичный узел PublicNode (06.12.2026) без ключа отвечает «Request blocked» на getTokenAccountsByOwner —
+* список счетов кошелька не получить. Но кошельки и биржи кладут монету на ATA, а его адрес вычисляется из
+* (владелец, программа токенов, mint) — дальше хватает обычного getMultipleAccounts.
+* Тот же код — в supabase/functions/pay-watcher/watch.ts (функции сервера собираются отдельно и src не видят).
+*/
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function b58decode(s) {
+	let n = 0n;
+	for (const c of s) {
+		const i = B58.indexOf(c);
+		if (i < 0) throw new Error("BASE58");
+		n = n * 58n + BigInt(i);
+	}
+	const bytes = [];
+	while (n > 0n) {
+		bytes.unshift(Number(n & 255n));
+		n >>= 8n;
+	}
+	for (const c of s) {
+		if (c !== "1") break;
+		bytes.unshift(0);
+	}
+	return Uint8Array.from(bytes);
+}
+function b58encode(b) {
+	let n = 0n;
+	for (const x of b) n = n << 8n | BigInt(x);
+	let s = "";
+	while (n > 0n) {
+		s = B58[Number(n % 58n)] + s;
+		n /= 58n;
+	}
+	for (const x of b) {
+		if (x !== 0) break;
+		s = "1" + s;
+	}
+	return s;
+}
+const P = 2n ** 255n - 19n;
+const mod = (a) => (a % P + P) % P;
+function pow(b, e) {
+	let r = 1n;
+	b = mod(b);
+	while (e > 0n) {
+		if (e & 1n) r = mod(r * b);
+		b = mod(b * b);
+		e >>= 1n;
+	}
+	return r;
+}
+const D = mod(-121665n * pow(121666n, P - 2n));
+const SQRT_M1 = pow(2n, (P - 1n) / 4n);
+function onCurve(bytes) {
+	const le = [...bytes].reverse();
+	const top = le[0];
+	le[0] = top & 127;
+	const y = le.reduce((acc, x) => acc << 8n | BigInt(x), 0n);
+	if (y >= P) return false;
+	const y2 = mod(y * y);
+	const u = mod(y2 - 1n);
+	const v = mod(D * y2 + 1n);
+	const v3 = mod(v * v * v);
+	let x = mod(u * v3 * pow(u * v3 * v3 * v, (P - 5n) / 8n));
+	const vx2 = mod(v * x * x);
+	if (vx2 === u) {} else if (vx2 === mod(-u)) x = mod(x * SQRT_M1);
+	else return false;
+	if (x === 0n && top & 128) return false;
+	return true;
+}
+const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+/** 32 байта адреса или ошибка (кривой адрес / mint) */
+function pubkey(s) {
+	const b = b58decode(s);
+	if (b.length !== 32) throw new Error("BASE58");
+	return b;
+}
+/** счёт монеты mint у владельца owner (associated token account) — тот же адрес, что выбирают кошельки и биржи при переводе */
+async function ataOf(owner, mint, tokenProgram = TOKEN_PROGRAM) {
+	const seeds = [
+		...pubkey(owner),
+		...pubkey(tokenProgram),
+		...pubkey(mint)
+	];
+	const tail = [...pubkey(ATA_PROGRAM), ...new TextEncoder().encode("ProgramDerivedAddress")];
+	for (let bump = 255; bump >= 0; bump--) {
+		const h = new Uint8Array(await crypto.subtle.digest("SHA-256", Uint8Array.from([
+			...seeds,
+			bump,
+			...tail
+		])));
+		if (!onCurve(h)) return b58encode(h);
+	}
+	throw new Error("NO_PDA");
+}
+
 // src/lib/portfolio/wallets.ts
+/**
+* Портфель, кошельки (0021): монеты на адресе EVM (одним адресом — шесть сетей) и Solana. Только чтение публичных данных, без ключей.
+*
+* Где спрашиваем: публичные узлы PublicNode (JSON-RPC, без ключа; браузер ходит напрямую — адреса в CSP, сервер — так же).
+* Какие монеты: только из нашего списка (coins.platforms — адреса контрактов CoinGecko у топ-500 и монет, которые держат).
+* Поэтому спам-раздачи («claim reward») в портфель не попадают, а запросов немного: balanceOf у известных контрактов пачками.
+*
+*  - EVM: eth_getBalance (ETH / BNB / POL) + eth_call balanceOf(address) у контрактов сети; у ненулевых — decimals();
+*  - Solana: getBalance (SOL) + getMultipleAccounts по счетам монет (ATA) из coins.platforms.solana — обычные токены и Token-2022.
+*    Адреса счетов вычисляем сами (lib/solana.ts ataOf): getTokenAccountsByOwner у PublicNode без ключа закрыт (06.12.2026, «Request blocked»),
+*    и узел отклонял всю пачку — у кошелька не обновлялся даже SOL. Монета на не-ATA счёте (редкость) не видна.
+*    Пределы PublicNode без ключа (проверено 06.12.2026): в getMultipleAccounts — до 10 счетов, в пачке — один такой вызов;
+*    поэтому счета идут запросами по 10, несколько одновременно (~140 монет × 2 программы — 29 запросов, ~0,3 с).
+* Сеть не ответила — ошибка целиком: старые балансы остаются (replace_holdings не вызывается), в следующий раз попробуем снова.
+*/
 const EVM_CHAINS = [
 	{
 		id: "ethereum",
@@ -2733,7 +2849,11 @@ const EVM_CHAINS = [
 	}
 ];
 const SOLANA_RPC = "https://solana-rpc.publicnode.com";
-const TOKEN_PROGRAMS = ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
+const TOKEN_PROGRAMS = [TOKEN_PROGRAM, TOKEN_2022_PROGRAM];
+/** счетов в одном getMultipleAccounts: PublicNode без ключа — не больше 10 (и один такой вызов в пачке) */
+const ACCOUNTS_PER_CALL = 10;
+/** запросов getMultipleAccounts одновременно (вежливо к бесплатному узлу) */
+const SOLANA_PARALLEL = 6;
 /** Запросов в одной пачке JSON-RPC (публичные узлы режут большие пачки) */
 const BATCH = 40;
 const isEvmAddress = (a) => /^0x[0-9a-f]{40}$/.test(a);
@@ -2837,20 +2957,41 @@ async function evmBalances(address, coins, fetchFn = fetch) {
 	if (!isEvmAddress(addr)) throw new Error("BAD_WALLET");
 	return (await Promise.all(EVM_CHAINS.map((c) => evmChainBalances(c, addr, coins, fetchFn)))).flat();
 }
-/** Solana: SOL + токены из нашего списка (по адресу mint) */
+/** Solana: SOL + токены из нашего списка (счёт монеты владельца по каждому mint, обе программы токенов) */
 async function solanaBalances(address, coins, fetchFn = fetch) {
 	if (!isSolanaAddress(address)) throw new Error("BAD_WALLET");
-	const [bal, ...programs] = await rpcBatch(SOLANA_RPC, [{
+	try {
+		pubkey(address);
+	} catch {
+		throw new Error("BAD_WALLET");
+	}
+	const slots = [];
+	for (const [mint, symbol] of tokensOn("solana", coins)) for (const program of TOKEN_PROGRAMS) try {
+		slots.push({
+			ata: await ataOf(address, mint, program),
+			mint,
+			symbol
+		});
+	} catch {}
+	const pages = [];
+	for (let i = 0; i < slots.length; i += ACCOUNTS_PER_CALL) pages.push(slots.slice(i, i + ACCOUNTS_PER_CALL));
+	const accounts = (pg) => ({
+		method: "getMultipleAccounts",
+		params: [pg.map((x) => x.ata), { encoding: "jsonParsed" }]
+	});
+	const [bal, first] = await rpcBatch(SOLANA_RPC, [{
 		method: "getBalance",
 		params: [address]
-	}, ...TOKEN_PROGRAMS.map((programId) => ({
-		method: "getTokenAccountsByOwner",
-		params: [
-			address,
-			{ programId },
-			{ encoding: "jsonParsed" }
-		]
-	}))], fetchFn);
+	}, ...pages.length ? [accounts(pages[0])] : []], fetchFn);
+	const answers = [first];
+	let next = 1;
+	const worker = async () => {
+		while (next < pages.length) {
+			const i = next++;
+			answers[i] = (await rpcBatch(SOLANA_RPC, [accounts(pages[i])], fetchFn))[0];
+		}
+	};
+	await Promise.all(Array.from({ length: Math.min(SOLANA_PARALLEL, pages.length) }, worker));
 	const out = [];
 	const lamports = Number(bal?.value ?? 0);
 	if (Number.isFinite(lamports) && lamports > 0) out.push({
@@ -2858,17 +2999,19 @@ async function solanaBalances(address, coins, fetchFn = fetch) {
 		symbol: "SOL",
 		amount: lamports / 1e9
 	});
-	const mints = tokensOn("solana", coins);
-	for (const p of programs) for (const a of p?.value ?? []) {
-		const info = a.account?.data?.parsed?.info;
-		const symbol = typeof info?.mint === "string" ? mints.get(info.mint) : void 0;
-		const amount = units(typeof info?.tokenAmount?.amount === "string" && /^\d{1,40}$/.test(info.tokenAmount.amount) ? BigInt(info.tokenAmount.amount) : 0n, Number(info?.tokenAmount?.decimals ?? 0));
-		if (symbol && amount > 0) out.push({
-			account: "wallet",
-			symbol,
-			amount
+	pages.forEach((pg, i) => {
+		const list = answers[i]?.value ?? [];
+		pg.forEach((slot, k) => {
+			const info = list[k]?.data?.parsed?.info;
+			if (!info || info.mint !== slot.mint || info.owner !== address) return;
+			const amount = units(typeof info.tokenAmount?.amount === "string" && /^\d{1,40}$/.test(info.tokenAmount.amount) ? BigInt(info.tokenAmount.amount) : 0n, Number(info.tokenAmount?.decimals ?? 0));
+			if (amount > 0) out.push({
+				account: "wallet",
+				symbol: slot.symbol,
+				amount
+			});
 		});
-	}
+	});
 	return out;
 }
 

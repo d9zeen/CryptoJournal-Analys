@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EVM_CHAINS, evmBalances, evmChainBalances, rpcBatch, solanaBalances, units, type CoinPlatforms } from './wallets'
 import { fetchBalances } from './balances'
+import { ataOf, b58decode, b58encode, TOKEN_2022_PROGRAM } from '@/lib/solana'
 
 const ADDR = '0x00000000000000000000000000000000000000aa'
 const SOL = 'DRpbCBMxVnDK7maPM5tGv6MvB3v1sRMC86PZ8okm21hy'
@@ -86,17 +87,57 @@ describe('кошелёк EVM', () => {
 })
 
 describe('кошелёк Solana', () => {
-  it('SOL + токены из нашего списка по mint; чужие (спам) — мимо', async () => {
-    const acc = (mint: string, amount: string, decimals: number) => ({ account: { data: { parsed: { info: { mint, tokenAmount: { amount, decimals } } } } } })
+  const parsed = (mint: string, owner: string, amount: string, decimals: number) => ({ data: { parsed: { info: { mint, owner, tokenAmount: { amount, decimals } } } } })
+  it('SOL + токены из нашего списка: счета монет (ATA) читаются getMultipleAccounts; getTokenAccountsByOwner больше не зовём', async () => {
+    const usdcAta = await ataOf(SOL, USDC_SOL)
+    const calls: { url: string; body: Req[] }[] = []
     const f = node((_u, r) => {
       if (r.method === 'getBalance') return { value: 2_500_000_000 }
-      const program = (r.params[1] as { programId: string }).programId
-      return program.startsWith('Tokenkeg') ? { value: [acc(USDC_SOL, '12345678', 6), acc('SpamSpamSpamSpamSpamSpamSpamSpamSpam1', '999', 0)] } : { value: [] }
-    })
+      if (r.method !== 'getMultipleAccounts') return new Error('Request blocked')
+      return { value: (r.params[0] as string[]).map((a) => (a === usdcAta ? parsed(USDC_SOL, SOL, '12345678', 6) : null)) }
+    }, calls)
     expect(await solanaBalances(SOL, COINS, f)).toEqual([
       { account: 'wallet', symbol: 'SOL', amount: 2.5 },
       { account: 'wallet', symbol: 'USDC', amount: 12.345678 },
     ])
+    const methods = calls.flatMap((c) => c.body.map((r) => r.method))
+    expect(methods).not.toContain('getTokenAccountsByOwner')
+    // USDC: счёт у обычной программы токенов и у Token-2022
+    const asked = calls.flatMap((c) => c.body).find((r) => r.method === 'getMultipleAccounts')!.params[0] as string[]
+    expect(asked).toEqual([usdcAta, await ataOf(SOL, USDC_SOL, TOKEN_2022_PROGRAM)])
     await expect(solanaBalances('0xabc', COINS, f)).rejects.toThrow('BAD_WALLET')
+  })
+  it('на счёте чужая монета или чужой владелец — не считаем; узел отказал — ошибка целиком (старые балансы остаются)', async () => {
+    const f = node((_u, r) => (r.method === 'getBalance' ? { value: 0 } : { value: (r.params[0] as string[]).map(() => parsed(USDC_SOL, 'SomeoneElse111111111111111111111111111111111', '5000000', 6)) }))
+    expect(await solanaBalances(SOL, COINS, f)).toEqual([])
+    const blocked = node(() => new Error('Request blocked'))
+    await expect(solanaBalances(SOL, COINS, blocked)).rejects.toThrow(/RPC_ERROR/)
+  })
+  it('много монет — как требует PublicNode: до 10 счетов в запросе и один getMultipleAccounts в пачке; монета из последнего куска найдена', async () => {
+    const many: CoinPlatforms[] = Array.from({ length: 60 }, (_, i) => ({ symbol: `T${i}`, platforms: { solana: b58encode(Uint8Array.from({ length: 32 }, (_, k) => (k === 0 ? i + 1 : 7))) } }))
+    const last = many[59].platforms!.solana
+    const lastAta = await ataOf(SOL, last)
+    const calls: { url: string; body: Req[] }[] = []
+    const f = (async (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Req[]
+      const gma = body.filter((r) => r.method === 'getMultipleAccounts')
+      // настоящие ответы узла 06.12.2026 на превышение — 403 / 400 на всю пачку
+      if (gma.length > 1 || gma.some((r) => (r.params[0] as string[]).length > 10)) return new Response('{"error":{"code":-32602,"message":"A maximum of 10 accounts is allowed"}}', { status: 403 })
+      return node((_u, r) => (r.method === 'getBalance' ? { value: 0 } : { value: (r.params[0] as string[]).map((a) => (a === lastAta ? parsed(last, SOL, '7', 0) : null)) }), calls)(url, init)
+    }) as unknown as typeof fetch
+    expect(await solanaBalances(SOL, many, f)).toEqual([{ account: 'wallet', symbol: 'T59', amount: 7 }])
+    const sizes = calls.flatMap((c) => c.body).filter((r) => r.method === 'getMultipleAccounts').map((r) => (r.params[0] as string[]).length)
+    expect(sizes).toEqual(Array(12).fill(10)) // 60 монет × 2 программы токенов = 120 счетов
+    expect(calls[0].body.map((r) => r.method)).toEqual(['getBalance', 'getMultipleAccounts'])
+  })
+})
+
+describe('lib/solana: адрес счёта монеты', () => {
+  it('ATA — как в сети (сверено 06.12.2026: владелец BNzA… — USDC на Dt7j…)', async () => {
+    expect(await ataOf('BNzAdwHLBP8s6a9664cDzipWcYeZepqJaenHvu3YwDnm', USDC_SOL)).toBe('Dt7j1F1zAW9S4EcT6zYZoy7qFwyNEGDLmQbdwkM1WLee')
+    expect(b58encode(b58decode(USDC_SOL))).toBe(USDC_SOL)
+  })
+  it('кривой адрес (не 32 байта) — ошибка', async () => {
+    await expect(ataOf('abc', USDC_SOL)).rejects.toThrow('BASE58')
   })
 })

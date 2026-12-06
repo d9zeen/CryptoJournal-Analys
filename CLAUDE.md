@@ -102,6 +102,8 @@ src/
                        Кошельки (0021): EVM (один адрес — Ethereum, Arbitrum, Base, BNB Chain, Optimism, Polygon) и Solana — подключения 'evm' / 'solana' (kind wallet, PORTFOLIO_ONLY: сделок нет),
                        балансы — lib/portfolio/wallets.ts через публичные узлы PublicNode (JSON-RPC, без ключа, хосты в CSP): balanceOf только у контрактов из coins.platforms
                        (адреса CoinGecko у наших монет, prices-worker/platforms.ts раз в сутки) — спам-токены не попадают; holdings.account = 'wallet'. После подключения — сразу монеты (refreshPortfolio), «Монет в кошельке: N».
+                       Solana (06.12.2026): getTokenAccountsByOwner у PublicNode без ключа закрыт («Request blocked», вся пачка отклонялась — не обновлялся даже SOL) → счета монет (ATA) вычисляем сами (lib/solana.ts ataOf: обычные токены и Token-2022)
+                       и читаем getMultipleAccounts — пределы узла: до 10 счетов в запросе, один такой вызов в пачке; запросы по 10, по 6 одновременно (~140 монет — 25–30 запросов, < 1 с). Монета не на ATA-счёте (редкость) не видна.
                        Ссылка «Поделиться» (0022): кнопка в шапке «Портфеля» → ShareDialog (образец 21st.dev the-dialog/share-link: поле со ссылкой + «Копировать», переключатель «Показывать суммы» — по умолчанию выкл., «Новая ссылка», «Выключить ссылку»);
                        одна ссылка на человека (portfolio_shares, токен 32 hex), публичная страница /p/:token (SharedPortfolioPage, без входа): rpc shared_portfolio отдаёт только символы, доли, изменения, мини-графики, график 90 дней
                        (без сумм — в % к началу, PortfolioChart pct) и стоимость — если разрешил; ни почты, ни id, ни бирж, ни адресов, ни количества. Внизу — «Начать бесплатно».

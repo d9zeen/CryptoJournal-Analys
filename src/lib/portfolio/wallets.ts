@@ -6,9 +6,15 @@
  * Поэтому спам-раздачи («claim reward») в портфель не попадают, а запросов немного: balanceOf у известных контрактов пачками.
  *
  *  - EVM: eth_getBalance (ETH / BNB / POL) + eth_call balanceOf(address) у контрактов сети; у ненулевых — decimals();
- *  - Solana: getBalance (SOL) + getTokenAccountsByOwner (обычные токены и Token-2022) → mint → монета по coins.platforms.solana.
+ *  - Solana: getBalance (SOL) + getMultipleAccounts по счетам монет (ATA) из coins.platforms.solana — обычные токены и Token-2022.
+ *    Адреса счетов вычисляем сами (lib/solana.ts ataOf): getTokenAccountsByOwner у PublicNode без ключа закрыт (06.12.2026, «Request blocked»),
+ *    и узел отклонял всю пачку — у кошелька не обновлялся даже SOL. Монета на не-ATA счёте (редкость) не видна.
+ *    Пределы PublicNode без ключа (проверено 06.12.2026): в getMultipleAccounts — до 10 счетов, в пачке — один такой вызов;
+ *    поэтому счета идут запросами по 10, несколько одновременно (~140 монет × 2 программы — 29 запросов, ~0,3 с).
  * Сеть не ответила — ошибка целиком: старые балансы остаются (replace_holdings не вызывается), в следующий раз попробуем снова.
  */
+
+import { ataOf, pubkey, TOKEN_2022_PROGRAM, TOKEN_PROGRAM } from '@/lib/solana'
 
 /** Монета с адресами контрактов (из coins) */
 export type CoinPlatforms = { symbol: string; platforms: Record<string, string> | null }
@@ -23,7 +29,11 @@ export const EVM_CHAINS = [
   { id: 'polygon-pos', rpc: 'https://polygon-bor-rpc.publicnode.com', native: 'POL' },
 ] as const
 export const SOLANA_RPC = 'https://solana-rpc.publicnode.com'
-const TOKEN_PROGRAMS = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb']
+const TOKEN_PROGRAMS = [TOKEN_PROGRAM, TOKEN_2022_PROGRAM]
+/** счетов в одном getMultipleAccounts: PublicNode без ключа — не больше 10 (и один такой вызов в пачке) */
+const ACCOUNTS_PER_CALL = 10
+/** запросов getMultipleAccounts одновременно (вежливо к бесплатному узлу) */
+const SOLANA_PARALLEL = 6
 
 /** Запросов в одной пачке JSON-RPC (публичные узлы режут большие пачки) */
 const BATCH = 40
@@ -119,31 +129,54 @@ export async function evmBalances(address: string, coins: CoinPlatforms[], fetch
   return parts.flat()
 }
 
-type ParsedAccount = { account?: { data?: { parsed?: { info?: { mint?: unknown; tokenAmount?: { amount?: unknown; decimals?: unknown } } } } } }
+type TokenInfo = { mint?: unknown; owner?: unknown; tokenAmount?: { amount?: unknown; decimals?: unknown } }
+type ParsedAccount = { data?: { parsed?: { info?: TokenInfo } } } | null
 
-/** Solana: SOL + токены из нашего списка (по адресу mint) */
+/** Solana: SOL + токены из нашего списка (счёт монеты владельца по каждому mint, обе программы токенов) */
 export async function solanaBalances(address: string, coins: CoinPlatforms[], fetchFn: typeof fetch = fetch): Promise<WalletBalance[]> {
   if (!isSolanaAddress(address)) throw new Error('BAD_WALLET')
-  const [bal, ...programs] = await rpcBatch(
-    SOLANA_RPC,
-    [
-      { method: 'getBalance', params: [address] },
-      ...TOKEN_PROGRAMS.map((programId) => ({ method: 'getTokenAccountsByOwner', params: [address, { programId }, { encoding: 'jsonParsed' }] })),
-    ],
-    fetchFn,
-  )
+  try {
+    pubkey(address)
+  } catch {
+    throw new Error('BAD_WALLET')
+  }
+  const slots: { ata: string; mint: string; symbol: string }[] = []
+  for (const [mint, symbol] of tokensOn('solana', coins)) {
+    for (const program of TOKEN_PROGRAMS) {
+      try {
+        slots.push({ ata: await ataOf(address, mint, program), mint, symbol })
+      } catch {
+        // кривой mint в списке монет — пропускаем
+      }
+    }
+  }
+  const pages: (typeof slots)[] = []
+  for (let i = 0; i < slots.length; i += ACCOUNTS_PER_CALL) pages.push(slots.slice(i, i + ACCOUNTS_PER_CALL))
+  const accounts = (pg: typeof slots) => ({ method: 'getMultipleAccounts', params: [pg.map((x) => x.ata), { encoding: 'jsonParsed' }] })
+  // первый запрос — SOL и первые 10 счетов одной пачкой, остальные — по одному getMultipleAccounts, не больше SOLANA_PARALLEL сразу
+  const [bal, first] = await rpcBatch(SOLANA_RPC, [{ method: 'getBalance', params: [address] }, ...(pages.length ? [accounts(pages[0])] : [])], fetchFn)
+  const answers: unknown[] = [first]
+  let next = 1
+  const worker = async () => {
+    while (next < pages.length) {
+      const i = next++
+      answers[i] = (await rpcBatch(SOLANA_RPC, [accounts(pages[i])], fetchFn))[0]
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(SOLANA_PARALLEL, pages.length) }, worker))
   const out: WalletBalance[] = []
   const lamports = Number((bal as { value?: unknown })?.value ?? 0)
   if (Number.isFinite(lamports) && lamports > 0) out.push({ account: 'wallet', symbol: 'SOL', amount: lamports / 1e9 })
-  const mints = tokensOn('solana', coins)
-  for (const p of programs) {
-    for (const a of ((p as { value?: ParsedAccount[] })?.value ?? []) as ParsedAccount[]) {
-      const info = a.account?.data?.parsed?.info
-      const symbol = typeof info?.mint === 'string' ? mints.get(info.mint) : undefined
-      const raw = typeof info?.tokenAmount?.amount === 'string' && /^\d{1,40}$/.test(info.tokenAmount.amount) ? BigInt(info.tokenAmount.amount) : 0n
-      const amount = units(raw, Number(info?.tokenAmount?.decimals ?? 0))
-      if (symbol && amount > 0) out.push({ account: 'wallet', symbol, amount })
-    }
-  }
+  pages.forEach((pg, i) => {
+    const list = ((answers[i] as { value?: ParsedAccount[] })?.value ?? []) as ParsedAccount[]
+    pg.forEach((slot, k) => {
+      const info = list[k]?.data?.parsed?.info
+      // счёт есть, это та монета и этот владелец — иначе пусто (счёта ещё нет — null)
+      if (!info || info.mint !== slot.mint || info.owner !== address) return
+      const raw = typeof info.tokenAmount?.amount === 'string' && /^\d{1,40}$/.test(info.tokenAmount.amount) ? BigInt(info.tokenAmount.amount) : 0n
+      const amount = units(raw, Number(info.tokenAmount?.decimals ?? 0))
+      if (amount > 0) out.push({ account: 'wallet', symbol: slot.symbol, amount })
+    })
+  })
   return out
 }

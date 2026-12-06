@@ -3,6 +3,8 @@ import { test, expect, fakeSupabase } from './fixtures'
 
 const SOL_ADDR = 'DRpbCBMxVnDK7maPM5tGv6MvB3v1sRMC86PZ8okm21hy'
 const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+/** счёт USDC (ATA) этого адреса — посчитан lib/solana ataOf */
+const USDC_ATA = '9VNyfogF9yTFNQRpCnYFaCaaEybXwoC2ffzf4gGydLrn'
 const coin = (id: string, symbol: string, rank: number, price: number, platforms: Record<string, string> = {}) => ({
   id, symbol, name: symbol, rank, price, change_24h: 1, change_7d: 2, spark: Array.from({ length: 42 }, () => price), icon: null, color: null, platforms,
 })
@@ -16,15 +18,20 @@ test('кошелёк Solana: подключение → монеты в «Пор
   await page.route('https://solana-rpc.publicnode.com/**', async (route) => {
     const body = JSON.parse(route.request().postData() ?? '[]') as { id: number; method: string; params: unknown[] }[]
     asked.push(...body)
-    const acc = (mint: string, amount: string, decimals: number) => ({ account: { data: { parsed: { info: { mint, tokenAmount: { amount, decimals } } } } } })
+    // как PublicNode с 06.12.2026: getTokenAccountsByOwner закрыт; счёт монеты (ATA) читается getMultipleAccounts — до 10 счетов, один такой вызов в пачке
+    const gma = body.filter((r) => r.method === 'getMultipleAccounts')
+    if (gma.length > 1 || gma.some((r) => (r.params[0] as string[]).length > 10)) return route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":{"code":-32602,"message":"A maximum of 10 accounts is allowed"}}' })
+    const acc = (mint: string, amount: string, decimals: number) => ({ data: { parsed: { info: { mint, owner: SOL_ADDR, tokenAmount: { amount, decimals } } } } })
     await route.fulfill({
       contentType: 'application/json',
       body: JSON.stringify(body.map((r) => ({
         jsonrpc: '2.0',
         id: r.id,
-        result: r.method === 'getBalance'
-          ? { value: 3_000_000_000 }
-          : { value: (r.params[1] as { programId: string }).programId.startsWith('Tokenkeg') ? [acc(USDC_MINT, '150000000', 6), acc('SpamMintSpamMintSpamMintSpamMint11', '1000', 0)] : [] },
+        ...(r.method === 'getBalance'
+          ? { result: { value: 3_000_000_000 } }
+          : r.method === 'getMultipleAccounts'
+            ? { result: { value: (r.params[0] as string[]).map((a) => (a === USDC_ATA ? acc(USDC_MINT, '150000000', 6) : null)) } }
+            : { error: { code: -32602, message: 'Request blocked' } }),
       }))),
     })
   })
