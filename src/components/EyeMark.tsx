@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react'
 import { AsciiEye, parseHex, type EyeColors, type Gaze, type Rgb } from '@/lib/asciiEye'
-import { prefersReducedMotion } from '@/lib/motion'
 
 /**
  * Значок-глаз из символов кода (22.11.2026, вариант A владельца): вместо звезды в плитке логотипа — живой глаз.
  * Следит за курсором по всей странице, моргает, рядом с курсором щурится; нажатие — моргнул. Мышь не двигается 5 с — засыпает
  * (веко закрыто), шевельнёшь — просыпается. На сенсорном экране не спит: смотрит по сторонам, касание — смотрит туда.
- * «Уменьшить движение» — один открытый кадр без анимации. Невидимый (скрыт по ширине, ниже экрана, вкладка скрыта) — цикл кадров стоит;
+ * «Уменьшить движение» — спокойный режим (06.12.2026; раньше — один неподвижный кадр, и у людей с выключенными анимациями Windows
+ * глаз «стоял»): следит за курсором, моргает, засыпает, но символы не бегут и сам по сторонам не смотрит (AsciiEye.calm). Невидимый (скрыт по ширине, ниже экрана, вкладка скрыта) — цикл кадров стоит;
  * уснул и веко закрылось — 4 кадра/с вместо 60 (аудит 04.12.2026: глаз крутил 60 кадров/с и во сне, и вне экрана).
  * Цвета — токены --color-eye-* (theme.css), шрифт — --font-mono. Движок — lib/asciiEye.ts.
  */
@@ -101,7 +101,7 @@ function loop(now: number) {
 }
 
 function start() {
-  if (!raf && instances.size && !prefersReducedMotion()) {
+  if (!raf && instances.size) {
     lastFrame = 0
     raf = requestAnimationFrame(loop)
   }
@@ -114,12 +114,18 @@ export function EyeMark({ className = 'size-7' }: { className?: string }) {
     const canvas = ref.current
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
-    const still = prefersReducedMotion()
     const eye = new AsciiEye(ctx, readColors(), monoFont())
     const inst: Instance = { eye, canvas, visible: false }
+    // «уменьшить движение» — спокойный режим; настройку можно поменять, не перезагружая страницу
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const setCalm = () => {
+      eye.calm = motion.matches
+    }
+    setCalm()
+    if (eye.calm) eye.wakeNow() // без анимации открытия
+    motion.addEventListener('change', setCalm)
 
-    const drawStill = () => {
-      eye.wakeNow()
+    const redraw = () => {
       eye.step(0, null, true, false)
       eye.draw()
     }
@@ -131,7 +137,7 @@ export function EyeMark({ className = 'size-7' }: { className?: string }) {
       canvas.height = Math.round(w * dpr)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       eye.resize(w)
-      if (still) drawStill()
+      redraw() // сразу кадр, не дожидаясь цикла (и на случай, если вкладка в фоне)
     }
     resize()
     // шрифт символов догружается — пересчитать сетку под его ширину
@@ -147,7 +153,7 @@ export function EyeMark({ className = 'size-7' }: { className?: string }) {
     // тема / палитра поменялись — перечитать цвета
     const mo = new MutationObserver(() => {
       eye.colors = readColors()
-      if (still) eye.draw()
+      eye.draw()
     })
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-variant', 'data-palette'] })
     const poke = () => eye.poke()
@@ -161,6 +167,7 @@ export function EyeMark({ className = 'size-7' }: { className?: string }) {
       ro.disconnect()
       io.disconnect()
       mo.disconnect()
+      motion.removeEventListener('change', setCalm)
       canvas.removeEventListener('pointerdown', poke)
     }
   }, [])

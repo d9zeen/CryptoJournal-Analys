@@ -1454,6 +1454,24 @@ test('логотип — живой глаз из кода: рисуется, д
   expect(await bright()).toBeGreaterThan(open * 0.6)
 })
 
+test('логотип-глаз при «уменьшить движение» в системе: не стоит — следит за курсором (06.12.2026: у человека с выключенными анимациями Windows глаз «стоял»)', async ({ page, db, isMobile }) => {
+  test.skip(isMobile, 'курсор — компьютер')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await fakeSupabase(page, db)
+  await page.goto('dashboard')
+  const eye = page.locator('[data-shot="topnav"] canvas:visible')
+  await expect(eye).toHaveCount(1)
+  const snap = () => eye.evaluate((c: HTMLCanvasElement) => c.toDataURL())
+  // смотрит влево, потом вправо — кадры разные
+  await page.mouse.move(0, 450, { steps: 4 })
+  await page.waitForTimeout(600)
+  const left = await snap()
+  await page.mouse.move(1439, 450, { steps: 4 })
+  await page.waitForTimeout(600)
+  expect(await snap()).not.toBe(left)
+})
+
 test('логотип-глаз: вне экрана цикл кадров стоит, появился — снова рисует (аудит 04.12.2026)', async ({ page, db }) => {
   // считаем вызовы requestAnimationFrame на странице входа: кроме глаза там ничего не анимируется
   await page.addInitScript(() => {
