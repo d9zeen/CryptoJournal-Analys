@@ -5,8 +5,8 @@ import { AsciiEye, parseHex, type EyeColors, type Gaze, type Rgb } from '@/lib/a
  * Значок-глаз из символов кода (22.11.2026, вариант A владельца): вместо звезды в плитке логотипа — живой глаз.
  * Следит за курсором по всей странице, моргает, рядом с курсором щурится; нажатие — моргнул. Мышь не двигается 5 с — засыпает
  * (веко закрыто), шевельнёшь — просыпается. На сенсорном экране не спит: смотрит по сторонам, касание — смотрит туда.
- * «Уменьшить движение» — спокойный режим (06.12.2026; раньше — один неподвижный кадр, и у людей с выключенными анимациями Windows
- * глаз «стоял»): следит за курсором, моргает, засыпает, но символы не бегут и сам по сторонам не смотрит (AsciiEye.calm). Невидимый (скрыт по ширине, ниже экрана, вкладка скрыта) — цикл кадров стоит;
+ * Настройку системы «уменьшить движение» глаз НЕ слушает (владелец 06.12.2026: «чтобы работал даже при такой настройке») — раньше
+ * там был один неподвижный кадр, и у людей с выключенными анимациями Windows глаз «стоял». Невидимый (скрыт по ширине, ниже экрана, вкладка скрыта) — цикл кадров стоит;
  * уснул и веко закрылось — 4 кадра/с вместо 60 (аудит 04.12.2026: глаз крутил 60 кадров/с и во сне, и вне экрана).
  * Цвета — токены --color-eye-* (theme.css), шрифт — --font-mono. Движок — lib/asciiEye.ts.
  */
@@ -116,15 +116,6 @@ export function EyeMark({ className = 'size-7' }: { className?: string }) {
     if (!canvas || !ctx) return
     const eye = new AsciiEye(ctx, readColors(), monoFont())
     const inst: Instance = { eye, canvas, visible: false }
-    // «уменьшить движение» — спокойный режим; настройку можно поменять, не перезагружая страницу
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const setCalm = () => {
-      eye.calm = motion.matches
-    }
-    setCalm()
-    if (eye.calm) eye.wakeNow() // без анимации открытия
-    motion.addEventListener('change', setCalm)
-
     const redraw = () => {
       eye.step(0, null, true, false)
       eye.draw()
@@ -167,7 +158,6 @@ export function EyeMark({ className = 'size-7' }: { className?: string }) {
       ro.disconnect()
       io.disconnect()
       mo.disconnect()
-      motion.removeEventListener('change', setCalm)
       canvas.removeEventListener('pointerdown', poke)
     }
   }, [])

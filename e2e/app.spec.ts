@@ -1454,21 +1454,26 @@ test('логотип — живой глаз из кода: рисуется, д
   expect(await bright()).toBeGreaterThan(open * 0.6)
 })
 
-test('логотип-глаз при «уменьшить движение» в системе: не стоит — следит за курсором (06.12.2026: у человека с выключенными анимациями Windows глаз «стоял»)', async ({ page, db, isMobile }) => {
-  test.skip(isMobile, 'курсор — компьютер')
+test('логотип-глаз при «уменьшить движение» в системе работает как обычно (владелец 06.12.2026: у человека с выключенными анимациями Windows глаз «стоял»)', async ({ page, db, isMobile }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 })
   await fakeSupabase(page, db)
   await page.goto('dashboard')
-  const eye = page.locator('[data-shot="topnav"] canvas:visible')
-  await expect(eye).toHaveCount(1)
+  const eye = page.locator('canvas[aria-hidden]:visible').first()
+  await expect(eye).toBeVisible()
   const snap = () => eye.evaluate((c: HTMLCanvasElement) => c.toDataURL())
-  // смотрит влево, потом вправо — кадры разные
+  // без курсора: символы бегут — кадры меняются сами
+  await page.waitForTimeout(800)
+  const a = await snap()
+  await page.waitForTimeout(400)
+  expect(await snap()).not.toBe(a)
+  if (isMobile) return
+  // и следит за курсором
   await page.mouse.move(0, 450, { steps: 4 })
-  await page.waitForTimeout(600)
+  await page.waitForTimeout(500)
   const left = await snap()
   await page.mouse.move(1439, 450, { steps: 4 })
-  await page.waitForTimeout(600)
+  await page.waitForTimeout(500)
   expect(await snap()).not.toBe(left)
 })
 

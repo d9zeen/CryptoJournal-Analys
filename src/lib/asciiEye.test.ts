@@ -83,32 +83,4 @@ describe('asciiEye', () => {
     expect(ctx.calls.text).toBeGreaterThan(0)
     expect(ctx.calls.text).toBeLessThan(open / 2)
   })
-
-  it('спокойный режим («уменьшить движение»): следит за курсором и моргает, но символы стоят и сам по сторонам не смотрит', () => {
-    const eye = new AsciiEye(fakeCtx(), C, 'monospace')
-    eye.resize(28)
-    eye.calm = true
-    eye.wakeNow()
-    const st = eye as unknown as { s: { gx: number; tex: number; open: number } }
-    // без курсора 10 с: взгляд прямо, узор символов не сдвинулся
-    let minOpen = 1
-    for (let i = 0; i < 300; i++) {
-      eye.step(1 / 30, null, true, false)
-      minOpen = Math.min(minOpen, st.s.open)
-    }
-    expect(Math.abs(st.s.gx)).toBeLessThan(0.02)
-    expect(st.s.tex).toBe(0)
-    // моргает сам (за 10 с — хотя бы раз)
-    expect(minOpen).toBeLessThan(0.3)
-    // курсор справа — смотрит туда
-    for (let i = 0; i < 120; i++) eye.step(1 / 60, { dx: 40, dy: 0 }, true, false)
-    expect(st.s.gx).toBeGreaterThan(0.15)
-  })
-
-  it('обычный режим: символы бегут', () => {
-    const eye = new AsciiEye(fakeCtx(), C, 'monospace')
-    eye.resize(28)
-    for (let i = 0; i < 30; i++) eye.step(1 / 30, null, true, false)
-    expect((eye as unknown as { s: { tex: number } }).s.tex).toBeGreaterThan(0.9)
-  })
 })

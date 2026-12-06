@@ -75,16 +75,8 @@ export class AsciiEye {
     dil: 0,
     nextLook: 1,
     t: 0,
-    /** время узора символов (бегут строки, «дождь»): в спокойном режиме стоит */
-    tex: 0,
     wake: 0,
   }
-  /**
-   * Спокойный режим («уменьшить движение» в системе, 06.12.2026): глаз живой — следит за курсором, моргает, щурится, засыпает,
-   * но символы не бегут и сам по сторонам не смотрит. Раньше при «уменьшить движении» был один неподвижный кадр —
-   * у людей с выключенными анимациями Windows глаз казался сломанным.
-   */
-  calm = false
 
   constructor(
     private ctx: CanvasRenderingContext2D,
@@ -152,13 +144,9 @@ export class AsciiEye {
   step(dt: number, gaze: Gaze, awake: boolean, near: boolean) {
     const s = this.s
     const t = (s.t += dt)
-    if (!this.calm) s.tex += dt
     if (gaze) {
       s.tx = (gaze.dx * this.asp()) / this.scale
       s.ty = gaze.dy / this.scale
-    } else if (this.calm) {
-      s.tx = 0
-      s.ty = 0
     } else if (t > s.nextLook) {
       s.tx = (Math.random() - 0.5) * 1.6
       s.ty = (Math.random() - 0.45) * 0.8
@@ -281,7 +269,7 @@ export class AsciiEye {
           if (d < IRIS) {
             const ang = Math.atan2(dy, dx)
             const r01 = (d - s.pupil) / (IRIS - s.pupil)
-            const fib = 0.5 + 0.5 * Math.sin(ang * 34 + s.tex * 0.12 + Math.sin(ang * 5 - s.tex * 0.25) * 1.6 + d * 12)
+            const fib = 0.5 + 0.5 * Math.sin(ang * 34 + s.t * 0.12 + Math.sin(ang * 5 - s.t * 0.25) * 1.6 + d * 12)
             b = 0.5 + 0.38 * fib + 0.25 * smooth(0.28, 0.08, r01) - 0.55 * smooth(0.8, 1, r01)
             color = r01 < 0.45 ? mix(c.irisCore, c.iris, smooth(0, 0.45, r01)) : mix(c.iris, c.irisEdge, smooth(0.45, 1, r01))
             color = mix(color, c.irisCore, fib * 0.12)
@@ -302,10 +290,10 @@ export class AsciiEye {
         if (b < 0.08) continue
         // живой код: символ меняется со временем, каждая строка — со своей скоростью и в свою сторону
         const n = DENSE.length
-        const glyph = DENSE[((Math.floor(s.tex * this.rowSpeed[row] * 0.6 + col * 1.7 + this.jitter[idx] * 9) % n) + n) % n]
+        const glyph = DENSE[((Math.floor(s.t * this.rowSpeed[row] * 0.6 + col * 1.7 + this.jitter[idx] * 9) % n) + n) % n]
         // «дождь» по столбцам
         const drop = this.rain[col]
-        const head = ((s.tex * drop.v + drop.p) % (rows + 24)) - 12
+        const head = ((s.t * drop.v + drop.p) % (rows + 24)) - 12
         const tail = head - row
         const lit = tail >= 0 && tail < drop.len ? 1 - tail / drop.len : 0
         const tone = lit > 0.8 ? mix(color, c.glint, iris ? 0.7 : 0.45) : color
