@@ -9,15 +9,15 @@ describe('тарифы', () => {
     expect(['free', 'pro', 'pro_plus'].map((p) => planInfo(p as 'free').connections)).toEqual([0, 1, 5])
     expect(['free', 'pro', 'pro_plus'].map((p) => planInfo(p as 'free').screenshots)).toEqual([2, 10, 10])
   })
-  it('цены: Pro $12, Pro Plus $19 в месяц; за 3 / 6 / 12 мес — скидка 5 / 10 / 15 %, до целого доллара', () => {
+  it('цены: Pro $12, Pro Plus $19 в месяц; за 3 / 6 / 12 мес — скидка 4 / 8 / 12 %, до целого доллара', () => {
     const pro = planInfo('pro'), plus = planInfo('pro_plus'), free = planInfo('free')
     expect([pro.price, plus.price, free.price]).toEqual([12, 19, 0])
-    expect([1, 3, 6, 12].map((m) => periodTotal(pro, m as 1))).toEqual([12, 34, 65, 122])
-    expect([1, 3, 6, 12].map((m) => periodTotal(plus, m as 1))).toEqual([19, 54, 103, 194])
-    expect(periodMonthly(pro, 12)).toBe(10.17)
-    expect(periodMonthly(plus, 12)).toBe(16.17)
+    expect([1, 3, 6, 12].map((m) => periodTotal(pro, m as 1))).toEqual([12, 35, 66, 127])
+    expect([1, 3, 6, 12].map((m) => periodTotal(plus, m as 1))).toEqual([19, 55, 105, 201])
+    expect(periodMonthly(pro, 12)).toBe(10.58)
+    expect(periodMonthly(plus, 12)).toBe(16.75)
     expect(periodMonthly(plus, 1)).toBe(19)
-    expect([periodSaving(pro, 12), periodSaving(plus, 12), periodSaving(plus, 1)]).toEqual([22, 34, 0])
+    expect([periodSaving(pro, 12), periodSaving(plus, 12), periodSaving(plus, 1)]).toEqual([17, 27, 0])
     expect([periodTotal(free, 12), periodMonthly(free, 3)]).toEqual([0, 0])
   })
   it('Polymarket — только Pro Plus; биржи и кошельки — с Pro', () => {

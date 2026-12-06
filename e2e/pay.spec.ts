@@ -23,18 +23,18 @@ test('«Купить» Pro Plus на год в USDC BNB Chain: точная су
   await page.locator('[data-plan="pro_plus"]').getByRole('button', { name: 'Купить' }).click()
   const dlg = page.getByRole('dialog', { name: 'Оформление подписки' })
   await dlg.getByRole('radio', { name: /12 месяцев/ }).click()
-  await expect(dlg).toContainText(/К оплате\s*194\s\$/)
+  await expect(dlg).toContainText(/К оплате\s*201\s\$/)
   // 4 способа: TRON USDT, BNB USDT, BNB USDC, Base USDC
   await expect(dlg.locator('[data-pay-method]')).toHaveCount(4)
   await expect(dlg.locator('[data-pay-tail-note]')).toContainText('без округления')
   await dlg.locator('[data-pay-method="bsc:USDC"]').click()
   await dlg.getByRole('button', { name: 'Перейти к оплате' }).click()
-  await expect(dlg.locator('[data-pay-amount]')).toContainText('194.0047')
+  await expect(dlg.locator('[data-pay-amount]')).toContainText('201.0047')
   await expect(dlg.locator('[data-pay-amount]')).toContainText('USDC')
   await expect(dlg.locator('[data-pay-address]')).toHaveText(EVM)
   await expect(dlg.locator(`[data-qr="${EVM}"]`)).toBeVisible()
   await expect(dlg).toContainText('Только в сети BNB Chain (BEP-20)')
-  await expect(dlg.locator('[data-pay-exact]')).toContainText('Отправите просто 194\u00a0USDC — подписка не включится сама')
+  await expect(dlg.locator('[data-pay-exact]')).toContainText('Отправите просто 201\u00a0USDC — подписка не включится сама')
   await expect(dlg).toContainText('Ждём перевод')
   expect(db.payCalls?.[0]).toMatchObject({ fn: 'create_invoice', body: { p_plan: 'pro_plus', p_months: 12, p_network: 'bsc', p_token: 'USDC' } })
   // сервер (pay-watcher) нашёл перевод и провёл счёт
@@ -68,7 +68,7 @@ test('«Ваша подписка» (настройки → «Тариф»): «�
   await expect(box.locator('[data-pay-history]')).toContainText('Pro Plus · 1 мес · 19.0047 USDT')
   await box.getByRole('button', { name: 'Продлить' }).click()
   const dlg = page.getByRole('dialog', { name: 'Оформление подписки' })
-  await expect(dlg).toContainText(/К оплате\s*194\s\$/) // по умолчанию — год
+  await expect(dlg).toContainText(/К оплате\s*201\s\$/) // по умолчанию — год
 })
 
 test('«Настройки → Тариф»: окно оплаты с QR не грузится, пока «Купить» не нажали (аудит 04.12.2026)', async ({ page, db }) => {
@@ -131,7 +131,7 @@ test('закрыл окно с открытым счётом — «Купить�
   await expect(dlg).toBeHidden()
   await buy.click()
   await expect(dlg.locator('[data-invoice="inv-1"]')).toBeVisible()
-  await expect(dlg.locator('[data-pay-amount]')).toContainText('194.0047')
+  await expect(dlg.locator('[data-pay-amount]')).toContainText('201.0047')
   expect((db.payCalls ?? []).filter((c) => c.fn === 'create_invoice')).toHaveLength(1)
 })
 

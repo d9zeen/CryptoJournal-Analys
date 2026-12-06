@@ -157,9 +157,9 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       const b = body() as Record<string, unknown>
       ;(db.payCalls ??= []).push({ fn: 'create_invoice', body: b })
       if (!db.pay?.enabled) return json({ message: 'PAY_DISABLED', code: 'P0001' }, 400)
-      // как plan_price в базе: Pro $12, Pro Plus $19; 3 / 6 / 12 мес — скидка 5 / 10 / 15 %, до целого доллара
+      // как plan_price в базе: Pro $12, Pro Plus $19; 3 / 6 / 12 мес — скидка 4 / 8 / 12 %, до целого доллара
       const months = Number(b.p_months)
-      const disc = { 1: 0, 3: 0.05, 6: 0.1, 12: 0.15 }[months as 1 | 3 | 6 | 12] ?? 0
+      const disc = { 1: 0, 3: 0.04, 6: 0.08, 12: 0.12 }[months as 1 | 3 | 6 | 12] ?? 0
       const price = Math.round((b.p_plan === 'pro' ? 12 : 19) * months * (1 - disc))
       const inv = {
         id: `inv-${(db.invoices ?? []).length + 1}`, plan: b.p_plan, months, network: b.p_network, token: b.p_token,

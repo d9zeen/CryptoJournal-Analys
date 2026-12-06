@@ -3,7 +3,7 @@ import { formatPlanPrice } from '@/lib/format'
 import { periodMonthly, periodSaving, periodTotal, type Months, type PlanInfo } from '@/lib/plans'
 
 /**
- * Цена тарифа в месяц за выбранный срок: «$10.17 / мес», ниже — «$122 за 12 месяцев · экономия $22» (за 1 месяц — «оплата помесячно»).
+ * Цена тарифа в месяц за выбранный срок: «$10.58 / мес», ниже — «$127 за 12 месяцев · экономия $17» (за 1 месяц — «оплата помесячно»).
  * center — по центру.
  */
 export function PlanPrice({ plan, months = 1, size = 'md', center = false }: { plan: PlanInfo; months?: Months; size?: 'md' | 'lg'; center?: boolean }) {
@@ -24,7 +24,7 @@ export function PlanPrice({ plan, months = 1, size = 'md', center = false }: { p
 }
 
 /**
- * «$122 за 12 месяцев · экономия $22» — экономия цветом данных. Перенос — только после «·» (аудит 04.12.2026: в узких карточках строка обрезалась):
+ * «$127 за 12 месяцев · экономия $17» — экономия цветом данных. Перенос — только после «·» (аудит 04.12.2026: в узких карточках строка обрезалась):
  * каждая половина неразрывная.
  */
 export function PeriodLine({ plan, months }: { plan: PlanInfo; months: Months }) {
