@@ -967,15 +967,15 @@ select pg_temp.expect_error($$select create_invoice('pro_plus', 1, 'tron', 'USDT
 select pg_temp.check(true, 'оплата выключена — счёт не создаётся');
 select pg_temp.expect_error($$update payment_settings set enabled = true$$, 'permission denied');
 select pg_temp.check(true, 'пользователь не включает оплату сам');
-select pg_temp.expect_error($$select admin_set_payment_settings('TXYZ', null, true)$$, 'NOT_ADMIN');
+select pg_temp.expect_error($$select admin_set_payment_settings('TXYZ', null, null, null, true)$$, 'NOT_ADMIN');
 select pg_temp.check(true, 'не админ не меняет кошельки');
 reset role;
 insert into admins (user_id) values ('bbbbbbbb-0000-0000-0000-000000000002') on conflict do nothing;
 set role authenticated;
 set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
-select pg_temp.expect_error($$select admin_set_payment_settings('not-an-address', null, true)$$, 'check constraint');
+select pg_temp.expect_error($$select admin_set_payment_settings('not-an-address', null, null, null, true)$$, 'check constraint');
 select pg_temp.check(true, 'кривой адрес TRON не сохраняется');
-select admin_set_payment_settings('TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', '0x1111111111111111111111111111111111111111', true);
+select admin_set_payment_settings('TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', '0x1111111111111111111111111111111111111111', null, null, true);
 select pg_temp.check((select enabled and evm_address like '0x1111%' from payment_settings), 'админ сохранил кошельки и включил оплату');
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
 select pg_temp.expect_error($$select create_invoice('pro_plus', 1, 'tron', 'USDC')$$, 'BAD_NETWORK');
@@ -1078,6 +1078,38 @@ values ('aaaaaaaa-0000-0000-0000-000000000001', 'pro', 1, 'base', 'USDT', 12.432
        ('bbbbbbbb-0000-0000-0000-000000000002', 'pro', 1, 'base', 'USDT', 13.4321, '0x1111111111111111111111111111111111111111');
 select pg_temp.check(pay_record_transfer('base', 'USDT', 'tx-amb', 0, '0xfrom', '0x1111111111111111111111111111111111111111', 12.9321, null) is null, 'подходят два счёта — не угадываем, ждёт админа');
 delete from payment_invoices where network = 'base' and token = 'USDT';
+-- 0034: USDT в TON, USDT / USDC в Solana
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
+select pg_temp.expect_error($select admin_set_payment_settings('TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', null, '0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe', null, true)$, 'check constraint');
+select pg_temp.check(true, 'адрес TON в виде raw 0:… не сохраняется (нужен дружелюбный UQ… / EQ…)');
+select pg_temp.expect_error($select admin_set_payment_settings('TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', null, null, '0x1111111111111111111111111111111111111111', true)$, 'check constraint');
+select pg_temp.check(true, 'кривой адрес Solana (0x…) не сохраняется');
+select admin_set_payment_settings('TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', '0x1111111111111111111111111111111111111111', 'UQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG', '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM', true);
+select pg_temp.check((select ton_address = 'UQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG' and sol_address = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM' from payment_settings), 'админ сохранил адреса TON и Solana');
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+select pg_temp.expect_error($select create_invoice('pro', 1, 'ton', 'USDC')$, 'BAD_NETWORK');
+select pg_temp.check(true, 'USDC в TON не принимаем');
+select pg_temp.expect_error($select create_invoice('pro', 1, 'polygon', 'USDT')$, 'BAD_NETWORK');
+select pg_temp.check(true, 'Polygon не принимаем');
+select (create_invoice('pro', 1, 'ton', 'USDT')).id as inv7 gset
+select (create_invoice('pro', 3, 'solana', 'USDC')).id as inv8 gset
+select (create_invoice('pro', 6, 'solana', 'USDT')).id as inv9 gset
+select pg_temp.check((select network = 'ton' and token = 'USDT' and address = 'UQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG' and amount > 12 and amount < 13 from payment_invoices where id = :'inv7'), 'счёт USDT · TON — на адрес TON владельца');
+select pg_temp.check((select network = 'solana' and token = 'USDC' and address = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM' and amount > 35 and amount < 36 from payment_invoices where id = :'inv8'), 'счёт USDC · Solana — на адрес Solana владельца');
+select pg_temp.check((select network = 'solana' and token = 'USDT' and address = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM' from payment_invoices where id = :'inv9'), 'счёт USDT · Solana — на тот же адрес Solana');
+select pg_temp.check((select (create_invoice('pro', 1, 'ton', 'USDT')).id) = :'inv7', 'TON: повторное нажатие — тот же счёт');
+reset role;
+select amount as amt7 from payment_invoices where id = :'inv7' gset
+select amount as amt8 from payment_invoices where id = :'inv8' gset
+select amount as amt9 from payment_invoices where id = :'inv9' gset
+select pg_temp.check(pay_record_transfer('ton', 'USDT', 'ton-tx-1', 0, '0:aaaa', 'UQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG', :'amt7', now()) = :'inv7', 'перевод USDT в TON с точной суммой оплачивает счёт');
+select pg_temp.check(pay_record_transfer('ton', 'USDT', 'ton-tx-1', 0, '0:aaaa', 'UQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG', :'amt7', now()) is null, 'тот же перевод TON второй раз — ничего');
+select pg_temp.check(pay_record_transfer('solana', 'USDC', 'sol-sig-1', 1, 'Sfrom', '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM', :'amt9', now()) is null, 'сумма счёта USDT, но пришёл USDC — не засчитывается');
+select pg_temp.check(pay_record_transfer('solana', 'USDC', 'sol-sig-2', 1, 'Sfrom', '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM', :'amt8', now()) = :'inv8', 'перевод USDC в Solana с точной суммой оплачивает счёт');
+select pg_temp.check(pay_record_transfer('solana', 'USDT', 'sol-sig-2', 0, 'Sfrom', '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM', :'amt9', now()) = :'inv9', 'та же подпись, другой mint (log_index 0) — отдельный перевод, счёт USDT оплачен');
+select pg_temp.check((select count(*) from payment_invoices where id in (:'inv7', :'inv8', :'inv9') and status = 'paid') = 3, 'все три счёта TON / Solana оплачены');
 -- гость не платит
 reset role;
 set role authenticated;
@@ -1089,7 +1121,7 @@ reset request.jwt.claims;
 reset role;
 delete from admins where user_id = 'bbbbbbbb-0000-0000-0000-000000000002';
 update profiles set plan = 'free', plan_until = null, plan_trial = false where id = 'aaaaaaaa-0000-0000-0000-000000000001';
-update payment_settings set enabled = false, tron_address = null, evm_address = null;
+update payment_settings set enabled = false, tron_address = null, evm_address = null, ton_address = null, sol_address = null;
 insert into admins (user_id) values ('aaaaaaaa-0000-0000-0000-000000000001') on conflict do nothing;
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';

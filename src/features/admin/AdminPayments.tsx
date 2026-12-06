@@ -1,5 +1,5 @@
 /**
- * Админка → «Оплата криптой» (0029): адреса кошельков владельца (TRON и 0x…) + «оплата включена»; последние счета;
+ * Админка → «Оплата криптой» (0029): адреса кошельков владельца (TRON, 0x…, TON, Solana — 0034) + «оплата включена»; последние счета;
  * переводы без счёта (человек ошибся в сумме) — выбрать его счёт и «Привязать» (admin_attach_transfer), тариф включится.
  */
 import { useEffect, useState, type FormEvent } from 'react'
@@ -20,6 +20,9 @@ type Orphan = { id: string; network: string; token: string; tx_hash: string; fro
 
 const TRON_RE = /^T[1-9A-HJ-NP-Za-km-z]{33}$/
 const EVM_RE = /^0x[0-9a-fA-F]{40}$/
+/** те же проверки, что в базе (0034): дружелюбный адрес TON и base58 Solana */
+const TON_RE = /^(EQ|UQ)[A-Za-z0-9_-]{46}$/
+const SOL_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 
 export function AdminPayments() {
   const t = useT()
@@ -28,6 +31,8 @@ export function AdminPayments() {
   const { data: settings } = usePaySettings()
   const [tron, setTron] = useState('')
   const [evm, setEvm] = useState('')
+  const [ton, setTon] = useState('')
+  const [sol, setSol] = useState('')
   const [enabled, setEnabled] = useState(false)
   const [status, setStatus] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
 
@@ -35,6 +40,8 @@ export function AdminPayments() {
     if (!settings) return
     setTron(settings.tron_address ?? '')
     setEvm(settings.evm_address ?? '')
+    setTon(settings.ton_address ?? '')
+    setSol(settings.sol_address ?? '')
     setEnabled(settings.enabled)
   }, [settings])
 
@@ -49,7 +56,7 @@ export function AdminPayments() {
 
   const save = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.rpc('admin_set_payment_settings', { p_tron: tron.trim(), p_evm: evm.trim(), p_enabled: enabled })
+      const { error } = await supabase.rpc('admin_set_payment_settings', { p_tron: tron.trim(), p_evm: evm.trim(), p_ton: ton.trim(), p_sol: sol.trim(), p_enabled: enabled })
       if (error) throw error
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['paySettings'] }),
@@ -67,10 +74,13 @@ export function AdminPayments() {
 
   const tronBad = tron.trim() !== '' && !TRON_RE.test(tron.trim())
   const evmBad = evm.trim() !== '' && !EVM_RE.test(evm.trim())
+  const tonBad = ton.trim() !== '' && !TON_RE.test(ton.trim())
+  const solBad = sol.trim() !== '' && !SOL_RE.test(sol.trim())
+  const bad = tronBad || evmBad || tonBad || solBad
 
   async function onSave(e: FormEvent) {
     e.preventDefault()
-    if (tronBad || evmBad) return
+    if (bad) return
     setStatus(null)
     try {
       await save.mutateAsync()
@@ -95,9 +105,11 @@ export function AdminPayments() {
           </div>
           <TextField label={a.tron} value={tron} onChange={(e) => setTron(e.target.value)} error={tronBad ? t.errors.invalidData : undefined} spellCheck={false} autoComplete="off" />
           <TextField label={a.evm} value={evm} onChange={(e) => setEvm(e.target.value)} error={evmBad ? t.errors.invalidData : undefined} spellCheck={false} autoComplete="off" />
+          <TextField label={a.ton} hint={a.tonHint} value={ton} onChange={(e) => setTon(e.target.value)} error={tonBad ? t.errors.invalidData : undefined} spellCheck={false} autoComplete="off" data-pay-field="ton" />
+          <TextField label={a.sol} hint={a.solHint} value={sol} onChange={(e) => setSol(e.target.value)} error={solBad ? t.errors.invalidData : undefined} spellCheck={false} autoComplete="off" data-pay-field="sol" />
           <Switch checked={enabled} onChange={setEnabled} label={a.enabled} />
           {status && <Alert tone={status.tone}>{status.text}</Alert>}
-          <Button type="submit" className="self-start" loading={save.isPending} disabled={tronBad || evmBad}>
+          <Button type="submit" className="self-start" loading={save.isPending} disabled={bad}>
             {a.save}
           </Button>
         </form>

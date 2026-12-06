@@ -65,7 +65,7 @@ test.describe('страница не шире окна', () => {
   })
 
   test('окно «Купить» и главная', async ({ page, db }) => {
-    db.pay = { tron_address: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE', evm_address: '0x1111111111111111111111111111111111111111', enabled: true }
+    db.pay = { tron_address: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE', evm_address: '0x1111111111111111111111111111111111111111', ton_address: 'UQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG', sol_address: '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM', enabled: true }
     await fakeSupabase(page, db)
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 })
@@ -77,6 +77,13 @@ test.describe('страница не шире окна', () => {
       const [d, s] = [(await dlg.boundingBox())!, (await dlg.locator('[data-periods]').boundingBox())!]
       expect(s.x, `срок ${width}`).toBeGreaterThanOrEqual(d.x)
       expect(s.x + s.width, `срок ${width}`).toBeLessThanOrEqual(d.x + d.width + 0.5)
+      // 0034: все 7 способов оплаты (с TON и Solana) — внутри окна по ширине
+      await expect(dlg.locator('[data-pay-method]')).toHaveCount(7)
+      for (const m of await dlg.locator('[data-pay-method]').all()) {
+        const b = (await m.boundingBox())!
+        expect(b.x, `способ оплаты ${width}`).toBeGreaterThanOrEqual(d.x)
+        expect(b.x + b.width, `способ оплаты ${width}`).toBeLessThanOrEqual(d.x + d.width + 0.5)
+      }
       await fits(page, `Купить ${width}`)
     }
   })

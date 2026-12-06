@@ -6,6 +6,8 @@ import { test, expect, fakeSupabase } from './fixtures'
 
 const TRON = 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE'
 const EVM = '0x1111111111111111111111111111111111111111'
+const TON = 'UQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG'
+const SOL = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
 
 test('оплата не включена — в окне «Купить» кнопка неактивна, «скоро»', async ({ page, db }) => {
   await fakeSupabase(page, db)
@@ -24,7 +26,7 @@ test('«Купить» Pro Plus на год в USDC BNB Chain: точная су
   const dlg = page.getByRole('dialog', { name: 'Оформление подписки' })
   await dlg.getByRole('radio', { name: /12 месяцев/ }).click()
   await expect(dlg).toContainText(/К оплате\s*201\s\$/)
-  // 4 способа: TRON USDT, BNB USDT, BNB USDC, Base USDC
+  // 4 способа: TRON USDT, BNB USDT, BNB USDC, Base USDC (адресов TON / Solana нет — их способов нет)
   await expect(dlg.locator('[data-pay-method]')).toHaveCount(4)
   await expect(dlg.locator('[data-pay-tail-note]')).toContainText('без округления')
   await dlg.locator('[data-pay-method="bsc:USDC"]').click()
@@ -146,6 +148,48 @@ test('гость демо: в окне «Купить» оплаты нет', as
   await expect(dlg).toContainText('Оплата — в своём аккаунте, не в демо.')
 })
 
+test('0034: USDT · TON и USDC · Solana — свой адрес и сеть; порядок способов', async ({ page, db }) => {
+  db.pay = { tron_address: TRON, evm_address: EVM, ton_address: TON, sol_address: SOL, enabled: true }
+  await fakeSupabase(page, db)
+  await page.goto('plans')
+  await page.locator('[data-plan="pro"]').getByRole('button', { name: 'Купить' }).click()
+  const dlg = page.getByRole('dialog', { name: 'Оформление подписки' })
+  await dlg.getByRole('radio', { name: /1 месяц/ }).click()
+  const methods = dlg.locator('[data-pay-method]')
+  await expect(methods).toHaveCount(7)
+  expect(await methods.evaluateAll((els) => els.map((e) => e.getAttribute('data-pay-method')))).toEqual(['tron:USDT', 'ton:USDT', 'solana:USDT', 'solana:USDC', 'bsc:USDT', 'bsc:USDC', 'base:USDC'])
+  await expect(dlg.locator('[data-pay-method="ton:USDT"]')).toHaveText('USDT · TON')
+  await dlg.locator('[data-pay-method="ton:USDT"]').click()
+  await dlg.getByRole('button', { name: 'Перейти к оплате' }).click()
+  await expect(dlg.locator('[data-pay-amount]')).toContainText('12.0047 USDT')
+  await expect(dlg.locator('[data-pay-address]')).toHaveText(TON)
+  await expect(dlg.locator(`[data-qr="${TON}"]`)).toBeVisible()
+  await expect(dlg).toContainText('Только в сети TON.')
+  expect(db.payCalls?.at(-1)).toMatchObject({ fn: 'create_invoice', body: { p_network: 'ton', p_token: 'USDT' } })
+})
+
+test('0034: USDC · Solana — адрес Solana; включён только TON — способов Solana нет', async ({ page, db }) => {
+  db.pay = { tron_address: null, evm_address: null, ton_address: null, sol_address: SOL, enabled: true }
+  await fakeSupabase(page, db)
+  await page.goto('plans?pay=pro')
+  const dlg = page.getByRole('dialog', { name: 'Оформление подписки' })
+  await dlg.getByRole('radio', { name: /1 месяц/ }).click()
+  await expect(dlg.locator('[data-pay-method]')).toHaveCount(2)
+  await dlg.locator('[data-pay-method="solana:USDC"]').click()
+  await dlg.getByRole('button', { name: 'Перейти к оплате' }).click()
+  await expect(dlg.locator('[data-pay-amount]')).toContainText('12.0047 USDC')
+  await expect(dlg.locator('[data-pay-address]')).toHaveText(SOL)
+  await expect(dlg).toContainText('Только в сети Solana.')
+
+  db.pay = { tron_address: null, evm_address: null, ton_address: TON, sol_address: null, enabled: true }
+  db.invoices = []
+  await page.goto('plans?pay=pro')
+  const dlg2 = page.getByRole('dialog', { name: 'Оформление подписки' })
+  await expect(dlg2.locator('[data-pay-method]')).toHaveCount(1)
+  await expect(dlg2.locator('[data-pay-method="ton:USDT"]')).toBeVisible()
+  await expect(dlg2.locator('[data-pay-method^="solana:"]')).toHaveCount(0)
+})
+
 test('админка: кривой адрес не сохраняется; сохранил кошельки; перевод без счёта — привязать к счёту', async ({ page, db }) => {
   db.isAdmin = true
   db.adminUsers = []
@@ -159,10 +203,16 @@ test('админка: кривой адрес не сохраняется; со�
   await expect(box.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
   await box.getByLabel('Адрес TRON (для USDT TRC-20)').fill(TRON)
   await box.getByLabel('Адрес 0x… (BNB Chain и Base)').fill(EVM)
+  await box.getByLabel('Адрес TON (для USDT)').fill('0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe')
+  await expect(box.getByRole('button', { name: 'Сохранить' })).toBeDisabled() // raw-адрес TON не годится: нужен UQ… / EQ…
+  await box.getByLabel('Адрес TON (для USDT)').fill(TON)
+  await box.getByLabel('Адрес Solana (USDT и USDC)').fill('0x' + '1'.repeat(40))
+  await expect(box.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+  await box.getByLabel('Адрес Solana (USDT и USDC)').fill(SOL)
   await box.locator('label').filter({ hasText: 'Оплата включена' }).click()
   await box.getByRole('button', { name: 'Сохранить' }).click()
   await expect(box.getByText('Сохранено')).toBeVisible()
-  expect(db.payCalls?.find((c) => c.fn === 'admin_set_payment_settings')?.body).toMatchObject({ p_tron: TRON, p_evm: EVM, p_enabled: true })
+  expect(db.payCalls?.find((c) => c.fn === 'admin_set_payment_settings')?.body).toMatchObject({ p_tron: TRON, p_evm: EVM, p_ton: TON, p_sol: SOL, p_enabled: true })
   const orphans = page.locator('[data-admin-orphans]')
   await expect(orphans).toContainText('19 USDT')
   await orphans.getByRole('button', { name: 'Привязать' }).click()

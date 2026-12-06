@@ -36,7 +36,7 @@ export type FakeDb = {
   trading?: Row
   profilePatches?: Row[]
   /** оплата криптой (0029): адреса кошельков владельца, счета, переводы без счёта; payCalls — вызовы create_invoice / admin_* */
-  pay?: { tron_address: string | null; evm_address: string | null; enabled: boolean }
+  pay?: { tron_address: string | null; evm_address: string | null; ton_address?: string | null; sol_address?: string | null; enabled: boolean }
   invoices?: Row[]
   orphans?: Row[]
   payCalls?: { fn: string; body: Record<string, unknown> }[]
@@ -163,7 +163,7 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       const price = Math.round((b.p_plan === 'pro' ? 12 : 19) * months * (1 - disc))
       const inv = {
         id: `inv-${(db.invoices ?? []).length + 1}`, plan: b.p_plan, months, network: b.p_network, token: b.p_token,
-        amount: (price + 0.0047).toFixed(6), address: b.p_network === 'tron' ? db.pay.tron_address : db.pay.evm_address,
+        amount: (price + 0.0047).toFixed(6), address: ({ tron: db.pay.tron_address, ton: db.pay.ton_address, solana: db.pay.sol_address } as Record<string, string | null | undefined>)[b.p_network as string] ?? db.pay.evm_address,
         status: 'pending', created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 3600_000).toISOString(), paid_at: null, tx_hash: null, paid_until: null,
       }
       ;(db.invoices ??= []).push(inv)
@@ -173,7 +173,7 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
     if (path.endsWith('/rpc/admin_set_payment_settings') || path.endsWith('/rpc/admin_attach_transfer')) {
       const b = body() as Record<string, unknown>
       ;(db.payCalls ??= []).push({ fn: path.split('/').pop()!, body: b })
-      if (path.endsWith('settings')) db.pay = { tron_address: (b.p_tron as string) || null, evm_address: (b.p_evm as string) || null, enabled: Boolean(b.p_enabled) }
+      if (path.endsWith('settings')) db.pay = { tron_address: (b.p_tron as string) || null, evm_address: (b.p_evm as string) || null, ton_address: (b.p_ton as string) || null, sol_address: (b.p_sol as string) || null, enabled: Boolean(b.p_enabled) }
       return json(null)
     }
     if (path.endsWith('/rpc/admin_list_users')) return db.isAdmin ? json(db.adminUsers ?? []) : json({ message: 'NOT_ADMIN', code: '42501' }, 403)

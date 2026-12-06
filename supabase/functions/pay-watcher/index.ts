@@ -4,14 +4,14 @@
  * Кто вызывает: только база (pg_cron cj-pay каждую минуту → public.dispatch_pay_watch → pg_net, и только пока есть открытые счета)
  * с секретом cj_sync_secret из Vault в заголовке x-sync-secret. Из браузера — 403 (verify_jwt = false).
  *
- * За запуск: какие сети и адреса смотреть (pay_watch_targets) → входящие переводы с прошлого раза (watch.ts: TronGrid, PublicNode)
+ * За запуск: какие сети и адреса смотреть (pay_watch_targets) → входящие переводы с прошлого раза (watch.ts: TronGrid, PublicNode EVM / Solana, toncenter)
  * → каждый в pay_record_transfer: сумма совпала со счётом — тариф включается / продлевается сам; нет — перевод ждёт админа.
  * Ошибка сети — курсор не двигается, следующий запуск попробует снова (переводы не теряются).
  * { check: true } — проверка контрактов (symbol / decimals) и доступа к сетям, для выкладки.
  * Выкладка: Supabase → Edge Functions → pay-watcher (index.ts + watch.ts), verify_jwt = false.
  */
 import { createClient } from 'jsr:@supabase/supabase-js@2'
-import { CONTRACTS, RPC, TRONGRID, scanEvm, scanTron, type Fetch, type Net, type Token, type Transfer } from './watch.ts'
+import { CONTRACTS, RPC, SOLANA_RPC, TONCENTER, scanEvm, scanSolana, scanTon, scanTron, tonRaw, type Fetch, type Net, type Token, type Transfer } from './watch.ts'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const f: Fetch = (url, init) => fetch(url, init)
@@ -58,6 +58,49 @@ Deno.serve(async (req) => {
     } catch (e) {
       out['scan:tron'] = { error: String(e) }
     }
+
+    // 0034: USDT в TON — метаданные jetton master у toncenter (symbol USD₮, decimals 6), raw-адрес совпадает с ожидаемым
+    const pause = () => new Promise((r) => setTimeout(r, 1100)) // toncenter без ключа: 1 запрос в секунду
+    try {
+      const r = await fetch(`${TONCENTER}/jetton/masters?address=${CONTRACTS.ton.USDT}&limit=1`, { headers: { Accept: 'application/json' } })
+      const j = (await r.json()) as {
+        jetton_masters?: { address: string; jetton_content?: { decimals?: string } }[]
+        metadata?: Record<string, { token_info?: { symbol?: string }[] }>
+      }
+      const m = j.jetton_masters?.[0]
+      out['ton:USDT'] = {
+        symbol: m ? j.metadata?.[m.address]?.token_info?.[0]?.symbol : null,
+        decimals: m?.jetton_content?.decimals != null ? Number(m.jetton_content.decimals) : null,
+        raw: m?.address ?? null,
+        rawMatches: m ? tonRaw(m.address) === '0:B113A994B5024A16719F69139328EB759596C38A25F59028B146FECDC3621DFE' : false,
+      }
+    } catch (e) {
+      out['ton:USDT'] = { error: String(e) }
+    }
+    await pause()
+    try {
+      const r = await scanTon(f, typeof body.ton === 'string' ? body.ton : 'UQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJKZ', null)
+      out['scan:ton'] = { transfers: r.transfers.length, cursor: r.cursor }
+    } catch (e) {
+      out['scan:ton'] = { error: String(e) }
+    }
+
+    // 0034: mint-адреса Solana — счёт программы токенов, decimals 6 (getTokenSupply у PublicNode без ключа закрыт — берём getAccountInfo)
+    for (const [tok, mint] of Object.entries(CONTRACTS.solana)) {
+      try {
+        const r = await fetch(SOLANA_RPC, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getAccountInfo', params: [mint, { encoding: 'jsonParsed' }] }) })
+        const v = ((await r.json()) as { result?: { value?: { owner?: string; data?: { parsed?: { type?: string; info?: { decimals?: number; supply?: string } } } } } }).result?.value
+        out[`solana:${tok}`] = { type: v?.data?.parsed?.type ?? null, decimals: v?.data?.parsed?.info?.decimals ?? null, program: v?.owner ?? null, supply: v?.data?.parsed?.info?.supply ?? null }
+      } catch (e) {
+        out[`solana:${tok}`] = { error: String(e) }
+      }
+    }
+    try {
+      const r = await scanSolana(f, typeof body.sol === 'string' ? body.sol : '6KRpM1HbVNCjGJ1j8mq5ZXyBiwYwKPXGtBRR6dvr7XwV', ['USDT', 'USDC'], null)
+      out['scan:solana'] = { transfers: r.transfers.length, cursor: r.cursor }
+    } catch (e) {
+      out['scan:solana'] = { error: String(e) }
+    }
     return json(out)
   }
 
@@ -78,7 +121,14 @@ Deno.serve(async (req) => {
       // курсор старше 3 часов — смотрим заново с двух часов назад (счёт живёт час, старьё не нужно)
       const stale = !cur || Date.now() - Date.parse(cur.updated_at as string) > 3 * 3600_000
       const prev = stale ? null : (cur!.cursor as string)
-      const r = g.network === 'tron' ? await scanTron(f, g.address, prev) : await scanEvm(f, g.network, g.address, [...g.tokens], prev)
+      const r =
+        g.network === 'tron'
+          ? await scanTron(f, g.address, prev)
+          : g.network === 'ton'
+            ? await scanTon(f, g.address, prev)
+            : g.network === 'solana'
+              ? await scanSolana(f, g.address, [...g.tokens], prev)
+              : await scanEvm(f, g.network, g.address, [...g.tokens], prev)
       let paid = 0
       for (const t of r.transfers as Transfer[]) {
         const { data: inv, error: e } = await admin.rpc('pay_record_transfer', {

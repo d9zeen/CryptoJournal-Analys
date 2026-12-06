@@ -8,17 +8,22 @@ import { useAuth } from '@/features/auth/AuthProvider'
 import type { Plan } from '@/types/db'
 import type { Months } from '@/lib/plans'
 
-export type PayNetwork = 'tron' | 'bsc' | 'base'
+export type PayNetwork = 'tron' | 'bsc' | 'base' | 'ton' | 'solana'
 export type PayToken = 'USDT' | 'USDC'
-/** сеть + монета, которые принимаем (так же проверяет create_invoice в базе) */
-export const PAY_METHODS: { network: PayNetwork; token: PayToken; evm: boolean }[] = [
-  { network: 'tron', token: 'USDT', evm: false },
-  { network: 'bsc', token: 'USDT', evm: true },
-  { network: 'bsc', token: 'USDC', evm: true },
-  { network: 'base', token: 'USDC', evm: true },
+/** какой адрес владельца нужен способу (колонка payment_settings) */
+export type PayAddressKey = 'tron_address' | 'evm_address' | 'ton_address' | 'sol_address'
+/** сеть + монета, которые принимаем (так же проверяет create_invoice в базе, 0034), в порядке показа */
+export const PAY_METHODS: { network: PayNetwork; token: PayToken; address: PayAddressKey }[] = [
+  { network: 'tron', token: 'USDT', address: 'tron_address' },
+  { network: 'ton', token: 'USDT', address: 'ton_address' },
+  { network: 'solana', token: 'USDT', address: 'sol_address' },
+  { network: 'solana', token: 'USDC', address: 'sol_address' },
+  { network: 'bsc', token: 'USDT', address: 'evm_address' },
+  { network: 'bsc', token: 'USDC', address: 'evm_address' },
+  { network: 'base', token: 'USDC', address: 'evm_address' },
 ]
 
-export type PaySettings = { tron_address: string | null; evm_address: string | null; enabled: boolean }
+export type PaySettings = Record<PayAddressKey, string | null> & { enabled: boolean }
 export type Invoice = {
   id: string
   plan: Exclude<Plan, 'free'>
@@ -38,7 +43,7 @@ export type Invoice = {
 
 /** какие способы сейчас доступны: оплата включена и есть адрес нужной сети */
 export const availableMethods = (s: PaySettings | null | undefined) =>
-  !s?.enabled ? [] : PAY_METHODS.filter((m) => (m.evm ? Boolean(s.evm_address) : Boolean(s.tron_address)))
+  !s?.enabled ? [] : PAY_METHODS.filter((m) => Boolean(s[m.address]))
 
 export function usePaySettings() {
   const { user } = useAuth()
@@ -47,9 +52,12 @@ export function usePaySettings() {
     enabled: Boolean(user),
     staleTime: 60_000,
     queryFn: async () => {
-      const { data, error } = await supabase.from('payment_settings').select('tron_address, evm_address, enabled').maybeSingle()
-      if (error) return null // миграция ещё не применена — оплаты нет
-      return data as PaySettings | null
+      const { data, error } = await supabase.from('payment_settings').select('tron_address, evm_address, ton_address, sol_address, enabled').maybeSingle()
+      if (!error) return data as PaySettings | null
+      // 0034 ещё не применена (нет колонок TON / Solana) — прежние сети работают как раньше
+      const old = await supabase.from('payment_settings').select('tron_address, evm_address, enabled').maybeSingle()
+      if (old.error || !old.data) return null // 0029 не применена — оплаты нет
+      return { ...(old.data as Pick<PaySettings, 'tron_address' | 'evm_address' | 'enabled'>), ton_address: null, sol_address: null }
     },
   })
 }
