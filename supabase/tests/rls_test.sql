@@ -986,8 +986,8 @@ select (create_invoice('pro_plus', 1, 'tron', 'USDT')).id as inv1 \gset
 select pg_temp.check((select amount > 19 and amount < 20 and address = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t' and status = 'pending' from payment_invoices where id = :'inv1'), 'счёт: Pro Plus на месяц — 19,xxxx USDT на адрес TRON владельца');
 select pg_temp.check((select (create_invoice('pro_plus', 1, 'tron', 'USDT')).id) = :'inv1', 'повторное нажатие — тот же счёт');
 select (create_invoice('pro', 12, 'bsc', 'USDC')).id as inv2 \gset
-select pg_temp.check((select amount > 122 and amount < 123 and address like '0x1111%' from payment_invoices where id = :'inv2'), 'Pro на год: 122,xxxx USDC на EVM-адрес (12 × 12 − 15 %)');
-select pg_temp.check(plan_price('pro', 3) = 34 and plan_price('pro', 6) = 65 and plan_price('pro_plus', 3) = 54 and plan_price('pro_plus', 6) = 103 and plan_price('pro_plus', 12) = 194, 'цены за 3 / 6 / 12 мес — как на сайте (periodTotal)');
+select pg_temp.check((select amount > 127 and amount < 128 and address like '0x1111%' from payment_invoices where id = :'inv2'), 'Pro на год: 127,xxxx USDC на EVM-адрес (12 × 12 − 12 %)');
+select pg_temp.check(plan_price('pro', 1) = 12 and plan_price('pro', 3) = 35 and plan_price('pro', 6) = 66 and plan_price('pro', 12) = 127 and plan_price('pro_plus', 3) = 55 and plan_price('pro_plus', 6) = 105 and plan_price('pro_plus', 12) = 201, 'цены за 3 / 6 / 12 мес — как на сайте (periodTotal)');
 select pg_temp.expect_error($$select create_invoice('pro', 2, 'tron', 'USDT')$$, 'BAD_PLAN');
 select pg_temp.check(true, 'срок 2 месяца не продаётся');
 select pg_temp.expect_error($$insert into payment_invoices (plan, months, network, token, amount, address) values ('pro_plus', 12, 'tron', 'USDT', 0.01, 'x')$$, 'permission denied');
@@ -1035,7 +1035,7 @@ select amount as amt3 from payment_invoices where id = :'inv3' \gset
 select pay_record_transfer('tron', 'USDT', 'tx-3', 0, 'Tfrom', 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', :'amt3', now());
 select pg_temp.check((select plan_until between now() + interval '58 days' and now() + interval '63 days' from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'продление: ещё месяц к концу срока');
 -- не та сумма — перевод ждёт админа; админ привязывает — тариф включается
-select pg_temp.check(pay_record_transfer('bsc', 'USDC', 'tx-2', 5, '0xfrom', '0x1111111111111111111111111111111111111111', 122, null) is null, 'ровно 122 вместо 122,xxxx — счёт не найден');
+select pg_temp.check(pay_record_transfer('bsc', 'USDC', 'tx-2', 5, '0xfrom', '0x1111111111111111111111111111111111111111', 127, null) is null, 'ровно 127 вместо 127,xxxx — счёт не найден');
 select pg_temp.check((select count(*) from payment_transfers where tx_hash = 'tx-2' and invoice_id is null) = 1, 'перевод без счёта сохранён для админа');
 select pg_temp.check(pay_record_transfer('bsc', 'USDC', 'tx-9', 0, '0xfrom', '0x2222222222222222222222222222222222222222', (select amount from payment_invoices where id = :'inv2'), null) is null, 'сумма та, но на чужой адрес — не засчитывается');
 select id as tr2 from payment_transfers where tx_hash = 'tx-2' \gset

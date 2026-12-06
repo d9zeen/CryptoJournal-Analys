@@ -1,5 +1,5 @@
 /**
- * Тарифы (сетка ноября 2026; цены и сроки — 30.11.2026, владелец: Pro $12, Pro Plus $19, сроки 1 / 3 / 6 / 12 мес со скидкой 0 / 5 / 10 / 15 %).
+ * Тарифы (сетка ноября 2026; цены и сроки — 30.11.2026, владелец: Pro $12, Pro Plus $19, сроки 1 / 3 / 6 / 12 мес; скидка за срок 0 / 4 / 8 / 12 % — владелец 06.12.2026, было 0 / 5 / 10 / 15 %).
  * Оплата — криптой на кошелёк владельца (0029, features/pay; цена за срок — та же формула в базе plan_price); админ тоже выдаёт тариф (на 1, 3, 6, 12 мес или бессрочно). Те же правила проверяет база (0016):
  * лимит сделок — plan_trade_limit, подключения — connection_plan_ok + plan_connection_limit (add_exchange_connection,
  * connection_active), скриншоты — plan_screenshot_limit, синхронизация на сервере — dispatch_sync (только Pro Plus).
@@ -34,12 +34,12 @@ export const MAIN_PLAN: Plan = 'pro_plus'
 
 export const planInfo = (plan: Plan | undefined): PlanInfo => PLANS.find((p) => p.id === plan) ?? PLANS[0]
 
-/** Сроки подписки и скидка за срок (владелец 30.11.2026: «на год, как обычно, скидка, допустим, 15 %») */
+/** Сроки подписки и скидка за срок (владелец 06.12.2026: 3 / 6 / 12 мес — 4 / 8 / 12 %; в базе — plan_price, 0033) */
 export const PERIODS = [
   { months: 1, discount: 0 },
-  { months: 3, discount: 0.05 },
-  { months: 6, discount: 0.1 },
-  { months: 12, discount: 0.15 },
+  { months: 3, discount: 0.04 },
+  { months: 6, discount: 0.08 },
+  { months: 12, discount: 0.12 },
 ] as const
 export type Months = (typeof PERIODS)[number]['months']
 /** Какой срок выбран, когда человек открыл тарифы: год — самая выгодная цена в месяц */
@@ -47,12 +47,12 @@ export const DEFAULT_MONTHS: Months = 12
 
 export const periodDiscount = (months: Months): number => PERIODS.find((x) => x.months === months)?.discount ?? 0
 
-/** Сколько платить за весь срок: цена × месяцы со скидкой, до целого доллара ($12 → 3 мес $34, 6 мес $65, год $122) */
+/** Сколько платить за весь срок: цена × месяцы со скидкой, до целого доллара ($12 → 3 мес $35, 6 мес $66, год $127) */
 export function periodTotal(p: PlanInfo, months: Months): number {
   return p.price === 0 ? 0 : Math.round(p.price * months * (1 - periodDiscount(months)))
 }
 
-/** Цена в месяц при оплате за срок (до цента): $122 за год → $10,17 */
+/** Цена в месяц при оплате за срок (до цента): $127 за год → $10,58 */
 export function periodMonthly(p: PlanInfo, months: Months): number {
   return Math.round((periodTotal(p, months) / months) * 100) / 100
 }

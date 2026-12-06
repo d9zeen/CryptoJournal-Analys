@@ -638,9 +638,9 @@ test('вкладка «Подписка»: карточки как на глав
   await expect(page.getByRole('heading', { name: 'Тарифы' })).toBeVisible()
   const card = (id: string) => page.locator(`[data-plan="${id}"]`)
   for (const id of ['free', 'pro', 'pro_plus']) await expect(card(id)).toBeVisible()
-  // срок по умолчанию — год: цена в месяц со скидкой 15 % и сумма за год
-  await expect(card('pro_plus').locator('[data-price]')).toContainText(/16,17\s\$/)
-  await expect(card('pro_plus').locator('[data-period-line]')).toContainText(/194\s\$ за 12 месяцев · экономия 34\s\$/)
+  // срок по умолчанию — год: цена в месяц со скидкой 12 % и сумма за год
+  await expect(card('pro_plus').locator('[data-price]')).toContainText(/16,75\s\$/)
+  await expect(card('pro_plus').locator('[data-period-line]')).toContainText(/201\s\$ за 12 месяцев · экономия 27\s\$/)
   await page.getByRole('radiogroup', { name: 'Срок подписки' }).first().getByRole('radio', { name: /1 месяц/ }).click()
   await expect(card('pro').locator('[data-price]')).toHaveText(/^12\s\$/)
   await expect(card('pro').locator('[data-period-line]')).toContainText('оплата помесячно')
@@ -653,10 +653,10 @@ test('вкладка «Подписка»: карточки как на глав
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText('Pro Plus')
   await expect(dialog).toContainText(/К оплате\s*19\s\$/)
-  // срок можно поменять прямо в окне: 12 мес — 194 $, экономия 34 $
+  // срок можно поменять прямо в окне: 12 мес — 201 $, экономия 27 $
   await dialog.getByRole('radio', { name: /12 месяцев/ }).click()
-  await expect(dialog).toContainText(/К оплате\s*194\s\$/)
-  await expect(dialog).toContainText(/Экономия\s*34\s\$/)
+  await expect(dialog).toContainText(/К оплате\s*201\s\$/)
+  await expect(dialog).toContainText(/Экономия\s*27\s\$/)
   // оплаты на сайте ещё нет: кнопка неактивна, честно «скоро»; про администратора не пишем
   await expect(dialog.getByRole('button', { name: 'Перейти к оплате' })).toBeDisabled()
   await expect(dialog).toContainText('Оплата на сайте появится совсем скоро')
@@ -896,15 +896,15 @@ test('тарифы на главной: вперёд выходит карточ
   // срок подписки (30.11.2026): по умолчанию год — цена в месяц со скидкой и сумма за год; 1 месяц — полная цена; 3 месяца — сумма за 3
   const periods = page.getByRole('radiogroup', { name: 'Срок подписки' })
   await expect(periods.getByRole('radio', { name: /12 месяцев/ })).toHaveAttribute('aria-checked', 'true')
-  await expect(card('pro_plus').locator('[data-price]')).toContainText(/16,17\s\$/)
-  await expect(card('pro_plus').locator('[data-period-line]')).toContainText(/194\s\$ за 12 месяцев · экономия 34\s\$/)
+  await expect(card('pro_plus').locator('[data-price]')).toContainText(/16,75\s\$/)
+  await expect(card('pro_plus').locator('[data-period-line]')).toContainText(/201\s\$ за 12 месяцев · экономия 27\s\$/)
   await periods.getByRole('radio', { name: /1 месяц/ }).click()
   await expect(card('pro_plus').locator('[data-price]')).toContainText(/19\s\$/)
   await expect(card('pro').locator('[data-period-line]')).toContainText('оплата помесячно')
   // стрелка вправо — следующий срок (3 месяца)
   await page.keyboard.press('ArrowRight')
   await expect(periods.getByRole('radio', { name: /3 месяца/ })).toHaveAttribute('aria-checked', 'true')
-  await expect(card('pro').locator('[data-period-line]')).toContainText(/34\s\$ за 3 месяца · экономия 2\s\$/)
+  await expect(card('pro').locator('[data-period-line]')).toContainText(/35\s\$ за 3 месяца · экономия 1\s\$/)
   // у Basic строка срока пустая, но той же высоты — карточки ровные
   await expect(card('free').locator('[data-period-line]')).toHaveText('\u00a0')
 })
@@ -1452,6 +1452,29 @@ test('логотип — живой глаз из кода: рисуется, д
   await page.mouse.move(300, 600)
   await page.clock.runFor(800)
   expect(await bright()).toBeGreaterThan(open * 0.6)
+})
+
+test('логотип-глаз при «уменьшить движение» в системе работает как обычно (владелец 06.12.2026: у человека с выключенными анимациями Windows глаз «стоял»)', async ({ page, db, isMobile }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 })
+  await fakeSupabase(page, db)
+  await page.goto('dashboard')
+  const eye = page.locator('canvas[aria-hidden]:visible').first()
+  await expect(eye).toBeVisible()
+  const snap = () => eye.evaluate((c: HTMLCanvasElement) => c.toDataURL())
+  // без курсора: символы бегут — кадры меняются сами
+  await page.waitForTimeout(800)
+  const a = await snap()
+  await page.waitForTimeout(400)
+  expect(await snap()).not.toBe(a)
+  if (isMobile) return
+  // и следит за курсором
+  await page.mouse.move(0, 450, { steps: 4 })
+  await page.waitForTimeout(500)
+  const left = await snap()
+  await page.mouse.move(1439, 450, { steps: 4 })
+  await page.waitForTimeout(500)
+  expect(await snap()).not.toBe(left)
 })
 
 test('логотип-глаз: вне экрана цикл кадров стоит, появился — снова рисует (аудит 04.12.2026)', async ({ page, db }) => {
