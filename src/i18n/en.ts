@@ -192,6 +192,16 @@ export const en: Dict = {
     count: 'Trades: {n}',
     openCount: 'open: {n}',
     totalPnl: 'Realized PnL',
+    market: {
+      label: 'Market',
+      all: 'All',
+      futures: 'Futures',
+      option: 'Options',
+      spot: 'Spot',
+      prediction: 'Predictions',
+      empty: 'No {market} trades in this period.',
+      showAll: 'Show all markets',
+    },
     filters: {
       exchange: 'Exchange',
       side: 'Side',

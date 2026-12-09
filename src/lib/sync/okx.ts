@@ -2,14 +2,18 @@
  * OKX API v5 → сделки. Источник — /api/v5/account/positions-history (закрытые позиции за 3 месяца):
  * одна запись = одна позиция с ценами входа / выхода, PnL, комиссиями и фандингом от биржи.
  * Размер — в контрактах: стоимость контракта (ctVal) берём из списка инструментов (/api/v5/public/instruments).
- * Только бессрочные контракты (SWAP). Регион ключа (общий, Европа, США) подбирает подпись (callExchange).
+ * Бессрочные (SWAP) и срочные (FUTURES, BTC-USDT-261225) контракты. У истёкшего срочного контракта в списке инструментов уже нет —
+ * стоимость контракта берём у бессрочного той же пары (BTC-USDT-SWAP: у OKX они одинаковые).
+ * Опционы OKX — расчёт в монете (BTC-USD), без цены монеты в долларах их не перевести — пока не берём.
+ * Регион ключа (общий, Европа, США) подбирает подпись (callExchange).
  */
 import { round, type MarketType, type Side } from '@/lib/calc/trade'
 import type { ImportedTrade } from '@/lib/import/types'
 import { DAY, ExchangeError, clampLeverage, num, plainSymbol, uidOf, type CexCall, type CexModule, type KeyInfo } from './cex'
 
 export type OkxPosition = {
-  instId: string // BTC-USDT-SWAP
+  instId: string // BTC-USDT-SWAP, BTC-USDT-261225
+  instType?: string // SWAP / FUTURES
   posId: string
   direction: string // long / short
   type: string // 1 — частично, 2 — полностью, 3 — ликвидация, 4 — частичная ликвидация, 5 — ADL
@@ -26,6 +30,20 @@ export type OkxPosition = {
 }
 
 export type OkxInstrument = { instId: string; ctVal: string; ctType: string }
+
+/** Тикер сделки: BTC-USDT-SWAP → BTCUSDT, срочный BTC-USDT-261225 → BTCUSDT-261225 (дата остаётся — иначе не отличить от бессрочного) */
+export function okxSymbol(instId: string): string {
+  const m = /^(.+)-(\d{6})$/.exec(instId.toUpperCase())
+  return m ? `${plainSymbol(m[1])}-${m[2]}` : plainSymbol(instId)
+}
+
+/** Инструмент позиции: свой; срочный истёкший — бессрочный той же пары (BTC-USDT-261225 → BTC-USDT-SWAP) */
+export function okxInstrumentFor(instId: string, instruments: Map<string, OkxInstrument>): OkxInstrument | undefined {
+  const own = instruments.get(instId)
+  if (own) return own
+  const m = /^([A-Z0-9]+-[A-Z0-9_]+)-\d{6}$/.exec(instId)
+  return m ? instruments.get(`${m[1]}-SWAP`) : undefined
+}
 
 type OkxReply<T> = { code: string; msg: string; data?: T[] }
 
@@ -67,7 +85,7 @@ export function okxPositionToTrade(p: OkxPosition, inst: OkxInstrument | undefin
   return {
     exchange: 'okx',
     market_type: market,
-    symbol: plainSymbol(p.instId),
+    symbol: okxSymbol(p.instId),
     side,
     entry_at: new Date(opened ?? closed).toISOString(),
     exit_at: new Date(closed).toISOString(),
@@ -94,18 +112,30 @@ const PAGE = 100
 
 /** Закрытые позиции с from по to: страницы по 100 от новых к старым (after = uTime последней) */
 export async function fetchOkxTrades(call: CexCall, from: number, to: number): Promise<ImportedTrade[]> {
-  const instruments = new Map((await okxGet<OkxInstrument>(call, '/api/v5/public/instruments', { instType: 'SWAP' })).map((i) => [i.instId, i]))
+  const swaps = await okxGet<OkxInstrument>(call, '/api/v5/public/instruments', { instType: 'SWAP' })
+  // срочные: список не ответил — не беда, стоимость контракта возьмём у бессрочного
+  const futures = await okxGet<OkxInstrument>(call, '/api/v5/public/instruments', { instType: 'FUTURES' }).catch(() => [] as OkxInstrument[])
+  const instruments = new Map([...swaps, ...futures].map((i) => [i.instId, i]))
   const out: ImportedTrade[] = []
-  let after = String(to)
-  for (let page = 0; page < 200; page++) {
-    const list = await okxGet<OkxPosition>(call, '/api/v5/account/positions-history', { instType: 'SWAP', limit: PAGE, after })
-    for (const p of list) {
-      const t = (num(p.uTime) ?? 0) >= from ? okxPositionToTrade(p, instruments.get(p.instId)) : null
-      if (t) out.push(t)
+  for (const instType of ['SWAP', 'FUTURES'] as const) {
+    let after = String(to)
+    for (let page = 0; page < 200; page++) {
+      let list: OkxPosition[]
+      try {
+        list = await okxGet<OkxPosition>(call, '/api/v5/account/positions-history', { instType, limit: PAGE, after })
+      } catch (e) {
+        // срочные не ответили — бессрочные уже есть, не роняем синхронизацию
+        if (instType === 'FUTURES') break
+        throw e
+      }
+      for (const p of list) {
+        const t = (num(p.uTime) ?? 0) >= from ? okxPositionToTrade(p, okxInstrumentFor(p.instId, instruments)) : null
+        if (t) out.push(t)
+      }
+      const oldest = Math.min(...list.map((p) => num(p.uTime) ?? Infinity))
+      if (list.length < PAGE || !Number.isFinite(oldest) || oldest < from || String(oldest) === after) break
+      after = String(oldest)
     }
-    const oldest = Math.min(...list.map((p) => num(p.uTime) ?? Infinity))
-    if (list.length < PAGE || !Number.isFinite(oldest) || oldest < from || String(oldest) === after) break
-    after = String(oldest)
   }
   return out
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { baseCoin, coinKey, quoteCoin } from './coin'
+import { baseCoin, coinKey, optionDateLabel, quoteCoin } from './coin'
 
 describe('baseCoin — монета из тикера пары', () => {
   it.each([
@@ -53,5 +53,15 @@ describe('опционы Bybit', () => {
     expect(coinKey('TON-27DEC24-5.5-C')).toBe('GRAM')
     expect(quoteCoin('BTC-27DEC24-100000-C')).toBe('USDC')
     expect(quoteCoin('SOL-27DEC24-200-P-USDT')).toBe('USDT')
+  })
+  it('опционы Binance (дата ГГММДД) и срочные фьючерсы', () => {
+    expect(baseCoin('BTC-241227-100000-C')).toBe('BTC')
+    expect(quoteCoin('BTC-241227-100000-C')).toBe('USDT')
+    expect(optionDateLabel('241227')).toBe('27DEC24')
+    expect(optionDateLabel('3JAN25')).toBe('3JAN25')
+    expect(baseCoin('BTCUSDT-261225')).toBe('BTC')
+    expect(quoteCoin('BTCUSDT-261225')).toBe('USDT')
+    expect(baseCoin('BTCUSDT-26DEC25')).toBe('BTC')
+    expect(baseCoin('BTC-26DEC25')).toBe('BTC')
   })
 })

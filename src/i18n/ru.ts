@@ -200,6 +200,16 @@ export const ru = {
     count: 'Сделок: {n}',
     openCount: 'открытых: {n}',
     totalPnl: 'Реализованный PnL',
+    market: {
+      label: 'Рынок',
+      all: 'Все',
+      futures: 'Фьючерсы',
+      option: 'Опционы',
+      spot: 'Спот',
+      prediction: 'Предсказания',
+      empty: 'В разделе «{market}» за выбранный период сделок нет.',
+      showAll: 'Показать все рынки',
+    },
     filters: {
       exchange: 'Биржа',
       side: 'Направление',

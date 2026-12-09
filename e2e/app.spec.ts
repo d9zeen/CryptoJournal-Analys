@@ -1176,6 +1176,33 @@ test.describe('«Сделки»: быстрые фильтры, сортиров
     await expect(page.getByRole('button', { name: /^Фильтры/ }).locator('[data-count]')).toHaveText('1')
   })
 
+  test('вкладки рынка: Фьючерсы · Опционы · Спот, в адресе ?market=, пустая вкладка — понятный текст', async ({ page, db }) => {
+    db.trades = [
+      makeTrade(1),
+      makeTrade(2, { market_type: 'inverse', symbol: 'BTCUSD' }),
+      makeTrade(3, { market_type: 'option', symbol: 'BTC-26DEC26-100000-C', leverage: 1 }),
+    ]
+    await fakeSupabase(page, db)
+    await page.goto('trades')
+    const tabs = page.locator('[data-market-tabs]')
+    await expect(tabs.getByRole('tab')).toHaveText(['Все3', 'Фьючерсы2', 'Опционы1', 'Спот0'])
+    await expect(tabs.getByRole('tab', { name: /Все/ })).toHaveAttribute('aria-selected', 'true')
+    await tabs.getByRole('tab', { name: /Опционы/ }).click()
+    await expect(page).toHaveURL(/market=option/)
+    await expect(page.getByText('Сделок: 1')).toBeVisible()
+    await expect(page.locator('[data-coin-chip="BTC"]').first()).toContainText('26DEC26 100000 C')
+    // стрелкой — на соседнюю вкладку
+    await page.keyboard.press('ArrowRight')
+    await expect(page).toHaveURL(/market=spot/)
+    await expect(page.getByText('В разделе «Спот» за выбранный период сделок нет.')).toBeVisible()
+    await page.getByRole('button', { name: 'Показать все рынки' }).click()
+    await expect(page).not.toHaveURL(/market=/)
+    // ссылка открывает ту же вкладку
+    await page.goto('trades?market=futures')
+    await expect(tabs.getByRole('tab', { name: /Фьючерсы/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByText('Сделок: 2')).toBeVisible()
+  })
+
   test('поиск по паре: быстрый набор не теряет буквы, в адрес — после паузы', async ({ page, db }) => {
     seed(db)
     await fakeSupabase(page, db)

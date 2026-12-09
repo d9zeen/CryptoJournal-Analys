@@ -5,9 +5,17 @@
  * чтобы ссылка открывала тот же вид.
  */
 import type { TradeWithTags } from '@/types/db'
-import type { Side } from '@/lib/calc/trade'
+import type { MarketType, Side } from '@/lib/calc/trade'
+
+/** Вкладки рынка над списком (владелец 09.12.2026: «фьючи, опционы, спот»): фьючерсы = USDT-фьючерсы + Coin-M */
+export type MarketTab = '' | 'futures' | 'option' | 'spot' | 'prediction'
+export const MARKET_TABS: Exclude<MarketTab, ''>[] = ['futures', 'option', 'spot', 'prediction']
+export const marketTabOf = (m: MarketType | string): Exclude<MarketTab, ''> =>
+  m === 'option' ? 'option' : m === 'spot' ? 'spot' : m === 'prediction' ? 'prediction' : 'futures'
 
 export type TradeFilters = {
+  /** вкладка рынка; '' — все */
+  market: MarketTab
   exchange: string
   side: '' | Side
   /** win — в плюс, loss — в минус (по PnL; открытые сделки не попадают) */
@@ -19,13 +27,14 @@ export type TradeFilters = {
   symbol: string
 }
 
-export const EMPTY_FILTERS: TradeFilters = { exchange: '', side: '', result: '', status: '', setupId: '', tagId: '', emotionId: '', symbol: '' }
+export const EMPTY_FILTERS: TradeFilters = { market: '', exchange: '', side: '', result: '', status: '', setupId: '', tagId: '', emotionId: '', symbol: '' }
 
 export function applyFilters(trades: TradeWithTags[], f: TradeFilters): TradeWithTags[] {
   const sym = f.symbol.trim().toUpperCase()
   return trades.filter((tr) => {
     const pnl = tr.pnl === null ? null : Number(tr.pnl)
     return (
+      (!f.market || marketTabOf(tr.market_type) === f.market) &&
       (!f.exchange || tr.exchange === f.exchange) &&
       (!f.side || tr.side === f.side) &&
       (!f.result || (pnl !== null && (f.result === 'win' ? pnl > 0 : pnl < 0))) &&
@@ -38,8 +47,9 @@ export function applyFilters(trades: TradeWithTags[], f: TradeFilters): TradeWit
   })
 }
 
+/** включён ли хоть один фильтр (вкладка рынка — не фильтр: «Сбросить» её не трогает) */
 export function hasActiveFilters(f: TradeFilters): boolean {
-  return Object.values(f).some(Boolean)
+  return Object.entries(f).some(([k, v]) => k !== 'market' && Boolean(v))
 }
 
 /** Сколько включено фильтров за кнопкой «Фильтры» (быстрые — поиск, сторона, результат, сетап — не считаем: они и так видны) */
@@ -50,6 +60,7 @@ export function hiddenFiltersCount(f: TradeFilters): number {
 /* ---------- Адрес страницы ---------- */
 
 const PARAM: Record<keyof TradeFilters, string> = {
+  market: 'market',
   exchange: 'exchange',
   side: 'side',
   result: 'result',
@@ -73,9 +84,11 @@ export function fromParams(p: URLSearchParams): { filters: TradeFilters; sort: S
   const side = get('side')
   const result = get('result')
   const status = get('status')
+  const market = get('market') as MarketTab
   const key = p.get('sort') as SortKey | null
   return {
     filters: {
+      market: (MARKET_TABS as string[]).includes(market) ? market : '',
       exchange: get('exchange'),
       side: side === 'long' || side === 'short' ? side : '',
       result: result === 'win' || result === 'loss' ? result : '',

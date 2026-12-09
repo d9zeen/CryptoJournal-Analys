@@ -19,6 +19,7 @@ describe('опцион по тикеру', () => {
   it('страйк, тип, экспирация 08:00 UTC', () => {
     expect(parseOption('BTC-26DEC26-100000-C')).toEqual({ coin: 'BTC', strike: 100000, type: 'C', expiry: Date.UTC(2026, 11, 26, 8) })
     expect(parseOption('ETH-3JAN27-3500-P-USDT')?.type).toBe('P')
+    expect(parseOption('BTC-261226-100000-P')).toEqual({ coin: 'BTC', strike: 100000, type: 'P', expiry: Date.UTC(2026, 11, 26, 8) })
     expect(parseOption('BTCUSDT')).toBeNull()
   })
   it('стоимость на экспирации: колл, пут, вне денег — 0', () => {
