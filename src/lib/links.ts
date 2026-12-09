@@ -7,6 +7,7 @@ export const SUPPORT_URL = 'https://t.me/RikiJournal_bot'
 
 /**
  * Почта поддержки — запасной путь для тех, у кого нет Telegram. Пустая строка — почта нигде не показывается.
- * Вписать адрес (например support@…) — и он появится в подвале главной и в «Настройки → Обзор».
+ * Сейчас — Gmail (владелец 09.12.2026); когда будет свой домен — заменить на support@домен (у Porkbun бесплатная пересылка на этот Gmail).
+ * Где видна: подвал главной и «Настройки → Обзор».
  */
-export const SUPPORT_EMAIL = ''
+export const SUPPORT_EMAIL = 'cryptohex.support@gmail.com'

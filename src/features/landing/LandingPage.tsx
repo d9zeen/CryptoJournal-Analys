@@ -320,7 +320,7 @@ export function LandingPage() {
           <div className="flex flex-wrap items-center gap-4">
             <SupportLink />
             {SUPPORT_EMAIL && (
-              <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-text">
+              <a href={`mailto:${SUPPORT_EMAIL}`} data-support-email className="hover:text-text">
                 {SUPPORT_EMAIL}
               </a>
             )}

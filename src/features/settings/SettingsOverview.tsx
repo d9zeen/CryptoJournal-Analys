@@ -199,7 +199,7 @@ export function SettingsOverview({ icons }: { icons: Record<SettingsTab, string>
             {SUPPORT_EMAIL && (
               <p className="mt-1 text-sm text-muted">
                 {o.supportEmail.split('{email}')[0]}
-                <a href={`mailto:${SUPPORT_EMAIL}`} className="text-text underline-offset-2 hover:underline">
+                <a href={`mailto:${SUPPORT_EMAIL}`} data-support-email className="text-text underline-offset-2 hover:underline">
                   {SUPPORT_EMAIL}
                 </a>
               </p>
