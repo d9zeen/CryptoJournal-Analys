@@ -1,5 +1,5 @@
 import type { MarketType, Side } from '@/lib/calc/trade'
-import { netPnl, rMultiple, riskUsd, round } from '@/lib/calc/trade'
+import { exitZeroOk, netPnl, rMultiple, riskUsd, round } from '@/lib/calc/trade'
 import { parseDecimal, toInput } from '@/lib/parse'
 import { isoToLocalInput, localInputToIso } from '@/lib/format'
 import type { TradeInput, TradeWithTags } from '@/types/db'
@@ -169,8 +169,8 @@ export function buildTrade(
     exitAt = localInputToIso(f.exitAt)
     if (!exitAt) errors.exitAt = 'exitAt'
     else if (entryAt && exitAt < entryAt) errors.exitAt = 'exitBeforeEntry'
-    // предсказание: проигравший исход — цена выхода 0
-    exitPrice = num('exitPrice', { required: true, positive: f.marketType !== 'prediction', min0: true, err: 'exitPrice' })
+    // предсказание: проигравший исход — цена выхода 0; опцион, истёкший «вне денег», — тоже 0
+    exitPrice = num('exitPrice', { required: true, positive: !exitZeroOk(f.marketType), min0: true, err: 'exitPrice' })
   }
 
   const { pnl, r, riskAssumed, feeDefault } = computeDerived(f, defaults)

@@ -229,6 +229,7 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
                 <option value="inverse">{t.market.inverse}</option>
                 <option value="spot">{t.market.spot}</option>
                 {form.marketType === 'prediction' && <option value="prediction">{t.market.prediction}</option>}
+                {form.marketType === 'option' && <option value="option">{t.market.option}</option>}
               </SelectField>
               <TextField
                 label={t.tradeForm.symbol}

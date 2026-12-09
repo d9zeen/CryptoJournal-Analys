@@ -5,7 +5,7 @@
  * Сделка Polymarket (есть title) — не монета: текст вопроса, как раньше.
  */
 import { createContext, useContext } from 'react'
-import { baseCoin, coinKey, quoteCoin } from '@/lib/coin'
+import { OPTION_SYMBOL, baseCoin, coinKey, quoteCoin } from '@/lib/coin'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useCoinLooks } from './coinIcons'
 import { CoinIcon } from './CoinIcon'
@@ -41,6 +41,8 @@ export function CoinChip({ symbol, title, size = 'sm', className = '' }: Props) 
   // котировка пары (USDT / USDC) — маленьким логотипом поверх и «/ USDT» после тикера (владелец 28.11.2026: «а USDT где потерял?»)
   const quote = quoteCoin(symbol)
   const qIcon = quote ? iconOf(quote) : null
+  // опцион (BTC-26DEC26-100000-C): вместо «/USDC» — дата, страйк и колл / пут
+  const opt = OPTION_SYMBOL.exec(symbol.trim().toUpperCase())
   const big = size === 'md' ? 24 : size === 'sm' ? 18 : 14
   const small = size === 'md' ? 13 : size === 'sm' ? 11 : 9
   const box = size === 'md' ? 'gap-2 rounded-md bg-surface-2 py-1 pr-2.5 pl-1 text-base' : size === 'sm' ? 'gap-1.5 rounded-md bg-surface-2 py-0.5 pr-2 pl-0.5 text-xs' : 'gap-1 text-xs'
@@ -56,7 +58,7 @@ export function CoinChip({ symbol, title, size = 'sm', className = '' }: Props) 
       </span>
       <span className={`truncate ${quote ? 'ml-0.5' : ''}`}>
         {coin}
-        {quote && <span className="font-normal text-muted">/{quote}</span>}
+        {opt ? <span className="font-normal text-muted"> {opt[2]} {opt[3]} {opt[4]}</span> : quote && <span className="font-normal text-muted">/{quote}</span>}
       </span>
     </span>
   )

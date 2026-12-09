@@ -5,10 +5,14 @@
  */
 const QUOTES = /[-_/:]?(USDT|USDC|FDUSD|BUSD|USDE|USD|PERP)$/
 const MULT = /^(1000000|100000|10000|1000|100|K)(?=[A-Z]{2,})/
+/** опцион Bybit: BTC-27DEC24-100000-C, ETH-3JAN25-3500-P-USDT (без котировки — расчёт в USDC) */
+export const OPTION_SYMBOL = /^([A-Z0-9]+)-(\d{1,2}[A-Z]{3}\d{2})-([\d.]+)-([CP])(?:-(USDT|USDC))?$/
 
 export function baseCoin(symbol: string): string {
   let s = symbol.trim().toUpperCase()
   if (!s) return s
+  const opt = OPTION_SYMBOL.exec(s)
+  if (opt) s = opt[1]
   s = s.replace(/-SWAP$/, '').replace(/[-_/]?PERP$/, '')
   // не отрезаем котировку, если от тикера ничего не останется (USDT → USDT)
   const cut = s.replace(QUOTES, '').replace(/[-_/:]$/, '')
@@ -42,6 +46,8 @@ const QUOTE_ONLY = /(?:^|[-_/:])?(USDT|USDC|FDUSD|BUSD|USDE|USD)$/
  */
 export function quoteCoin(symbol: string): string | null {
   const s = symbol.trim().toUpperCase().replace(/-SWAP$/, '').replace(/[-_/]?PERP$/, '')
+  const opt = OPTION_SYMBOL.exec(s)
+  if (opt) return opt[5] ?? 'USDC'
   const m = QUOTE_ONLY.exec(s)
   if (!m) return null
   // сам стейблкоин без пары (USDT) — не «USDT / USDT»

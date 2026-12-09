@@ -583,6 +583,12 @@ select pg_temp.expect_error($$insert into trades (exchange, market_type, symbol,
 select pg_temp.check(true, 'предсказание — только покупка исхода');
 select pg_temp.expect_error($$insert into trades (exchange, market_type, symbol, title, side, entry_at, entry_price, size_usd) values ('polymarket', 'prediction', 'PM-X-NO', repeat('x', 301), 'long', now(), 0.5, 10)$$, 'title');
 select pg_temp.check(true, 'слишком длинное название рынка отклоняется');
+-- 0035–0036: опционы Bybit — истёкший «вне денег» опцион закрывается по 0, продавать (шорт) можно
+insert into trades (exchange, market_type, symbol, side, entry_at, exit_at, entry_price, exit_price, size_usd, pnl, external_id) values
+  ('bybit', 'option', 'BTC-27DEC24-100000-C', 'long', now() - interval '3 day', now(), 450, 0, 45, -45.5, 'opt:test:1'),
+  ('bybit', 'option', 'ETH-27DEC24-3000-P-USDT', 'short', now() - interval '3 day', now(), 80, 0, 80, 79, 'opt:test:2');
+select pg_temp.check((select count(*) from trades where market_type = 'option' and exit_price = 0) = 2, 'опцион: цена выхода 0 разрешена (истёк вне денег), шорт разрешён');
+delete from trades where external_id like 'opt:test:%';
 reset role;
 
 -- 0018: Binance, OKX, BingX, Bitget по ключу; у OKX и Bitget — кодовая фраза (в Vault вместе с секретом)
@@ -749,6 +755,7 @@ select pg_temp.check((select array_agg(x order by x) from held_coin_ids() x) @> 
 select pg_temp.check(coin_symbol('BTCUSDT') = 'BTC' and coin_symbol('ETH-USDT-SWAP') = 'ETH' and coin_symbol('1000PEPEUSDT') = 'PEPE'
   and coin_symbol('kPEPEUSDC') = 'PEPE' and coin_symbol('SHIB1000USDT') = 'SHIB' and coin_symbol('TONUSDT') = 'GRAM'
   and coin_symbol('PUMPFUNUSDT') = 'PUMP' and coin_symbol('KAITOUSDT') = 'KAITO' and coin_symbol('USDT') = 'USDT' and coin_symbol('') is null, 'тикер пары → монета: те же правила, что на сайте');
+select pg_temp.check(coin_symbol('BTC-27DEC24-100000-C') = 'BTC' and coin_symbol('ETH-3JAN25-3500-P-USDT') = 'ETH' and coin_symbol('TON-27DEC24-5.5-C') = 'GRAM', '0036: опцион → базовая монета');
 insert into trades (user_id, exchange, symbol, side, entry_at, entry_price, size_usd)
   values ('eeeeeeee-0000-0000-0000-000000000005', 'bybit', 'NILUSDT', 'long', now() - interval '1 day', 1, 100),
          ('eeeeeeee-0000-0000-0000-000000000005', 'bybit', 'NILUSDT', 'short', now() - interval '2 days', 1, 100),
