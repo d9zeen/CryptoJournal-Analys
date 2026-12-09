@@ -1,4 +1,4 @@
-# Бот поддержки @RikiJournal_bot
+# Бот поддержки @Hexeei_Bot
 
 Пользователь пишет боту → вопрос приходит в чат поддержки с меткой `#u<номер>` в первой строке.
 Отвечаете кнопкой **«Ответить»** на это сообщение → бот отправляет ответ пользователю (текст, фото, файл — что угодно).
@@ -21,7 +21,7 @@
 Токен бота **никому не пересылать** и не вписывать в код — только в секреты Supabase.
 
 ### 1. Новый токен
-@BotFather → `/revoke` → выбрать @RikiJournal_bot → сохранить новый токен у себя.
+@BotFather → `/revoke` → выбрать @Hexeei_Bot → сохранить новый токен у себя.
 
 ### 2. Выложить функцию
 Supabase → **Edge Functions** → **Deploy a new function** → **Via Editor**:
@@ -42,18 +42,18 @@ Supabase → **Edge Functions** → **Secrets** → добавить:
 `TG_SUPPORT_CHAT_ID` пока не добавлять — его узнаем на шаге 5.
 
 ### 4. Подключить бота к функции (вебхук)
-Лучше командой в PowerShell, а не ссылкой в браузере — иначе токен останется в истории браузера.
-Подставить свои значения вместо `ТОКЕН` и `СЕКРЕТ`:
+Ничего вводить не нужно: функция подключает себя сама, токен и секрет она берёт из секретов Supabase (шаг 3).
+Открой в браузере:
 
-```powershell
-Invoke-RestMethod -Method Post -Uri "https://api.telegram.org/botТОКЕН/setWebhook" -ContentType "application/json" -Body '{"url":"https://dkjavndvuulnzflowdhj.supabase.co/functions/v1/support-bot","secret_token":"СЕКРЕТ","allowed_updates":["message"],"drop_pending_updates":true}'
-```
+https://dkjavndvuulnzflowdhj.supabase.co/functions/v1/support-bot?setup=1
 
-Ответ должен быть `ok: True, result: True, description: Webhook was set`.
+Ответ — только «что настроено», без токена и секрета: `"token": true`, `"secret": true`, `"bot": "@Hexeei_Bot"`,
+`"webhook": "подключён"`, `"lastError": null`. Открывать ссылку можно сколько угодно раз — ничего не сломается.
+Поменял токен (`/revoke`) или секрет — открой ссылку ещё раз (можно после повторной выкладки функции, шаг 2).
 
 ### 5. Куда приходят вопросы
-Вариант А — **себе в личку**: открыть @RikiJournal_bot, нажать «Начать», написать `/id`.
-Вариант Б — **группа** (чтобы отвечали несколько человек): создать группу «Поддержка CryptoJournal», добавить в неё @RikiJournal_bot, написать в группе `/id`.
+Вариант А — **себе в личку**: открыть @Hexeei_Bot, нажать «Начать», написать `/id`.
+Вариант Б — **группа** (чтобы отвечали несколько человек): создать группу «Поддержка CryptoHex», добавить в неё @Hexeei_Bot, написать в группе `/id`.
 
 Бот пришлёт номер чата (у группы он с минусом). Добавить секрет `TG_SUPPORT_CHAT_ID` = этот номер.
 
@@ -67,6 +67,6 @@ Invoke-RestMethod -Method Post -Uri "https://api.telegram.org/botТОКЕН/setW
 нажать «Ответить», написать «работает» → ответ придёт пользователю, на вашем сообщении появится 👍.
 
 ## Если не работает
-- Бот молчит совсем: `https://api.telegram.org/botТОКЕН/getWebhookInfo` — в `last_error_message` причина.
-  `403` — секрет в ссылке шага 4 и в `TG_WEBHOOK_SECRET` не совпадают; `401` — включена проверка JWT (шаг 2).
+- Бот молчит совсем: открыть ссылку из шага 4 — в `lastError` причина; `"token": false` / `"secret": false` — секрет не добавлен (шаг 3);
+  `401` — включена проверка JWT (шаг 2).
 - Supabase → Edge Functions → support-bot → **Logs** — ошибки ответов Telegram.

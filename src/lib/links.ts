@@ -1,9 +1,9 @@
 /**
  * Внешние ссылки сайта — в одном месте. Поменял адрес здесь — поменялся везде.
- * Поддержка — Telegram-бот @RikiJournal_bot: вопросы приходят в чат поддержки (supabase/functions/support-bot, docs/SUPPORT-BOT.md).
+ * Поддержка — Telegram-бот @Hexeei_Bot: вопросы приходят в чат поддержки (supabase/functions/support-bot, docs/SUPPORT-BOT.md).
  * Где видна: шапка и подвал главной, значок в верхней полосе приложения, «Настройки → Обзор».
  */
-export const SUPPORT_URL = 'https://t.me/RikiJournal_bot'
+export const SUPPORT_URL = 'https://t.me/Hexeei_Bot'
 
 /**
  * Почта поддержки — запасной путь для тех, у кого нет Telegram. Пустая строка — почта нигде не показывается.

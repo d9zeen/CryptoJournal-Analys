@@ -1,5 +1,5 @@
 /**
- * support-bot — бот поддержки @RikiJournal_bot (Telegram). Пользователи пишут боту, вопросы приходят в чат поддержки,
+ * support-bot — бот поддержки @Hexeei_Bot (Telegram). Пользователи пишут боту, вопросы приходят в чат поддержки,
  * ответ через «Ответить» уходит пользователю. Логика — logic.ts (с тестами), здесь только сеть.
  *
  * Кто вызывает: только Telegram (вебхук). Проверка — секрет в заголовке X-Telegram-Bot-Api-Secret-Token,
@@ -47,7 +47,46 @@ async function call(step: Step, headerId: number | null): Promise<{ ok: boolean;
   }
 }
 
+/** Короткий запрос к Telegram без тела ответа наружу: только нужные поля, токен никуда не попадает */
+async function tg(method: string, body?: unknown): Promise<Record<string, unknown> | null> {
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    })
+    return (await res.json().catch(() => null)) as Record<string, unknown> | null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * GET ?setup=1 — бот подключает себя сам (владелец 09.12.2026: через PowerShell токен трижды попал на экран).
+ * Вебхук ставится на ЭТУ функцию с секретом из TG_WEBHOOK_SECRET; токен и секрет берутся из секретов Supabase и наружу не выходят.
+ * Безопасно для любого, кто откроет: адрес и секрет фиксированы, повторный вызов ничего не меняет, очередь сообщений не сбрасывается.
+ * В ответе — только «что настроено» (да / нет), имя бота и состояние вебхука (без токена и без секрета).
+ */
+async function setup(): Promise<Response> {
+  const out: Record<string, unknown> = { token: !!TOKEN, secret: !!SECRET, supportChat: SUPPORT !== null }
+  if (TOKEN && SECRET) {
+    const url = `${(Deno.env.get('SUPABASE_URL') ?? '').replace(/\/$/, '')}/functions/v1/support-bot`
+    const me = await tg('getMe')
+    out.bot = me?.ok ? `@${(me.result as { username?: string })?.username}` : `не принят: ${me?.description ?? 'нет ответа'}`
+    if (me?.ok) {
+      const set = await tg('setWebhook', { url, secret_token: SECRET, allowed_updates: ['message'], drop_pending_updates: false })
+      out.webhook = set?.ok ? 'подключён' : `ошибка: ${set?.description ?? 'нет ответа'}`
+      const info = (await tg('getWebhookInfo'))?.result as Record<string, unknown> | undefined
+      out.url = info?.url ?? null
+      out.pending = info?.pending_update_count ?? null
+      out.lastError = info?.last_error_message ?? null
+    }
+  }
+  return new Response(JSON.stringify(out, null, 2), { headers: { 'Content-Type': 'application/json; charset=utf-8' } })
+}
+
 Deno.serve(async (req) => {
+  if (req.method === 'GET' && new URL(req.url).searchParams.get('setup') === '1') return setup()
   if (req.method !== 'POST') return new Response('ok')
   if (!TOKEN || !SECRET || !sameSecret(req.headers.get('x-telegram-bot-api-secret-token') ?? '', SECRET)) {
     return new Response('forbidden', { status: 403 })

@@ -100,7 +100,7 @@ describe('plan: поддержка → пользователь', () => {
 describe('plan: настройка', () => {
   it('/id — номер чата (и в группе с @ботом)', () => {
     expect(plan(dm({ text: '/id' }), SUPPORT)[0].body).toEqual({ chat_id: 555, text: 'Номер этого чата: 555' })
-    expect(plan(inSupport({ text: '/id@RikiJournal_bot' }), SUPPORT)[0].body.text).toBe(`Номер этого чата: ${SUPPORT}`)
+    expect(plan(inSupport({ text: '/id@Hexeei_Bot' }), SUPPORT)[0].body.text).toBe(`Номер этого чата: ${SUPPORT}`)
   })
   it('группа поддержки стала супергруппой — бот пишет новый номер', () => {
     const upd: TgUpdate = {

@@ -142,7 +142,7 @@ test('поддержка: Telegram-бот и почта — в «Настрой�
   await fakeSupabase(page, db)
   await page.goto('settings')
   const box = page.locator('[data-settings-support]')
-  await expect(box.getByRole('link', { name: /Telegram/ })).toHaveAttribute('href', 'https://t.me/RikiJournal_bot')
+  await expect(box.getByRole('link', { name: /Telegram/ })).toHaveAttribute('href', 'https://t.me/Hexeei_Bot')
   await expect(box.locator('[data-support-email]')).toHaveAttribute('href', 'mailto:cryptohex.support@gmail.com')
   await page.goto('welcome')
   await expect(page.locator('footer [data-support-email]')).toHaveText('cryptohex.support@gmail.com')

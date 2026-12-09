@@ -1,5 +1,5 @@
 /**
- * Логика бота поддержки @RikiJournal_bot — чистые функции без сети (тесты: logic.test.ts).
+ * Логика бота поддержки @Hexeei_Bot — чистые функции без сети (тесты: logic.test.ts).
  * index.ts получает обновление от Telegram, спрашивает здесь «что сделать» и выполняет шаги по очереди.
  *
  * Как устроено (без базы данных — всё нужное лежит в самих сообщениях):
@@ -53,8 +53,8 @@ export function isRu(lang?: string): boolean {
 
 export const texts = {
   greeting: {
-    ru: 'Здравствуйте! Это поддержка CryptoJournal.\n\nНапишите вопрос одним сообщением — можно приложить скриншот. Мы ответим здесь же, обычно в течение дня.',
-    en: 'Hi! This is CryptoJournal support.\n\nSend your question in one message — a screenshot is welcome. We will reply right here, usually within a day.',
+    ru: 'Здравствуйте! Это поддержка CryptoHex.\n\nНапишите вопрос одним сообщением — можно приложить скриншот. Мы ответим здесь же, обычно в течение дня.',
+    en: 'Hi! This is CryptoHex support.\n\nSend your question in one message — a screenshot is welcome. We will reply right here, usually within a day.',
   },
   noSupport: 'Чат поддержки ещё не настроен. Номер этого чата: {id} — впишите его в секрет TG_SUPPORT_CHAT_ID (docs/SUPPORT-BOT.md).',
   chatId: 'Номер этого чата: {id}',
@@ -107,7 +107,7 @@ export function plan(update: TgUpdate, supportChatId: number | null): Step[] {
     return [send(chat, texts.migrated.replace('{id}', String(chat)))]
   }
 
-  // /id — номер чата (в группе команда может прийти как /id@RikiJournal_bot)
+  // /id — номер чата (в группе команда может прийти как /id@Hexeei_Bot)
   if (/^\/id(@\w+)?$/i.test(text)) return [send(chat, texts.chatId.replace('{id}', String(chat)))]
 
   // режим настройки: поддержка не задана — подсказываем номер чата и больше ничего не делаем
