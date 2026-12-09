@@ -5,7 +5,7 @@
  * Сделка Polymarket (есть title) — не монета: текст вопроса, как раньше.
  */
 import { createContext, useContext } from 'react'
-import { OPTION_SYMBOL, baseCoin, coinKey, quoteCoin } from '@/lib/coin'
+import { OPTION_SYMBOL, baseCoin, coinKey, optionDateLabel, quoteCoin } from '@/lib/coin'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useCoinLooks } from './coinIcons'
 import { CoinIcon } from './CoinIcon'
@@ -58,7 +58,7 @@ export function CoinChip({ symbol, title, size = 'sm', className = '' }: Props) 
       </span>
       <span className={`truncate ${quote ? 'ml-0.5' : ''}`}>
         {coin}
-        {opt ? <span className="font-normal text-muted"> {opt[2]} {opt[3]} {opt[4]}</span> : quote && <span className="font-normal text-muted">/{quote}</span>}
+        {opt ? <span className="font-normal text-muted"> {optionDateLabel(opt[2])} {opt[3]} {opt[4]}</span> : quote && <span className="font-normal text-muted">/{quote}</span>}
       </span>
     </span>
   )

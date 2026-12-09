@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { grossPnl } from '@/lib/calc/trade'
 import type { ImportedTrade } from '@/lib/import/types'
 import type { CexCall } from './cex'
-import { checkOkxKey, fetchOkxTrades, okxPositionToTrade, type OkxPosition } from './okx'
+import { checkOkxKey, fetchOkxTrades, okxInstrumentFor, okxPositionToTrade, okxSymbol, type OkxPosition } from './okx'
 import { bitgetPositionToTrade, checkBitgetKey, fetchBitgetTrades } from './bitget'
 import { bingxPositionToTrade, checkBingxKey, fetchBingxTrades } from './bingx'
-import { binanceFillsToTrades, checkBinanceKey, fetchBinanceTrades, type BinanceFill } from './binance'
+import { binanceFillsToTrades, binanceOptionsToTrades, checkBinanceKey, fetchBinanceOptions, fetchBinanceTrades, type BinanceFill, type BinanceOptionFill } from './binance'
 
 /** PnL биржи сходится с формулой дневника: валовый − комиссии + фандинг */
 const consistent = (t: ImportedTrade) => {
@@ -41,7 +41,8 @@ describe('OKX', () => {
   it('страницы от новых к старым, остановка на начале периода', async () => {
     const calls: Record<string, unknown>[] = []
     const call: CexCall = async (path, params) => {
-      if (path === '/api/v5/public/instruments') return { code: '0', data: [inst] }
+      if (path === '/api/v5/public/instruments') return { code: '0', data: params.instType === 'SWAP' ? [inst] : [] }
+      if (params.instType === 'FUTURES') return { code: '0', data: [] }
       calls.push(params)
       const after = Number(params.after)
       const page = Array.from({ length: 100 }, (_, i) => ({ ...p, posId: `x${after - i}`, uTime: String(after - 1 - i) }))
@@ -50,6 +51,32 @@ describe('OKX', () => {
     const trades = await fetchOkxTrades(call, 950, 1100)
     expect(trades.length).toBe(150) // uTime 950…1099
     expect(calls.map((c) => c.after)).toEqual(['1100', '1000'])
+  })
+  it('срочные фьючерсы: тикер с датой, контракт — как у бессрочного той же пары (истёкшего в списке уже нет)', () => {
+    expect(okxSymbol('BTC-USDT-261225')).toBe('BTCUSDT-261225')
+    expect(okxSymbol('BTC-USDT-SWAP')).toBe('BTCUSDT')
+    const list = new Map([[inst.instId, inst]])
+    expect(okxInstrumentFor('BTC-USDT-261225', list)).toBe(inst)
+    expect(okxInstrumentFor('ETH-USDT-261225', list)).toBeUndefined()
+    const t = okxPositionToTrade({ ...p, instId: 'BTC-USDT-261225', instType: 'FUTURES' }, okxInstrumentFor('BTC-USDT-261225', list))!
+    expect(t).toMatchObject({ symbol: 'BTCUSDT-261225', market_type: 'linear', size_usd: 1800, pnl: 29.1 })
+    consistent(t)
+  })
+  it('синхронизация берёт и бессрочные, и срочные; срочные не ответили — бессрочные всё равно приходят', async () => {
+    const types: string[] = []
+    const make = (futuresFail: boolean): CexCall => async (path, params) => {
+      if (path === '/api/v5/public/instruments') return { code: '0', data: params.instType === 'SWAP' ? [inst] : [] }
+      types.push(String(params.instType))
+      if (params.instType === 'FUTURES') {
+        if (futuresFail) return { code: '51000', msg: 'nope' }
+        return { code: '0', data: [{ ...p, instId: 'BTC-USDT-261225', posId: 'f1', uTime: '1050' }] }
+      }
+      return { code: '0', data: [{ ...p, posId: 's1', uTime: '1060' }] }
+    }
+    const trades = await fetchOkxTrades(make(false), 1000, 1100)
+    expect(trades.map((t) => t.symbol).sort()).toEqual(['BTCUSDT', 'BTCUSDT-261225'])
+    expect(types).toEqual(['SWAP', 'FUTURES'])
+    expect((await fetchOkxTrades(make(true), 1000, 1100)).map((t) => t.symbol)).toEqual(['BTCUSDT'])
   })
   it('права ключа: read_only — да, trade / withdraw — нет', async () => {
     const call = (perm: string): CexCall => async () => ({ code: '0', data: [{ perm }] })
@@ -191,12 +218,63 @@ describe('Binance', () => {
     const seen: string[] = []
     const call: CexCall = async (path, params) => {
       seen.push(`${path} ${params.symbol ?? ''}`)
+      if (path.startsWith('/eapi/')) return []
       if (path === '/fapi/v1/income') return params.startTime === 0 ? [{ symbol: 'BTCUSDT', incomeType: 'COMMISSION', income: '-0.1', time: 1000 }] : []
       return params.startTime === 0 ? [f(1, 'BUY', '1', '100', '0', { time: 5000 })] : []
     }
     const r = await fetchBinanceTrades(call, 0, 8 * 86_400_000)
     expect(r).toEqual({ trades: [], cursor: 5000 })
     expect(seen.filter((s) => s.startsWith('/fapi/v1/userTrades'))).toEqual(['/fapi/v1/userTrades BTCUSDT', '/fapi/v1/userTrades BTCUSDT'])
+    expect(seen.some((s) => s.startsWith('/eapi/v1/userTrades'))).toBe(true)
+  })
+  describe('опционы', () => {
+    // вид — как в ccxt (пример ответа /eapi/v1/userTrades): quantity со знаком, премия за 1 монету в USDT
+    const o = (tradeId: number, side: 'BUY' | 'SELL', qty: string, price: string, fee: string, time: number, over: Partial<BinanceOptionFill> = {}): BinanceOptionFill => ({
+      id: 1125899906844226012, tradeId, symbol: 'BTC-261225-100000-C', side, quantity: side === 'SELL' ? `-${qty}` : qty, price, fee, realizedProfit: '0', time, ...over,
+    })
+    it('купил и продал — сделка long; продал первым и откупил — short', () => {
+      const { trades, openStarts } = binanceOptionsToTrades(
+        [
+          o(1, 'BUY', '0.5', '800', '1', 1000),
+          o(2, 'SELL', '0.5', '1000', '1', 2000, { realizedProfit: '100' }),
+          o(3, 'SELL', '1', '300', '0.5', 3000, { symbol: 'ETH-261225-4000-P' }),
+          o(4, 'BUY', '1', '100', '0.5', 4000, { symbol: 'ETH-261225-4000-P', realizedProfit: '200' }),
+        ],
+        [],
+        5000,
+      )
+      expect(openStarts).toEqual([])
+      const long = trades.find((t) => t.symbol === 'BTC-261225-100000-C')!
+      expect(long).toMatchObject({ exchange: 'binance', market_type: 'option', side: 'long', entry_price: 800, exit_price: 1000, size_usd: 400, fee: 2, pnl: 98, leverage: 1, external_id: 'opt:BTC-261225-100000-C:1' })
+      const short = trades.find((t) => t.symbol === 'ETH-261225-4000-P')!
+      expect(short).toMatchObject({ side: 'short', entry_price: 300, exit_price: 100, pnl: 199 })
+    })
+    it('дожил до экспирации: «вне денег» — выход 0, «в деньгах» — по цене монеты из записи об экспирации', () => {
+      const exp = Date.UTC(2026, 11, 25, 8)
+      const { trades } = binanceOptionsToTrades(
+        [o(1, 'BUY', '1', '500', '1', 1000), o(2, 'BUY', '2', '50', '0', 1000, { symbol: 'BTC-261225-120000-C' })],
+        [
+          { symbol: 'BTC-261225-100000-C', markPrice: '103000', createDate: exp, fee: '2' },
+          { symbol: 'BTC-261225-120000-C', markPrice: '103000', createDate: exp, amount: '0' },
+        ],
+        exp + 1000,
+      )
+      expect(trades.find((t) => t.symbol === 'BTC-261225-100000-C')).toMatchObject({ exit_price: 3000, pnl: 2497, exit_at: new Date(exp).toISOString() })
+      expect(trades.find((t) => t.symbol === 'BTC-261225-120000-C')).toMatchObject({ exit_price: 0, pnl: -100 })
+    })
+    it('нет опционного счёта (ошибка биржи) — пусто, фьючерсы не падают', async () => {
+      const call: CexCall = async () => ({ code: -2015, msg: 'Invalid API-key, IP, or permissions for action.' })
+      expect(await fetchBinanceOptions(call, 0, 86_400_000)).toEqual({ trades: [], openStarts: [] })
+    })
+    it('открытая позиция держит курсор синхронизации', async () => {
+      const call: CexCall = async (path, params) => {
+        if (path === '/eapi/v1/userTrades') return Number(params.startTime) <= 5000 && 5000 <= Number(params.endTime) ? [o(1, 'BUY', '1', '500', '1', 5000)] : []
+        if (path === '/eapi/v1/exerciseRecord') return []
+        return []
+      }
+      const r = await fetchBinanceTrades(call, 0, 8 * 86_400_000)
+      expect(r.cursor).toBe(5000)
+    })
   })
   it('права ключа: только чтение; ошибка ключа -2015 → KEY_INVALID', async () => {
     const base = { ipRestrict: false, enableReading: true, enableWithdrawals: false, enableFutures: false, enableSpotAndMarginTrading: false, permitsUniversalTransfer: false, enableMargin: false }

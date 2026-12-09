@@ -756,6 +756,8 @@ select pg_temp.check(coin_symbol('BTCUSDT') = 'BTC' and coin_symbol('ETH-USDT-SW
   and coin_symbol('kPEPEUSDC') = 'PEPE' and coin_symbol('SHIB1000USDT') = 'SHIB' and coin_symbol('TONUSDT') = 'GRAM'
   and coin_symbol('PUMPFUNUSDT') = 'PUMP' and coin_symbol('KAITOUSDT') = 'KAITO' and coin_symbol('USDT') = 'USDT' and coin_symbol('') is null, 'тикер пары → монета: те же правила, что на сайте');
 select pg_temp.check(coin_symbol('BTC-27DEC24-100000-C') = 'BTC' and coin_symbol('ETH-3JAN25-3500-P-USDT') = 'ETH' and coin_symbol('TON-27DEC24-5.5-C') = 'GRAM', '0036: опцион → базовая монета');
+select pg_temp.check(coin_symbol('BTC-241227-100000-C') = 'BTC' and coin_symbol('ETH-260327-3500-P') = 'ETH' and coin_symbol('BTCUSDT-261225') = 'BTC'
+  and coin_symbol('BTCUSDT-26DEC25') = 'BTC' and coin_symbol('BTC-26DEC25') = 'BTC' and coin_symbol('BTCUSD-261225') = 'BTC', '0037: опцион Binance и срочный фьючерс → монета');
 insert into trades (user_id, exchange, symbol, side, entry_at, entry_price, size_usd)
   values ('eeeeeeee-0000-0000-0000-000000000005', 'bybit', 'NILUSDT', 'long', now() - interval '1 day', 1, 100),
          ('eeeeeeee-0000-0000-0000-000000000005', 'bybit', 'NILUSDT', 'short', now() - interval '2 days', 1, 100),

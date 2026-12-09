@@ -9,10 +9,11 @@
  * Цена в сделке — премия за 1 монету (в USDC / USDT), size_usd — премия входа (цена × количество), плечо 1.
  * PnL = ±(премия выхода − премия входа) × количество − комиссии.
  * Ещё открытая позиция держит курсор синхронизации на своём первом исполнении (как Binance / Hyperliquid).
+ * Тот же разбор — для опционов Binance (binance.ts приводит их исполнения и экспирации к этому виду, exchange = 'binance').
  */
 import { round, type Side } from '@/lib/calc/trade'
 import type { ImportedTrade } from '@/lib/import/types'
-import { OPTION_SYMBOL } from '@/lib/coin'
+import { OPTION_SYMBOL, optionDate } from '@/lib/coin'
 
 export type BybitExecution = {
   symbol: string
@@ -44,17 +45,14 @@ const num = (s: string | number | undefined | null) => {
   return Number.isFinite(n) ? n : null
 }
 
-const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
-
-/** Опцион по тикеру: страйк, колл / пут, время экспирации (Bybit — 08:00 UTC). null — не опцион */
+/** Опцион по тикеру: страйк, колл / пут, время экспирации (Bybit и Binance — 08:00 UTC). null — не опцион */
 export function parseOption(symbol: string): { coin: string; strike: number; type: 'C' | 'P'; expiry: number | null } | null {
   const m = OPTION_SYMBOL.exec(symbol.trim().toUpperCase())
   if (!m) return null
   const strike = Number(m[3])
   if (!Number.isFinite(strike) || strike <= 0) return null
-  const d = /^(\d{1,2})([A-Z]{3})(\d{2})$/.exec(m[2])
-  const mon = d ? MONTHS.indexOf(d[2]) : -1
-  const expiry = d && mon >= 0 ? Date.UTC(2000 + Number(d[3]), mon, Number(d[1]), 8) : null
+  const d = optionDate(m[2])
+  const expiry = d ? Date.UTC(d.y, d.m, d.d, 8) : null
   return { coin: m[1], strike, type: m[4] as 'C' | 'P', expiry }
 }
 
@@ -100,6 +98,7 @@ export function bybitOptionsToTrades(
   execs: BybitExecution[],
   deliveries: BybitDelivery[] = [],
   now = Date.now(),
+  exchange: 'bybit' | 'binance' = 'bybit',
 ): { trades: ImportedTrade[]; openStarts: number[] } {
   const bySymbol = new Map<string, BybitExecution[]>()
   for (const e of execs) {
@@ -121,7 +120,7 @@ export function bybitOptionsToTrades(
     const dir = p.side === 'long' ? 1 : -1
     const gross = dir * (exit - entry) * p.closeQty
     trades.push({
-      exchange: 'bybit',
+      exchange,
       market_type: 'option',
       symbol: p.symbol,
       side: p.side,

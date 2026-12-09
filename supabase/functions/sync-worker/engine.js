@@ -849,8 +849,44 @@ const plainSymbol = (s) => s.toUpperCase().replace(/-SWAP$/, "").replace(/[-_/]/
 const clampLeverage = (v) => Math.min(1e3, Math.max(1, v && v > 0 ? v : 1));
 
 // src/lib/coin.ts
-/** опцион Bybit: BTC-27DEC24-100000-C, ETH-3JAN25-3500-P-USDT (без котировки — расчёт в USDC) */
-const OPTION_SYMBOL = /^([A-Z0-9]+)-(\d{1,2}[A-Z]{3}\d{2})-([\d.]+)-([CP])(?:-(USDT|USDC))?$/;
+/**
+* Опцион: Bybit — BTC-27DEC24-100000-C, ETH-3JAN25-3500-P-USDT (без котировки — расчёт в USDC);
+* Binance — BTC-241227-100000-C (дата ГГММДД, расчёт в USDT)
+*/
+const OPTION_SYMBOL = /^([A-Z0-9]+)-(\d{1,2}[A-Z]{3}\d{2}|\d{6})-([\d.]+)-([CP])(?:-(USDT|USDC))?$/;
+const MONTHS = [
+	"JAN",
+	"FEB",
+	"MAR",
+	"APR",
+	"MAY",
+	"JUN",
+	"JUL",
+	"AUG",
+	"SEP",
+	"OCT",
+	"NOV",
+	"DEC"
+];
+/** Дата опциона из тикера: 27DEC24 / 241227 → { y, m (0…11), d }; null — не дата */
+function optionDate(code) {
+	const a = /^(\d{1,2})([A-Z]{3})(\d{2})$/.exec(code);
+	if (a) {
+		const m = MONTHS.indexOf(a[2]);
+		return m >= 0 ? {
+			y: 2e3 + Number(a[3]),
+			m,
+			d: Number(a[1])
+		} : null;
+	}
+	const b = /^(\d{2})(\d{2})(\d{2})$/.exec(code);
+	if (b && Number(b[2]) >= 1 && Number(b[2]) <= 12) return {
+		y: 2e3 + Number(b[1]),
+		m: Number(b[2]) - 1,
+		d: Number(b[3])
+	};
+	return null;
+}
 /**
 * Тикер биржи → тикер монеты в нашей базе (coins.symbol, CoinGecko), когда они расходятся (проверка 28.11.2026 по всем сделкам и портфелям):
 * TON — CoinGecko переименовал Toncoin в GRAM, а биржи торгуют TONUSDT; PUMPFUN — у Bybit, у CoinGecko PUMP.
@@ -873,35 +909,21 @@ const COIN_ALIAS = {
 * Цена в сделке — премия за 1 монету (в USDC / USDT), size_usd — премия входа (цена × количество), плечо 1.
 * PnL = ±(премия выхода − премия входа) × количество − комиссии.
 * Ещё открытая позиция держит курсор синхронизации на своём первом исполнении (как Binance / Hyperliquid).
+* Тот же разбор — для опционов Binance (binance.ts приводит их исполнения и экспирации к этому виду, exchange = 'binance').
 */
 const num$2 = (s) => {
 	if (s === void 0 || s === null || s === "") return null;
 	const n = Number(s);
 	return Number.isFinite(n) ? n : null;
 };
-const MONTHS = [
-	"JAN",
-	"FEB",
-	"MAR",
-	"APR",
-	"MAY",
-	"JUN",
-	"JUL",
-	"AUG",
-	"SEP",
-	"OCT",
-	"NOV",
-	"DEC"
-];
-/** Опцион по тикеру: страйк, колл / пут, время экспирации (Bybit — 08:00 UTC). null — не опцион */
+/** Опцион по тикеру: страйк, колл / пут, время экспирации (Bybit и Binance — 08:00 UTC). null — не опцион */
 function parseOption(symbol) {
 	const m = OPTION_SYMBOL.exec(symbol.trim().toUpperCase());
 	if (!m) return null;
 	const strike = Number(m[3]);
 	if (!Number.isFinite(strike) || strike <= 0) return null;
-	const d = /^(\d{1,2})([A-Z]{3})(\d{2})$/.exec(m[2]);
-	const mon = d ? MONTHS.indexOf(d[2]) : -1;
-	const expiry = d && mon >= 0 ? Date.UTC(2e3 + Number(d[3]), mon, Number(d[1]), 8) : null;
+	const d = optionDate(m[2]);
+	const expiry = d ? Date.UTC(d.y, d.m, d.d, 8) : null;
 	return {
 		coin: m[1],
 		strike,
@@ -930,7 +952,7 @@ const DELIVERY_TYPES = /* @__PURE__ */ new Set(["DELIVERY", "SETTLE"]);
 * Исполнения и экспирации → закрытые позиции и время начала ещё открытых.
 * now — чтобы опцион, истёкший давно, но без записи об экспирации, не держал курсор вечно.
 */
-function bybitOptionsToTrades(execs, deliveries = [], now = Date.now()) {
+function bybitOptionsToTrades(execs, deliveries = [], now = Date.now(), exchange = "bybit") {
 	const bySymbol = /* @__PURE__ */ new Map();
 	for (const e of execs) {
 		if (!parseOption(e.symbol)) continue;
@@ -948,7 +970,7 @@ function bybitOptionsToTrades(execs, deliveries = [], now = Date.now()) {
 		if (!(entry > 0) || exit < 0) return;
 		const gross = (p.side === "long" ? 1 : -1) * (exit - entry) * p.closeQty;
 		trades.push({
-			exchange: "bybit",
+			exchange,
 			market_type: "option",
 			symbol: p.symbol,
 			side: p.side,
@@ -2101,8 +2123,23 @@ const bingxModule = {
 * OKX API v5 → сделки. Источник — /api/v5/account/positions-history (закрытые позиции за 3 месяца):
 * одна запись = одна позиция с ценами входа / выхода, PnL, комиссиями и фандингом от биржи.
 * Размер — в контрактах: стоимость контракта (ctVal) берём из списка инструментов (/api/v5/public/instruments).
-* Только бессрочные контракты (SWAP). Регион ключа (общий, Европа, США) подбирает подпись (callExchange).
+* Бессрочные (SWAP) и срочные (FUTURES, BTC-USDT-261225) контракты. У истёкшего срочного контракта в списке инструментов уже нет —
+* стоимость контракта берём у бессрочного той же пары (BTC-USDT-SWAP: у OKX они одинаковые).
+* Опционы OKX — расчёт в монете (BTC-USD), без цены монеты в долларах их не перевести — пока не берём.
+* Регион ключа (общий, Европа, США) подбирает подпись (callExchange).
 */
+/** Тикер сделки: BTC-USDT-SWAP → BTCUSDT, срочный BTC-USDT-261225 → BTCUSDT-261225 (дата остаётся — иначе не отличить от бессрочного) */
+function okxSymbol(instId) {
+	const m = /^(.+)-(\d{6})$/.exec(instId.toUpperCase());
+	return m ? `${plainSymbol(m[1])}-${m[2]}` : plainSymbol(instId);
+}
+/** Инструмент позиции: свой; срочный истёкший — бессрочный той же пары (BTC-USDT-261225 → BTC-USDT-SWAP) */
+function okxInstrumentFor(instId, instruments) {
+	const own = instruments.get(instId);
+	if (own) return own;
+	const m = /^([A-Z0-9]+-[A-Z0-9_]+)-\d{6}$/.exec(instId);
+	return m ? instruments.get(`${m[1]}-SWAP`) : void 0;
+}
 function okxError(r) {
 	const code = String(r?.code ?? "");
 	const detail = `${code}: ${r?.msg ?? ""}`;
@@ -2148,7 +2185,7 @@ function okxPositionToTrade(p, inst) {
 	return {
 		exchange: "okx",
 		market_type: market,
-		symbol: plainSymbol(p.instId),
+		symbol: okxSymbol(p.instId),
 		side,
 		entry_at: new Date(opened ?? closed).toISOString(),
 		exit_at: new Date(closed).toISOString(),
@@ -2175,22 +2212,32 @@ async function checkOkxKey(call) {
 const PAGE$1 = 100;
 /** Закрытые позиции с from по to: страницы по 100 от новых к старым (after = uTime последней) */
 async function fetchOkxTrades(call, from, to) {
-	const instruments = new Map((await okxGet(call, "/api/v5/public/instruments", { instType: "SWAP" })).map((i) => [i.instId, i]));
+	const swaps = await okxGet(call, "/api/v5/public/instruments", { instType: "SWAP" });
+	const futures = await okxGet(call, "/api/v5/public/instruments", { instType: "FUTURES" }).catch(() => []);
+	const instruments = new Map([...swaps, ...futures].map((i) => [i.instId, i]));
 	const out = [];
-	let after = String(to);
-	for (let page = 0; page < 200; page++) {
-		const list = await okxGet(call, "/api/v5/account/positions-history", {
-			instType: "SWAP",
-			limit: PAGE$1,
-			after
-		});
-		for (const p of list) {
-			const t = (num$3(p.uTime) ?? 0) >= from ? okxPositionToTrade(p, instruments.get(p.instId)) : null;
-			if (t) out.push(t);
+	for (const instType of ["SWAP", "FUTURES"]) {
+		let after = String(to);
+		for (let page = 0; page < 200; page++) {
+			let list;
+			try {
+				list = await okxGet(call, "/api/v5/account/positions-history", {
+					instType,
+					limit: PAGE$1,
+					after
+				});
+			} catch (e) {
+				if (instType === "FUTURES") break;
+				throw e;
+			}
+			for (const p of list) {
+				const t = (num$3(p.uTime) ?? 0) >= from ? okxPositionToTrade(p, okxInstrumentFor(p.instId, instruments)) : null;
+				if (t) out.push(t);
+			}
+			const oldest = Math.min(...list.map((p) => num$3(p.uTime) ?? Infinity));
+			if (list.length < PAGE$1 || !Number.isFinite(oldest) || oldest < from || String(oldest) === after) break;
+			after = String(oldest);
 		}
-		const oldest = Math.min(...list.map((p) => num$3(p.uTime) ?? Infinity));
-		if (list.length < PAGE$1 || !Number.isFinite(oldest) || oldest < from || String(oldest) === after) break;
-		after = String(oldest);
 	}
 	return out;
 }
@@ -2551,6 +2598,78 @@ async function fetchBinanceFills(call, symbol, from, to) {
 	}
 	return [...out.values()];
 }
+/** Опционы Binance → вид исполнений Bybit, дальше общий разбор (позиции от нуля до нуля, экспирация по цене монеты) */
+function binanceOptionsToTrades(fills, exercises, now = Date.now()) {
+	const execs = fills.map((f) => {
+		const qty = Math.abs(num$3(f.quantity) ?? 0);
+		return {
+			symbol: f.symbol,
+			side: f.side === "BUY" ? "Buy" : f.side === "SELL" ? "Sell" : "",
+			execPrice: f.price,
+			execQty: String(qty),
+			execFee: f.fee ?? "0",
+			execType: "Trade",
+			execTime: String(f.time),
+			execId: String(f.tradeId),
+			closedSize: (num$3(f.realizedProfit) ?? 0) !== 0 ? String(qty) : void 0
+		};
+	});
+	const deliveries = exercises.map((x) => ({
+		symbol: x.symbol,
+		deliveryTime: x.createDate,
+		deliveryPrice: x.markPrice,
+		fee: x.fee
+	}));
+	return bybitOptionsToTrades(execs, deliveries, now, "binance");
+}
+/** Сколько дней назад смотрим опционы при каждой синхронизации: открытая позиция могла начаться до курсора */
+const BINANCE_OPTION_LOOKBACK_DAYS = 30;
+/**
+* Опционы с from по to: исполнения окнами по 7 дней (по 1000; полная страница — дальше с её последнего времени), экспирации — за то же время.
+* Нет опционного счёта / права — пусто: опционы не должны ронять фьючерсы.
+*/
+async function fetchBinanceOptions(call, from, to, now = to) {
+	try {
+		const fills = /* @__PURE__ */ new Map();
+		await inBatches(windows(from, to, TRADES_WINDOW), 3, async ([s, e]) => {
+			let start = s;
+			for (let page = 0; page < 20; page++) {
+				const rows = await binanceGet(call, "/eapi/v1/userTrades", {
+					startTime: start,
+					endTime: e,
+					limit: 1e3
+				});
+				const list = Array.isArray(rows) ? rows : [];
+				for (const f of list) fills.set(`${f.symbol}:${f.tradeId}`, f);
+				if (list.length < 1e3) break;
+				const last = Math.max(...list.map((f) => f.time));
+				if (last <= start) break;
+				start = last;
+			}
+		});
+		if (!fills.size) return {
+			trades: [],
+			openStarts: []
+		};
+		const exercises = [];
+		try {
+			for (const [s, e] of windows(from, to, TRADES_WINDOW)) {
+				const rows = await binanceGet(call, "/eapi/v1/exerciseRecord", {
+					startTime: s,
+					endTime: e,
+					limit: 1e3
+				});
+				if (Array.isArray(rows)) exercises.push(...rows);
+			}
+		} catch {}
+		return binanceOptionsToTrades([...fills.values()], exercises, now);
+	} catch {
+		return {
+			trades: [],
+			openStarts: []
+		};
+	}
+}
 async function fetchBinanceTrades(call, from, to) {
 	const income = await fetchBinanceIncome(call, from, to);
 	const symbols = [...new Set(income.filter((r) => r.symbol && (r.incomeType === "COMMISSION" || r.incomeType === "REALIZED_PNL")).map((r) => r.symbol))].sort();
@@ -2560,9 +2679,11 @@ async function fetchBinanceTrades(call, from, to) {
 	});
 	const { trades, openStarts } = binanceFillsToTrades(fills, income);
 	const lastFill = fills.length ? Math.max(...fills.map((f) => f.time)) + 1 : to;
+	const cursor = openStarts.length ? Math.min(...openStarts) : Math.min(lastFill, to);
+	const opt = await fetchBinanceOptions(call, Math.max(0, to - binanceModule.historyDays * DAY$1, Math.min(from, to - 30 * DAY$1)), to, to);
 	return {
-		trades,
-		cursor: openStarts.length ? Math.min(...openStarts) : Math.min(lastFill, to)
+		trades: [...trades, ...opt.trades],
+		cursor: Math.min(cursor, ...opt.openStarts)
 	};
 }
 const binanceModule = {
@@ -2753,7 +2874,9 @@ const READ_PATHS = {
 		"/fapi/v2/balance",
 		"/sapi/v1/simple-earn/flexible/position",
 		"/sapi/v1/simple-earn/locked/position",
-		"/api/v3/myTrades"
+		"/api/v3/myTrades",
+		"/eapi/v1/userTrades",
+		"/eapi/v1/exerciseRecord"
 	])
 };
 /**
@@ -2826,7 +2949,9 @@ function hostsFor(exchange, path) {
 			"https://us.okx.com"
 		];
 		case "bitget": return ["https://api.bitget.com"];
-		case "binance": return [path.startsWith("/sapi/") || path.startsWith("/api/") ? "https://api.binance.com" : "https://fapi.binance.com"];
+		case "binance":
+			if (path.startsWith("/eapi/")) return ["https://eapi.binance.com"];
+			return [path.startsWith("/sapi/") || path.startsWith("/api/") ? "https://api.binance.com" : "https://fapi.binance.com"];
 	}
 }
 /** Параметры → строка запроса Bybit (в том же порядке, в котором её подписываем) */

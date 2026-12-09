@@ -10,6 +10,7 @@ import { round, type Side } from '@/lib/calc/trade'
 import type { ImportedTrade } from '@/lib/import/types'
 import { USD_COINS } from '@/lib/import/fields'
 import { DAY, ExchangeError, inBatches, num, uidOf, windows, type CexCall, type CexModule, type KeyInfo } from './cex'
+import { bybitOptionsToTrades, type BybitDelivery, type BybitExecution } from './bybitOptions'
 
 export type BinanceFill = {
   id: number
@@ -23,6 +24,22 @@ export type BinanceFill = {
   commissionAsset: string
   time: number
 }
+
+/** Исполнение опциона (/eapi/v1/userTrades): quantity со знаком (продажа — минус), price — премия за 1 монету в USDT */
+export type BinanceOptionFill = {
+  id?: number | string
+  tradeId: number | string
+  symbol: string // BTC-241227-100000-C
+  price: string
+  quantity: string
+  fee?: string
+  realizedProfit?: string
+  side: string // BUY / SELL
+  time: number
+}
+
+/** Экспирация опциона (/eapi/v1/exerciseRecord): markPrice — цена монеты на экспирации, «вне денег» — тоже есть (amount 0) */
+export type BinanceExercise = { symbol: string; markPrice: string; exercisePrice?: string; quantity?: string; amount?: string; fee?: string; createDate: number }
 
 export type BinanceIncome = { symbol?: string; incomeType: string; income: string; asset?: string; time: number; tranId?: number | string }
 
@@ -204,6 +221,66 @@ export async function fetchBinanceFills(call: CexCall, symbol: string, from: num
   return [...out.values()]
 }
 
+/** Опционы Binance → вид исполнений Bybit, дальше общий разбор (позиции от нуля до нуля, экспирация по цене монеты) */
+export function binanceOptionsToTrades(fills: BinanceOptionFill[], exercises: BinanceExercise[], now = Date.now()) {
+  const execs: BybitExecution[] = fills.map((f) => {
+    const qty = Math.abs(num(f.quantity) ?? 0)
+    return {
+      symbol: f.symbol,
+      side: f.side === 'BUY' ? 'Buy' : f.side === 'SELL' ? 'Sell' : '',
+      execPrice: f.price,
+      execQty: String(qty),
+      execFee: f.fee ?? '0',
+      execType: 'Trade',
+      execTime: String(f.time),
+      // id у Binance больше 2^53 — в JSON теряет точность; tradeId уникален внутри опциона
+      execId: String(f.tradeId),
+      // закрывающее исполнение (есть реализованный PnL) «с нуля» — хвост позиции, открытой до начала периода
+      closedSize: (num(f.realizedProfit) ?? 0) !== 0 ? String(qty) : undefined,
+    }
+  })
+  const deliveries: BybitDelivery[] = exercises.map((x) => ({ symbol: x.symbol, deliveryTime: x.createDate, deliveryPrice: x.markPrice, fee: x.fee }))
+  return bybitOptionsToTrades(execs, deliveries, now, 'binance')
+}
+
+/** Сколько дней назад смотрим опционы при каждой синхронизации: открытая позиция могла начаться до курсора */
+export const BINANCE_OPTION_LOOKBACK_DAYS = 30
+
+/**
+ * Опционы с from по to: исполнения окнами по 7 дней (по 1000; полная страница — дальше с её последнего времени), экспирации — за то же время.
+ * Нет опционного счёта / права — пусто: опционы не должны ронять фьючерсы.
+ */
+export async function fetchBinanceOptions(call: CexCall, from: number, to: number, now = to): Promise<{ trades: ImportedTrade[]; openStarts: number[] }> {
+  try {
+    const fills = new Map<string, BinanceOptionFill>()
+    await inBatches(windows(from, to, TRADES_WINDOW), 3, async ([s, e]) => {
+      let start = s
+      for (let page = 0; page < 20; page++) {
+        const rows = await binanceGet<BinanceOptionFill[]>(call, '/eapi/v1/userTrades', { startTime: start, endTime: e, limit: 1000 })
+        const list = Array.isArray(rows) ? rows : []
+        for (const f of list) fills.set(`${f.symbol}:${f.tradeId}`, f)
+        if (list.length < 1000) break
+        const last = Math.max(...list.map((f) => f.time))
+        if (last <= start) break
+        start = last
+      }
+    })
+    if (!fills.size) return { trades: [], openStarts: [] }
+    const exercises: BinanceExercise[] = []
+    try {
+      for (const [s, e] of windows(from, to, TRADES_WINDOW)) {
+        const rows = await binanceGet<BinanceExercise[]>(call, '/eapi/v1/exerciseRecord', { startTime: s, endTime: e, limit: 1000 })
+        if (Array.isArray(rows)) exercises.push(...rows)
+      }
+    } catch {
+      /* без экспираций: доживший до даты опцион подождёт следующего раза */
+    }
+    return binanceOptionsToTrades([...fills.values()], exercises, now)
+  } catch {
+    return { trades: [], openStarts: [] }
+  }
+}
+
 export async function fetchBinanceTrades(call: CexCall, from: number, to: number): Promise<{ trades: ImportedTrade[]; cursor: number | null }> {
   const income = await fetchBinanceIncome(call, from, to)
   // пары с комиссиями (любое исполнение) или PnL — в них есть сделки, в том числе ещё открытые
@@ -214,7 +291,11 @@ export async function fetchBinanceTrades(call: CexCall, from: number, to: number
   })
   const { trades, openStarts } = binanceFillsToTrades(fills, income)
   const lastFill = fills.length ? Math.max(...fills.map((f) => f.time)) + 1 : to
-  return { trades, cursor: openStarts.length ? Math.min(...openStarts) : Math.min(lastFill, to) }
+  const cursor = openStarts.length ? Math.min(...openStarts) : Math.min(lastFill, to)
+  // опционы: минимум 30 дней назад (повторы отсекает external_id), открытая позиция держит курсор
+  const optFrom = Math.max(0, to - binanceModule.historyDays * DAY, Math.min(from, to - BINANCE_OPTION_LOOKBACK_DAYS * DAY))
+  const opt = await fetchBinanceOptions(call, optFrom, to, to)
+  return { trades: [...trades, ...opt.trades], cursor: Math.min(cursor, ...opt.openStarts) }
 }
 
 export const binanceModule: CexModule = {

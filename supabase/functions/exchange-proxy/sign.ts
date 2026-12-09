@@ -47,6 +47,7 @@ export const READ_PATHS: Record<CexId, ReadonlySet<string>> = {
     '/fapi/v1/income', '/fapi/v1/userTrades', '/sapi/v1/account/apiRestrictions',
     '/api/v3/account', '/sapi/v1/asset/get-funding-asset', '/fapi/v2/balance', '/sapi/v1/simple-earn/flexible/position', '/sapi/v1/simple-earn/locked/position',
     '/api/v3/myTrades',
+    '/eapi/v1/userTrades', '/eapi/v1/exerciseRecord',
   ]),
 }
 
@@ -80,6 +81,7 @@ export function hostsFor(exchange: CexId, path: string): string[] {
     case 'bitget':
       return ['https://api.bitget.com']
     case 'binance':
+      if (path.startsWith('/eapi/')) return ['https://eapi.binance.com']
       return [path.startsWith('/sapi/') || path.startsWith('/api/') ? 'https://api.binance.com' : 'https://fapi.binance.com']
   }
 }
