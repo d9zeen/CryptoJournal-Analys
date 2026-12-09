@@ -47,6 +47,25 @@ async function call(step: Step, headerId: number | null): Promise<{ ok: boolean;
   }
 }
 
+/**
+ * Как бот выглядит в Telegram (владелец 09.12.2026: «поменяй название бота»): имя над чатом, описание на пустом экране до «Начать»,
+ * короткое описание — в профиле и при пересылке. lang '' — для всех остальных языков. Ставится вместе с вебхуком (?setup=1).
+ */
+const PROFILE = [
+  {
+    lang: '',
+    name: 'CryptoHex Support',
+    about: 'Support for CryptoHex — the trading journal for crypto traders. Ask a question in one message, a screenshot is welcome. We reply right here, usually within a day.',
+    short: 'CryptoHex trading journal support. We reply right here, usually within a day.',
+  },
+  {
+    lang: 'ru',
+    name: 'Поддержка CryptoHex',
+    about: 'Поддержка CryptoHex — дневника сделок для криптотрейдеров. Напишите вопрос одним сообщением, можно со скриншотом. Ответим здесь же, обычно в течение дня.',
+    short: 'Поддержка дневника сделок CryptoHex. Отвечаем здесь же, обычно в течение дня.',
+  },
+]
+
 /** Короткий запрос к Telegram без тела ответа наружу: только нужные поля, токен никуда не попадает */
 async function tg(method: string, body?: unknown): Promise<Record<string, unknown> | null> {
   try {
@@ -80,6 +99,20 @@ async function setup(): Promise<Response> {
       out.url = info?.url ?? null
       out.pending = info?.pending_update_count ?? null
       out.lastError = info?.last_error_message ?? null
+      // имя и описание бота (видны в Telegram) — по-русски и по-английски; адрес @… так не меняется, только в @BotFather
+      // меняем только то, что отличается: у Telegram жёсткий лимит на setMyName (несколько раз в сутки), а ссылку могут открыть много раз
+      const ensure = async (get: string, set: string, field: string, value: string, lang: string): Promise<Record<string, unknown> | null> => {
+        const now = (await tg(get, { language_code: lang }))?.result as Record<string, unknown> | undefined
+        return now?.[field] === value ? { ok: true } : tg(set, { [field]: value, language_code: lang })
+      }
+      const named = await Promise.all(
+        PROFILE.flatMap(({ lang, name, about, short }) => [
+          ensure('getMyName', 'setMyName', 'name', name, lang),
+          ensure('getMyDescription', 'setMyDescription', 'description', about, lang),
+          ensure('getMyShortDescription', 'setMyShortDescription', 'short_description', short, lang),
+        ]),
+      )
+      out.profile = named.every((r) => r?.ok) ? 'имя и описание обновлены' : `не всё: ${named.find((r) => !r?.ok)?.description ?? 'нет ответа'}`
     }
   }
   return new Response(JSON.stringify(out, null, 2), { headers: { 'Content-Type': 'application/json; charset=utf-8' } })
