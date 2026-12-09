@@ -77,3 +77,31 @@ describe('sortTrades', () => {
     expect(durationMs({ entry_at: '2026-11-05T15:35:00Z', exit_at: '2026-11-05T15:35:30Z' })).toBe(30_000)
   })
 })
+
+import { hasActiveFilters, marketTabOf } from './filters'
+describe('вкладки рынка', () => {
+  const m = [
+    mk('lin', { market_type: 'linear' }),
+    mk('inv', { market_type: 'inverse' }),
+    mk('opt', { market_type: 'option', symbol: 'BTC-26DEC26-100000-C' }),
+    mk('spot', { market_type: 'spot' }),
+    mk('pm', { market_type: 'prediction' }),
+  ]
+  const pick = (market: typeof EMPTY_FILTERS.market) => applyFilters(m, { ...EMPTY_FILTERS, market }).map((t) => t.id)
+  it('фьючерсы = USDT-фьючерсы + Coin-M; опционы, спот, предсказания — отдельно', () => {
+    expect(marketTabOf('inverse')).toBe('futures')
+    expect(pick('futures')).toEqual(['lin', 'inv'])
+    expect(pick('option')).toEqual(['opt'])
+    expect(pick('spot')).toEqual(['spot'])
+    expect(pick('prediction')).toEqual(['pm'])
+    expect(pick('')).toHaveLength(5)
+  })
+  it('в адресе ?market=option; неизвестное — все; вкладка не считается фильтром для «Сбросить»', () => {
+    const p = toParams(new URLSearchParams(), { ...EMPTY_FILTERS, market: 'option' }, DEFAULT_SORT)
+    expect(p.get('market')).toBe('option')
+    expect(fromParams(p).filters.market).toBe('option')
+    expect(fromParams(new URLSearchParams('market=bonds')).filters.market).toBe('')
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, market: 'spot' })).toBe(false)
+    expect(hiddenFiltersCount({ ...EMPTY_FILTERS, market: 'spot' })).toBe(0)
+  })
+})

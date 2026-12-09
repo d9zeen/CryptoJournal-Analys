@@ -8,7 +8,8 @@ import { TradesSkeleton } from '@/components/Skeleton'
 import { useArrivals } from '@/lib/arrivals'
 import { UpgradeLine } from '@/components/UpgradeLine'
 import { useBulkDelete, useBulkSetSetup, useTrades } from './api'
-import { applyFilters, durationMs, EMPTY_FILTERS, fromParams, hasActiveFilters, hiddenFiltersCount, sortTrades, toParams, type Sort, type SortKey, type TradeFilters } from './filters'
+import { applyFilters, durationMs, EMPTY_FILTERS, fromParams, hasActiveFilters, hiddenFiltersCount, marketTabOf, sortTrades, toParams, type MarketTab, type Sort, type SortKey, type TradeFilters } from './filters'
+import { MarketTabs } from './MarketTabs'
 import { useList, useUsage } from '@/features/settings/api'
 import { PeriodFilter } from '@/components/PeriodFilter'
 import { useTimeZone } from '@/lib/useTimeZone'
@@ -63,6 +64,12 @@ export function TradesPage() {
   const { data: usage } = useUsage()
 
   const filtered = useMemo(() => applyFilters(trades ?? [], filters), [trades, filters])
+  // число сделок на вкладках рынка — за период, без остальных фильтров
+  const marketCounts = useMemo(() => {
+    const c = { futures: 0, option: 0, spot: 0, prediction: 0 }
+    for (const tr of trades ?? []) c[marketTabOf(tr.market_type)]++
+    return c
+  }, [trades])
   // сортировка — по уже загруженным сделкам; порции по 100 («Показать ещё») — после сортировки
   const sorted = useMemo(() => sortTrades(filtered, sort), [filtered, sort])
   const [shown, setShown] = useState(PAGE)
@@ -129,6 +136,10 @@ export function TradesPage() {
       )}
       {usage && usage.trade_limit !== null && usage.trades_created >= usage.trade_limit && <UpgradeLine text={t.plans.upgrade.trades} />}
 
+      {(trades?.length || filters.market) && (
+        <MarketTabs value={filters.market} counts={marketCounts} total={trades?.length ?? 0} onChange={(v: MarketTab) => set('market', v)} />
+      )}
+
       <PeriodFilter preset={preset} custom={custom} onPreset={setPreset} onCustom={setCustom} />
 
       {/* быстрые фильтры — всегда на виду (образец — 21st.dev data-table-with-filters: строка фильтров над таблицей) */}
@@ -178,7 +189,7 @@ export function TradesPage() {
           )}
         </Button>
         {hasActiveFilters(filters) && (
-          <Button variant="ghost" className="!h-9 !py-0" onClick={() => update(EMPTY_FILTERS)}>
+          <Button variant="ghost" className="!h-9 !py-0" onClick={() => update({ ...EMPTY_FILTERS, market: filters.market })}>
             {f.reset}
           </Button>
         )}
@@ -244,7 +255,20 @@ export function TradesPage() {
         <TradesSkeleton cards={!desktop} />
       ) : filtered.length === 0 ? (
         <Card className="text-center">
-          <p className="text-muted">{trades?.length ? t.trades.emptyFiltered : preset !== 'all' ? t.trades.emptyPeriod : t.trades.empty}</p>
+          <p className="text-muted">
+            {trades?.length
+              ? filters.market && !hasActiveFilters(filters)
+                ? fmt(t.trades.market.empty, { market: t.trades.market[filters.market] })
+                : t.trades.emptyFiltered
+              : preset !== 'all'
+                ? t.trades.emptyPeriod
+                : t.trades.empty}
+          </p>
+          {Boolean(trades?.length) && filters.market && !hasActiveFilters(filters) && (
+            <Button variant="secondary" className="mt-4" onClick={() => set('market', '')}>
+              {t.trades.market.showAll}
+            </Button>
+          )}
           {!trades?.length && preset !== 'all' && (
             <Button variant="secondary" className="mt-4" onClick={() => setPreset('all')}>
               {t.trades.showAllTime}
