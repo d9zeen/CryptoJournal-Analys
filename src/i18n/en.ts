@@ -27,6 +27,19 @@ export const en: Dict = {
     main: 'Main menu',
     usageShort: '{used} / {limit} trades',
   },
+  support: {
+    title: 'Support',
+    ask: 'How can we help?',
+    hint: 'A question, a bug or an idea — write however you like. We reply in English and Russian.',
+    telegram: 'Message us on Telegram',
+    telegramSub: 'fastest, we reply right there',
+    email: 'Write an email',
+    emailSub: 'opens a new email',
+    emailGmail: 'opens a new email in Gmail',
+    orAddress: 'or to',
+    mailSubject: 'CryptoHex question',
+    mailId: 'Account ID',
+  },
   auth: {
     oauth: {
       google: 'Continue with Google',
