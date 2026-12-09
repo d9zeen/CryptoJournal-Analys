@@ -788,6 +788,8 @@ function planImport(rows, existingIds, remaining) {
 }
 
 // src/lib/calc/trade.ts
+/** рынки, где цена выхода может быть 0 (проигравший исход, опцион истёк «вне денег») */
+const exitZeroOk = (m) => m === "prediction" || m === "option";
 const dir = (side) => side === "long" ? 1 : -1;
 const valid = (n) => typeof n === "number" && Number.isFinite(n) && n > 0;
 /** PnL инверсного контракта в монете (например, в BTC для BTCUSD). */
@@ -798,7 +800,7 @@ function inversePnlCoin(t) {
 /** Валовый PnL до комиссий и фандинга, USD. null — если сделка не закрыта или не хватает данных. */
 function grossPnl(t) {
 	const exit = t.exitPrice;
-	const exitOk = typeof exit === "number" && Number.isFinite(exit) && (exit > 0 || t.marketType === "prediction" && exit === 0);
+	const exitOk = typeof exit === "number" && Number.isFinite(exit) && (exit > 0 || exitZeroOk(t.marketType) && exit === 0);
 	if (!valid(t.entryPrice) || !exitOk || !valid(t.sizeUsd)) return null;
 	if (t.marketType === "inverse") return inversePnlCoin(t) * exit;
 	const qty = t.sizeUsd / t.entryPrice;
@@ -827,7 +829,7 @@ const uidOf = (v) => {
 	return s && s !== "0" && s.length <= 64 ? s : null;
 };
 /** Число из строки биржи; пусто / мусор — null */
-const num$2 = (v) => {
+const num$3 = (v) => {
 	if (v === void 0 || v === null || v === "") return null;
 	const n = Number(v);
 	return Number.isFinite(n) ? n : null;
@@ -845,6 +847,224 @@ async function inBatches(items, parallel, fn) {
 /** BTC-USDT, BTC-USDT-SWAP, BTC_USDT → BTCUSDT (как у Bybit) */
 const plainSymbol = (s) => s.toUpperCase().replace(/-SWAP$/, "").replace(/[-_/]/g, "");
 const clampLeverage = (v) => Math.min(1e3, Math.max(1, v && v > 0 ? v : 1));
+
+// src/lib/coin.ts
+/** опцион Bybit: BTC-27DEC24-100000-C, ETH-3JAN25-3500-P-USDT (без котировки — расчёт в USDC) */
+const OPTION_SYMBOL = /^([A-Z0-9]+)-(\d{1,2}[A-Z]{3}\d{2})-([\d.]+)-([CP])(?:-(USDT|USDC))?$/;
+/**
+* Тикер биржи → тикер монеты в нашей базе (coins.symbol, CoinGecko), когда они расходятся (проверка 28.11.2026 по всем сделкам и портфелям):
+* TON — CoinGecko переименовал Toncoin в GRAM, а биржи торгуют TONUSDT; PUMPFUN — у Bybit, у CoinGecko PUMP.
+* Этот же список — в SQL (public.trade_coin_symbol, 0027): сервер цен ищет монеты из сделок по тем же правилам.
+*/
+const COIN_ALIAS = {
+	TON: "GRAM",
+	PUMPFUN: "PUMP"
+};
+
+// src/lib/sync/bybitOptions.ts
+/**
+* Опционы Bybit → сделки (владелец 09.12.2026: «купил опцион — его нет в статистике»).
+* Готовой истории закрытых позиций по опционам у Bybit нет (closed-pnl — только linear / inverse), поэтому, как у Binance,
+* собираем позиции из исполнений:
+*  1. исполнения /v5/execution/list?category=option — окнами по 7 дней;
+*  2. экспирации /v5/asset/delivery-record?category=option — опцион, доживший до даты, закрывается по стоимости на экспирации:
+*     колл — max(0, цена монеты − страйк), пут — max(0, страйк − цена монеты); «вне денег» — 0;
+*  3. исполнения → позиции от нуля до нуля по каждому опциону (купил — long, продал первым — short).
+* Цена в сделке — премия за 1 монету (в USDC / USDT), size_usd — премия входа (цена × количество), плечо 1.
+* PnL = ±(премия выхода − премия входа) × количество − комиссии.
+* Ещё открытая позиция держит курсор синхронизации на своём первом исполнении (как Binance / Hyperliquid).
+*/
+const num$2 = (s) => {
+	if (s === void 0 || s === null || s === "") return null;
+	const n = Number(s);
+	return Number.isFinite(n) ? n : null;
+};
+const MONTHS = [
+	"JAN",
+	"FEB",
+	"MAR",
+	"APR",
+	"MAY",
+	"JUN",
+	"JUL",
+	"AUG",
+	"SEP",
+	"OCT",
+	"NOV",
+	"DEC"
+];
+/** Опцион по тикеру: страйк, колл / пут, время экспирации (Bybit — 08:00 UTC). null — не опцион */
+function parseOption(symbol) {
+	const m = OPTION_SYMBOL.exec(symbol.trim().toUpperCase());
+	if (!m) return null;
+	const strike = Number(m[3]);
+	if (!Number.isFinite(strike) || strike <= 0) return null;
+	const d = /^(\d{1,2})([A-Z]{3})(\d{2})$/.exec(m[2]);
+	const mon = d ? MONTHS.indexOf(d[2]) : -1;
+	const expiry = d && mon >= 0 ? Date.UTC(2e3 + Number(d[3]), mon, Number(d[1]), 8) : null;
+	return {
+		coin: m[1],
+		strike,
+		type: m[4],
+		expiry
+	};
+}
+/** Стоимость опциона на экспирации за 1 монету */
+function intrinsic(symbol, underlying) {
+	const o = parseOption(symbol);
+	if (!o || !(underlying > 0)) return null;
+	return Math.max(0, o.type === "C" ? underlying - o.strike : o.strike - underlying);
+}
+/**
+* Цена исполнения типа Delivery / Settle: Bybit может отдать в ней цену монеты, а может — премию.
+* Цена близко к страйку (от 30 % страйка) — это цена монеты, считаем стоимость; иначе — уже премия.
+*/
+function deliveryPremium(symbol, price) {
+	const o = parseOption(symbol);
+	if (!o) return null;
+	return price >= o.strike * .3 ? intrinsic(symbol, price) : Math.max(0, price);
+}
+const EPS$2 = 1e-9;
+const DELIVERY_TYPES = /* @__PURE__ */ new Set(["DELIVERY", "SETTLE"]);
+/**
+* Исполнения и экспирации → закрытые позиции и время начала ещё открытых.
+* now — чтобы опцион, истёкший давно, но без записи об экспирации, не держал курсор вечно.
+*/
+function bybitOptionsToTrades(execs, deliveries = [], now = Date.now()) {
+	const bySymbol = /* @__PURE__ */ new Map();
+	for (const e of execs) {
+		if (!parseOption(e.symbol)) continue;
+		const k = e.symbol.toUpperCase();
+		bySymbol.set(k, [...bySymbol.get(k) ?? [], e]);
+	}
+	const delivered = /* @__PURE__ */ new Map();
+	for (const d of deliveries) if (d?.symbol) delivered.set(d.symbol.toUpperCase(), d);
+	const trades = [];
+	const openStarts = [];
+	const finish = (p) => {
+		if (p.openQty <= EPS$2 || p.closeQty <= EPS$2) return;
+		const entry = p.openVal / p.openQty;
+		const exit = p.closeVal / p.closeQty;
+		if (!(entry > 0) || exit < 0) return;
+		const gross = (p.side === "long" ? 1 : -1) * (exit - entry) * p.closeQty;
+		trades.push({
+			exchange: "bybit",
+			market_type: "option",
+			symbol: p.symbol,
+			side: p.side,
+			entry_at: new Date(p.start).toISOString(),
+			exit_at: new Date(p.end).toISOString(),
+			entry_price: round(entry, 10),
+			exit_price: round(exit, 10),
+			size_usd: round(p.openVal, 8),
+			leverage: 1,
+			fee: round(p.fee, 8),
+			funding: 0,
+			pnl: round(gross - p.fee, 8),
+			pnl_manual: false,
+			external_id: `opt:${p.symbol}:${p.firstId}`
+		});
+	};
+	for (const [symbol, list] of bySymbol) {
+		list.sort((a, b) => (num$2(a.execTime) ?? 0) - (num$2(b.execTime) ?? 0) || a.execId.localeCompare(b.execId));
+		let cur = null;
+		let started = false;
+		let lastDeliveryExec = null;
+		for (const e of list) {
+			const qty = num$2(e.execQty) ?? 0;
+			const price = num$2(e.execPrice);
+			const time = num$2(e.execTime) ?? 0;
+			if (qty <= 0 || price === null || price < 0 || !time) continue;
+			const fee = Math.abs(num$2(e.execFee) ?? 0);
+			if (DELIVERY_TYPES.has((e.execType ?? "").toUpperCase())) {
+				const prem = deliveryPremium(symbol, price);
+				const prevFee = lastDeliveryExec ? lastDeliveryExec.fee : 0;
+				if (prem !== null) lastDeliveryExec = {
+					price: prem,
+					time,
+					fee: prevFee + fee
+				};
+				continue;
+			}
+			const sign = e.side === "Buy" ? 1 : e.side === "Sell" ? -1 : 0;
+			if (!sign) continue;
+			if (!cur) {
+				if (!started && (num$2(e.closedSize) ?? 0) > 0) continue;
+				started = true;
+				cur = {
+					symbol,
+					side: sign > 0 ? "long" : "short",
+					firstId: e.execId,
+					start: time,
+					end: time,
+					openQty: 0,
+					openVal: 0,
+					closeQty: 0,
+					closeVal: 0,
+					fee: 0,
+					pos: 0
+				};
+			}
+			cur.end = time;
+			if (sign === (cur.side === "long" ? 1 : -1)) {
+				cur.openQty += qty;
+				cur.openVal += qty * price;
+				cur.fee += fee;
+				cur.pos += sign * qty;
+				continue;
+			}
+			const closing = Math.min(qty, Math.abs(cur.pos));
+			const share = closing / qty;
+			cur.closeQty += closing;
+			cur.closeVal += closing * price;
+			cur.fee += fee * share;
+			cur.pos += sign * closing;
+			if (Math.abs(cur.pos) <= EPS$2 * Math.max(1, cur.openQty)) {
+				finish(cur);
+				const rest = qty - closing;
+				cur = null;
+				if (rest > EPS$2 * qty) cur = {
+					symbol,
+					side: sign > 0 ? "long" : "short",
+					firstId: e.execId,
+					start: time,
+					end: time,
+					openQty: rest,
+					openVal: rest * price,
+					closeQty: 0,
+					closeVal: 0,
+					fee: fee * (1 - share),
+					pos: sign * rest
+				};
+			}
+		}
+		if (!cur) continue;
+		const d = delivered.get(symbol);
+		const dPrice = d ? intrinsic(symbol, num$2(d.deliveryPrice) ?? 0) : null;
+		const dTime = d ? num$2(d.deliveryTime) : null;
+		const close = d && dPrice !== null && dTime ? {
+			price: dPrice,
+			time: Math.max(dTime, cur.end),
+			fee: Math.abs(num$2(d.fee) ?? 0)
+		} : lastDeliveryExec;
+		if (close) {
+			const q = Math.abs(cur.pos);
+			cur.closeQty += q;
+			cur.closeVal += q * close.price;
+			cur.fee += close.fee;
+			cur.end = Math.max(close.time, cur.end);
+			cur.pos = 0;
+			finish(cur);
+			continue;
+		}
+		const exp = parseOption(symbol)?.expiry;
+		if (!exp || exp + 2592e5 > now) openStarts.push(cur.start);
+	}
+	return {
+		trades,
+		openStarts
+	};
+}
 
 // src/lib/sync/bybit.ts
 /**
@@ -948,6 +1168,57 @@ async function fetchBybitTrades(call, from, to, onProgress) {
 		onProgress?.(++done, jobs.length);
 	}));
 	return out;
+}
+/** Записи страницами по курсору (окно from…to), не больше 50 страниц */
+async function pagedList(call, path, params) {
+	const out = [];
+	let cursor = "";
+	for (let page = 0; page < 50; page++) {
+		const res = await call(path, {
+			...params,
+			...cursor ? { cursor } : {}
+		});
+		if (res.retCode !== 0) throw new BybitError(res.retCode, res.retMsg);
+		const r = res.result;
+		out.push(...r.list ?? []);
+		cursor = r.nextPageCursor ?? "";
+		if (!cursor || !(r.list ?? []).length) break;
+	}
+	return out;
+}
+/**
+* Опционы с from по to: исполнения окнами по 7 дней; если они есть — и экспирации за то же время.
+* Экспирации не ответили — опционы, закрытые сделкой, всё равно загрузятся, доживший до даты подождёт следующего раза.
+*/
+async function fetchBybitOptions(call, from, to, now = to) {
+	const windows = [];
+	for (let s = from; s < to; s += WINDOW$1) windows.push([s, Math.min(s + WINDOW$1 - 1, to)]);
+	const execs = [];
+	const PARALLEL = 4;
+	for (let i = 0; i < windows.length; i += PARALLEL) {
+		const parts = await Promise.all(windows.slice(i, i + PARALLEL).map(([s, e]) => pagedList(call, "/v5/execution/list", {
+			category: "option",
+			startTime: s,
+			endTime: e,
+			limit: 100
+		})));
+		for (const p of parts) execs.push(...p);
+	}
+	if (!execs.length) return {
+		trades: [],
+		openStarts: []
+	};
+	const deliveries = [];
+	try {
+		for (const [s, e] of windows) deliveries.push(...await pagedList(call, "/v5/asset/delivery-record", {
+			category: "option",
+			startTime: s,
+			endTime: e,
+			limit: 50
+		}));
+	} catch {}
+	const uniq = [...new Map(execs.map((x) => [x.execId, x])).values()];
+	return bybitOptionsToTrades(uniq, deliveries, now);
 }
 /** Проверка ключа: только чтение. Возвращает дату окончания ключа (Bybit: без привязки к IP — 90 дней) */
 async function checkBybitKey(call) {
@@ -1727,16 +1998,16 @@ async function bingxGet(call, path, params) {
 */
 function bingxPositionToTrade(p) {
 	if (p.closeAllPositions === false) return null;
-	const entry = num$2(p.avgPrice);
-	const exit = num$2(p.avgClosePrice);
-	const gross = num$2(p.realisedProfit ?? p.realizedProfit);
-	const net = num$2(p.netProfit);
-	const opened = num$2(p.openTime);
-	const closed = num$2(p.updateTime);
+	const entry = num$3(p.avgPrice);
+	const exit = num$3(p.avgClosePrice);
+	const gross = num$3(p.realisedProfit ?? p.realizedProfit);
+	const net = num$3(p.netProfit);
+	const opened = num$3(p.openTime);
+	const closed = num$3(p.updateTime);
 	if (!entry || !exit || entry <= 0 || exit <= 0 || gross === null || net === null || !closed) return null;
 	const side = String(p.positionSide).toUpperCase() === "SHORT" ? "short" : "long";
 	const move = side === "long" ? exit - entry : entry - exit;
-	const qty = Math.abs(move) / entry > 1e-7 && gross !== 0 ? gross / move : num$2(p.closePositionAmt ?? p.positionAmt);
+	const qty = Math.abs(move) / entry > 1e-7 && gross !== 0 ? gross / move : num$3(p.closePositionAmt ?? p.positionAmt);
 	if (!qty || qty <= 0) return null;
 	return {
 		exchange: "bingx",
@@ -1748,9 +2019,9 @@ function bingxPositionToTrade(p) {
 		entry_price: entry,
 		exit_price: exit,
 		size_usd: round(qty * entry, 8),
-		leverage: clampLeverage(num$2(p.leverage)),
-		fee: round(Math.abs(num$2(p.positionCommission) ?? 0), 8),
-		funding: round(num$2(p.totalFunding) ?? 0, 8),
+		leverage: clampLeverage(num$3(p.leverage)),
+		fee: round(Math.abs(num$3(p.positionCommission) ?? 0), 8),
+		funding: round(num$3(p.totalFunding) ?? 0, 8),
 		pnl: round(net, 8),
 		pnl_manual: false,
 		external_id: `bx:${p.positionId}`
@@ -1862,13 +2133,13 @@ const FULL = /* @__PURE__ */ new Set([
 /** Одна закрытая позиция OKX → сделка (null — неполная запись или неизвестный инструмент) */
 function okxPositionToTrade(p, inst) {
 	if (!inst || !FULL.has(p.type)) return null;
-	const entry = num$2(p.openAvgPx);
-	const exit = num$2(p.closeAvgPx);
-	const contracts = num$2(p.closeTotalPos);
-	const ctVal = num$2(inst.ctVal);
-	const pnlRaw = num$2(p.realizedPnl);
-	const opened = num$2(p.cTime);
-	const closed = num$2(p.uTime);
+	const entry = num$3(p.openAvgPx);
+	const exit = num$3(p.closeAvgPx);
+	const contracts = num$3(p.closeTotalPos);
+	const ctVal = num$3(inst.ctVal);
+	const pnlRaw = num$3(p.realizedPnl);
+	const opened = num$3(p.cTime);
+	const closed = num$3(p.uTime);
 	if (!entry || !exit || entry <= 0 || exit <= 0 || !contracts || contracts <= 0 || !ctVal || pnlRaw === null || !closed) return null;
 	const market = inst.ctType === "inverse" ? "inverse" : "linear";
 	const side = p.direction === "short" ? "short" : "long";
@@ -1884,9 +2155,9 @@ function okxPositionToTrade(p, inst) {
 		entry_price: entry,
 		exit_price: exit,
 		size_usd: round(size, 8),
-		leverage: clampLeverage(num$2(p.lever)),
-		fee: round(toUsd(Math.abs(num$2(p.fee) ?? 0) + Math.abs(num$2(p.liqPenalty) ?? 0)), 8),
-		funding: round(toUsd(num$2(p.fundingFee) ?? 0), 8),
+		leverage: clampLeverage(num$3(p.lever)),
+		fee: round(toUsd(Math.abs(num$3(p.fee) ?? 0) + Math.abs(num$3(p.liqPenalty) ?? 0)), 8),
+		funding: round(toUsd(num$3(p.fundingFee) ?? 0), 8),
 		pnl: round(toUsd(pnlRaw), 8),
 		pnl_manual: false,
 		external_id: `okx:${p.posId}:${p.cTime}`
@@ -1914,10 +2185,10 @@ async function fetchOkxTrades(call, from, to) {
 			after
 		});
 		for (const p of list) {
-			const t = (num$2(p.uTime) ?? 0) >= from ? okxPositionToTrade(p, instruments.get(p.instId)) : null;
+			const t = (num$3(p.uTime) ?? 0) >= from ? okxPositionToTrade(p, instruments.get(p.instId)) : null;
 			if (t) out.push(t);
 		}
-		const oldest = Math.min(...list.map((p) => num$2(p.uTime) ?? Infinity));
+		const oldest = Math.min(...list.map((p) => num$3(p.uTime) ?? Infinity));
 		if (list.length < PAGE$1 || !Number.isFinite(oldest) || oldest < from || String(oldest) === after) break;
 		after = String(oldest);
 	}
@@ -1969,17 +2240,17 @@ const PRODUCTS = [
 ];
 /** Одна закрытая позиция Bitget → сделка (null — неполная запись) */
 function bitgetPositionToTrade(p, product) {
-	const entry = num$2(p.openPriceAvg ?? p.openAvgPrice);
-	const exit = num$2(p.closePriceAvg ?? p.closeAvgPrice);
-	const qty = num$2(p.closeTotalPos);
-	const net = num$2(p.netProfit);
-	const opened = num$2(p.createdTime ?? p.ctime);
-	const closed = num$2(p.updatedTime ?? p.utime);
+	const entry = num$3(p.openPriceAvg ?? p.openAvgPrice);
+	const exit = num$3(p.closePriceAvg ?? p.closeAvgPrice);
+	const qty = num$3(p.closeTotalPos);
+	const net = num$3(p.netProfit);
+	const opened = num$3(p.createdTime ?? p.ctime);
+	const closed = num$3(p.updatedTime ?? p.utime);
 	if (!entry || !exit || entry <= 0 || exit <= 0 || !qty || qty <= 0 || net === null || !closed) return null;
 	const market = product === "COIN-FUTURES" ? "inverse" : "linear";
 	const side = (p.posSide ?? p.holdSide) === "short" ? "short" : "long";
 	const toUsd = (v) => market === "inverse" ? v * exit : v;
-	const fee = Math.abs(num$2(p.openFeeTotal ?? p.openFee) ?? 0) + Math.abs(num$2(p.closeFeeTotal ?? p.closeFee) ?? 0);
+	const fee = Math.abs(num$3(p.openFeeTotal ?? p.openFee) ?? 0) + Math.abs(num$3(p.closeFeeTotal ?? p.closeFee) ?? 0);
 	const at = opened ?? closed;
 	return {
 		exchange: "bitget",
@@ -1991,9 +2262,9 @@ function bitgetPositionToTrade(p, product) {
 		entry_price: entry,
 		exit_price: exit,
 		size_usd: round(qty * entry, 8),
-		leverage: clampLeverage(num$2(p.leverage)),
+		leverage: clampLeverage(num$3(p.leverage)),
 		fee: round(toUsd(fee), 8),
-		funding: round(toUsd(num$2(p.totalFunding) ?? 0), 8),
+		funding: round(toUsd(num$3(p.totalFunding) ?? 0), 8),
 		pnl: round(toUsd(net), 8),
 		pnl_manual: false,
 		external_id: `bg:${p.symbol}:${side}:${at}`
@@ -2124,7 +2395,7 @@ async function checkBinanceKey(call) {
 }
 const EPS = 1e-9;
 /** Комиссия в долларах: USDT / USDC — как есть, BNB и прочее — 0 (курса нет) */
-const feeUsd = (f) => USD_COINS.has(f.commissionAsset?.toUpperCase()) ? Math.abs(num$2(f.commission) ?? 0) : 0;
+const feeUsd = (f) => USD_COINS.has(f.commissionAsset?.toUpperCase()) ? Math.abs(num$3(f.commission) ?? 0) : 0;
 /**
 * Исполнения → закрытые позиции и время начала ещё открытых.
 * Исполнения, которые закрывают позицию, открытую до начала периода (realizedPnl ≠ 0 «с нуля»), пропускаем.
@@ -2141,7 +2412,7 @@ function binanceFillsToTrades(fills, funding = []) {
 		if (o.openQty <= EPS || o.closeQty <= EPS) return;
 		const entry = o.openVal / o.openQty;
 		const exit = o.closeVal / o.closeQty;
-		const fund = funding.filter((x) => x.symbol === o.symbol && x.incomeType === "FUNDING_FEE" && x.time >= o.start && x.time <= o.end).reduce((s, x) => s + (num$2(x.income) ?? 0), 0);
+		const fund = funding.filter((x) => x.symbol === o.symbol && x.incomeType === "FUNDING_FEE" && x.time >= o.start && x.time <= o.end).reduce((s, x) => s + (num$3(x.income) ?? 0), 0);
 		trades.push({
 			exchange: "binance",
 			market_type: "linear",
@@ -2166,12 +2437,12 @@ function binanceFillsToTrades(fills, funding = []) {
 		let started = false;
 		const forced = key.endsWith("|LONG") ? 1 : key.endsWith("|SHORT") ? -1 : 0;
 		for (const f of list) {
-			const qty = num$2(f.qty) ?? 0;
-			const price = num$2(f.price) ?? 0;
+			const qty = num$3(f.qty) ?? 0;
+			const price = num$3(f.price) ?? 0;
 			if (qty <= 0 || price <= 0) continue;
 			const sign = f.side === "BUY" ? 1 : -1;
 			const fee = feeUsd(f);
-			const pnl = num$2(f.realizedPnl) ?? 0;
+			const pnl = num$3(f.realizedPnl) ?? 0;
 			if (!cur) {
 				if (!started && pnl !== 0) continue;
 				if (forced && sign !== forced) continue;
@@ -2355,8 +2626,14 @@ async function runSync(conn, deps) {
 			await deps.setKeyExpiry?.(info.expiresAt);
 			if (info.uid) await deps.setAccountUid?.(info.uid).catch(() => void 0);
 			const from = conn.cursor_at ? Date.parse(conn.cursor_at) - 2 * DAY : now - 730 * DAY;
-			trades = await fetchBybitTrades(call, from, now);
+			trades = await fetchBybitTrades(call, Math.max(from, now - 730 * DAY), now);
 			nextCursor = now;
+			try {
+				const optFrom = Math.max(now - 730 * DAY, Math.min(from, now - 30 * DAY));
+				const opt = await fetchBybitOptions(call, optFrom, now, now);
+				trades = [...trades, ...opt.trades];
+				if (opt.openStarts.length) nextCursor = Math.min(now, ...opt.openStarts);
+			} catch {}
 		} else if (CEX_MODULES[conn.exchange]) {
 			const m = CEX_MODULES[conn.exchange];
 			const info = await m.check(deps.cexCall);
@@ -2435,7 +2712,8 @@ const READ_PATHS = {
 		"/v5/asset/transfer/query-account-coins-balance",
 		"/v5/earn/position",
 		"/v5/asset/exchange/query-convert-history",
-		"/v5/asset/exchange/order-record"
+		"/v5/asset/exchange/order-record",
+		"/v5/asset/delivery-record"
 	]),
 	bingx: /* @__PURE__ */ new Set([
 		"/openApi/swap/v2/trade/positionHistory",
@@ -2888,17 +3166,6 @@ const STABLES = /* @__PURE__ */ new Set([
 	"USD1",
 	"RLUSD"
 ]);
-
-// src/lib/coin.ts
-/**
-* Тикер биржи → тикер монеты в нашей базе (coins.symbol, CoinGecko), когда они расходятся (проверка 28.11.2026 по всем сделкам и портфелям):
-* TON — CoinGecko переименовал Toncoin в GRAM, а биржи торгуют TONUSDT; PUMPFUN — у Bybit, у CoinGecko PUMP.
-* Этот же список — в SQL (public.trade_coin_symbol, 0027): сервер цен ищет монеты из сделок по тем же правилам.
-*/
-const COIN_ALIAS = {
-	TON: "GRAM",
-	PUMPFUN: "PUMP"
-};
 
 // src/lib/portfolio/balances.ts
 /**

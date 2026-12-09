@@ -45,3 +45,13 @@ describe('coinKey — монета в нашей базе', () => {
   ])('%s → %s', (input, out) => expect(coinKey(input)).toBe(out))
 })
 
+
+describe('опционы Bybit', () => {
+  it('базовая монета и котировка', () => {
+    expect(baseCoin('BTC-27DEC24-100000-C')).toBe('BTC')
+    expect(baseCoin('ETH-3JAN25-3500-P-USDT')).toBe('ETH')
+    expect(coinKey('TON-27DEC24-5.5-C')).toBe('GRAM')
+    expect(quoteCoin('BTC-27DEC24-100000-C')).toBe('USDC')
+    expect(quoteCoin('SOL-27DEC24-200-P-USDT')).toBe('USDT')
+  })
+})

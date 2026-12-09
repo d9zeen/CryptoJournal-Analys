@@ -22,6 +22,8 @@ export const READ_PATHS: Record<CexId, ReadonlySet<string>> = {
     '/v5/account/wallet-balance', '/v5/asset/transfer/query-account-coins-balance', '/v5/earn/position',
     // портфель: история конвертаций (тоже спот — цена входа) — только чтение истории
     '/v5/asset/exchange/query-convert-history', '/v5/asset/exchange/order-record',
+    // опционы (09.12.2026): экспирации — опцион, доживший до даты, закрывается по стоимости на экспирации
+    '/v5/asset/delivery-record',
   ]),
   bingx: new Set([
     '/openApi/swap/v2/trade/positionHistory', '/openApi/swap/v2/user/income', '/openApi/v1/account/apiPermissions',

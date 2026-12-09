@@ -55,7 +55,7 @@ export function TradeChartCard({
   const c = t.tradeForm.chart
   const [choice, setChoice] = useState<Choice>('auto')
   // Polymarket — цены исхода, Trading 212 — акции: свечей криптобирж для них нет, графика не показываем
-  const noChart = trade.market_type === 'prediction' || trade.exchange === 'trading212'
+  const noChart = trade.market_type === 'prediction' || trade.market_type === 'option' || trade.exchange === 'trading212'
   const entryMs = Date.parse(trade.entry_at)
   const exitMs = trade.exit_at ? Date.parse(trade.exit_at) : null
   const iv: Interval = choice === 'auto' ? autoInterval(entryMs, exitMs ?? Date.now()) : choice

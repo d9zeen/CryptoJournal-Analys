@@ -175,6 +175,7 @@ export const ru = {
     inverse: 'Coin-M фьючерсы',
     spot: 'Спот',
     prediction: 'Предсказания',
+    option: 'Опционы',
   },
   side: {
     long: 'Long',

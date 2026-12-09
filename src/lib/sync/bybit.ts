@@ -7,6 +7,7 @@ import { grossPnl, round, type MarketType, type Side } from '@/lib/calc/trade'
 import { normalizeSymbol } from '@/lib/import/fields'
 import type { ImportedTrade } from '@/lib/import/types'
 import { uidOf } from './cex'
+import { bybitOptionsToTrades, type BybitDelivery, type BybitExecution } from './bybitOptions'
 
 export type BybitClosedPnl = {
   symbol: string
@@ -127,6 +128,53 @@ export async function fetchBybitTrades(call: BybitCall, from: number, to: number
     )
   }
   return out
+}
+
+/** Опционы: сколько дней назад смотреть исполнения при каждой синхронизации (позиции дольше держит курсор) */
+export const OPTION_LOOKBACK_DAYS = 30
+
+/** Записи страницами по курсору (окно from…to), не больше 50 страниц */
+async function pagedList<T>(call: BybitCall, path: string, params: Record<string, string | number>): Promise<T[]> {
+  const out: T[] = []
+  let cursor = ''
+  for (let page = 0; page < 50; page++) {
+    const res = await call(path, { ...params, ...(cursor ? { cursor } : {}) })
+    if (res.retCode !== 0) throw new BybitError(res.retCode, res.retMsg)
+    const r = res.result as { list?: T[]; nextPageCursor?: string }
+    out.push(...(r.list ?? []))
+    cursor = r.nextPageCursor ?? ''
+    if (!cursor || !(r.list ?? []).length) break
+  }
+  return out
+}
+
+/**
+ * Опционы с from по to: исполнения окнами по 7 дней; если они есть — и экспирации за то же время.
+ * Экспирации не ответили — опционы, закрытые сделкой, всё равно загрузятся, доживший до даты подождёт следующего раза.
+ */
+export async function fetchBybitOptions(call: BybitCall, from: number, to: number, now = to): Promise<{ trades: ImportedTrade[]; openStarts: number[] }> {
+  const windows: [number, number][] = []
+  for (let s = from; s < to; s += WINDOW) windows.push([s, Math.min(s + WINDOW - 1, to)])
+  const execs: BybitExecution[] = []
+  const PARALLEL = 4
+  for (let i = 0; i < windows.length; i += PARALLEL) {
+    const parts = await Promise.all(
+      windows.slice(i, i + PARALLEL).map(([s, e]) => pagedList<BybitExecution>(call, '/v5/execution/list', { category: 'option', startTime: s, endTime: e, limit: 100 })),
+    )
+    for (const p of parts) execs.push(...p)
+  }
+  if (!execs.length) return { trades: [], openStarts: [] }
+  const deliveries: BybitDelivery[] = []
+  try {
+    for (const [s, e] of windows) {
+      deliveries.push(...(await pagedList<BybitDelivery>(call, '/v5/asset/delivery-record', { category: 'option', startTime: s, endTime: e, limit: 50 })))
+    }
+  } catch {
+    /* без экспираций */
+  }
+  // одно исполнение может попасть в два окна на стыке — по execId один раз
+  const uniq = [...new Map(execs.map((x) => [x.execId, x])).values()]
+  return bybitOptionsToTrades(uniq, deliveries, now)
 }
 
 /** Проверка ключа: только чтение. Возвращает дату окончания ключа (Bybit: без привязки к IP — 90 дней) */

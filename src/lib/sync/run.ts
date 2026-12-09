@@ -6,7 +6,7 @@
 import type { TwinCandidate } from '@/lib/import/twins'
 import { planImport } from '@/lib/import/plan'
 import type { ImportedTrade, ParsedRow } from '@/lib/import/types'
-import { BYBIT_HISTORY_DAYS, BybitError, DAY, checkBybitKey, fetchBybitTrades, type BybitCall } from './bybit'
+import { BYBIT_HISTORY_DAYS, BybitError, DAY, OPTION_LOOKBACK_DAYS, checkBybitKey, fetchBybitOptions, fetchBybitTrades, type BybitCall } from './bybit'
 import { fetchHlFills, hlFillsToTrades } from './hyperliquid'
 import { fetchPmClosed, pmDirectGet, pmPositionToTrade, type PmGet } from './polymarket'
 import { ExchangeError, type CexCall, type CexModule } from './cex'
@@ -101,8 +101,18 @@ export async function runSync(conn: SyncConnection, deps: SyncDeps): Promise<Syn
       if (info.uid) await deps.setAccountUid?.(info.uid).catch(() => undefined)
       // с запасом в 2 дня: Bybit может отдать закрытие чуть позже, дубли всё равно отсеются
       const from = conn.cursor_at ? Date.parse(conn.cursor_at) - 2 * DAY : now - BYBIT_HISTORY_DAYS * DAY
-      trades = await fetchBybitTrades(call, from, now)
+      trades = await fetchBybitTrades(call, Math.max(from, now - BYBIT_HISTORY_DAYS * DAY), now)
       nextCursor = now
+      // опционы (09.12.2026): позиции из исполнений — смотрим минимум 30 дней назад; открытая позиция держит курсор на своём начале.
+      // Сбой опционов (биржа не дала, функция ещё старая) не роняет фьючерсы — загрузятся в следующий раз
+      try {
+        const optFrom = Math.max(now - BYBIT_HISTORY_DAYS * DAY, Math.min(from, now - OPTION_LOOKBACK_DAYS * DAY))
+        const opt = await fetchBybitOptions(call, optFrom, now, now)
+        trades = [...trades, ...opt.trades]
+        if (opt.openStarts.length) nextCursor = Math.min(now, ...opt.openStarts)
+      } catch {
+        /* опционы — в следующий раз */
+      }
     } else if (CEX_MODULES[conn.exchange]) {
       const m = CEX_MODULES[conn.exchange]
       const info = await m.check(deps.cexCall)

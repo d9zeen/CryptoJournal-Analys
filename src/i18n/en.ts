@@ -167,6 +167,7 @@ export const en: Dict = {
     inverse: 'Coin-M futures',
     spot: 'Spot',
     prediction: 'Predictions',
+    option: 'Options',
   },
   side: {
     long: 'Long',

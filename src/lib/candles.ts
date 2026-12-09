@@ -5,7 +5,7 @@
  *  - сделка Bybit / Binance / OKX / Hyperliquid — свечи той же биржи;
  *  - Bitget, BingX, MEXC, файл и ручные — сначала Binance, потом Bybit, потом OKX (цены крупных бирж почти совпадают;
  *    под графиком честно написано, чьи свечи). BingX из Европы отвечает 403 — поэтому не берём.
- *  - Polymarket (рынок prediction) — графика нет.
+ *  - Polymarket (рынок prediction) и опционы (option) — графика нет.
  * Нет свечей у первой (монеты нет на бирже, старше хранимой истории) — пробуем следующую.
  */
 import { splitPair } from '@/lib/portfolio/fills'
@@ -52,7 +52,8 @@ export function candleWindow(entryMs: number, exitMs: number, iv: Interval, nowM
 
 /** Какие биржи и с каким кодом пары спрашивать, по порядку */
 export function candleSources(exchange: string, symbol: string, market: MarketType): { source: CandleSource; symbol: string }[] {
-  if (market === 'prediction') return []
+  // опцион: свечей премии публично нет (а цена монеты — не цена опциона)
+  if (market === 'prediction' || market === 'option') return []
   const s = symbol.toUpperCase().replace(/[-_/]/g, '')
   if (exchange === 'hyperliquid') {
     // HL: «BTCUSDC», биржи-строители — «XYZ-TSLAUSDC» (в базе «:» заменено на «-»)
