@@ -9,6 +9,8 @@ import { fmt, plural, useT } from '@/i18n'
 import { Logo } from '@/components/Logo'
 import { EyeMark } from '@/components/EyeMark'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { SupportLink } from '@/components/SupportLink'
+import { SUPPORT_EMAIL } from '@/lib/links'
 import { LangSwitch } from '@/components/LangSwitch'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { KpiRow } from '@/features/dashboard/Widgets'
@@ -103,6 +105,7 @@ export function LandingPage() {
             <a href="#faq" className="hover:text-text">
               {l.nav.faq}
             </a>
+            <SupportLink />
           </nav>
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <LangSwitch />
@@ -314,7 +317,13 @@ export function LandingPage() {
         <div className={`${wrap} flex flex-wrap items-center justify-between gap-4 text-sm text-muted`}>
           <Logo />
           <span>{l.footer}</span>
-          <div className="flex flex-wrap gap-4">
+          <div className="flex flex-wrap items-center gap-4">
+            <SupportLink />
+            {SUPPORT_EMAIL && (
+              <a href={`mailto:${SUPPORT_EMAIL}`} data-support-email className="hover:text-text">
+                {SUPPORT_EMAIL}
+              </a>
+            )}
             <Link to="/privacy" className="hover:text-text">
               {t.privacy.link}
             </Link>

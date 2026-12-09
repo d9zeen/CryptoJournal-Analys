@@ -137,3 +137,13 @@ test('без лимита напоминания нет', async ({ page, db }) =
   await expect(page.getByRole('heading', { name: 'Статистика' })).toBeVisible()
   await expect(page.locator('[data-loss-limit]')).toHaveCount(0)
 })
+
+test('поддержка: Telegram-бот и почта — в «Настройки → Обзор» и в подвале главной', async ({ page, db }) => {
+  await fakeSupabase(page, db)
+  await page.goto('settings')
+  const box = page.locator('[data-settings-support]')
+  await expect(box.getByRole('link', { name: /Telegram/ })).toHaveAttribute('href', 'https://t.me/Hexeei_Bot')
+  await expect(box.locator('[data-support-email]')).toHaveAttribute('href', 'mailto:cryptohex.support@gmail.com')
+  await page.goto('welcome')
+  await expect(page.locator('footer [data-support-email]')).toHaveText('cryptohex.support@gmail.com')
+})
