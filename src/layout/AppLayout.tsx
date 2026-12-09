@@ -7,8 +7,7 @@ import { EyeMark } from '@/components/EyeMark'
 import { PlanMenu } from '@/features/plans/PlanMenu'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { LangSwitch } from '@/components/LangSwitch'
-import { PLANE } from '@/components/SupportLink'
-import { SUPPORT_URL } from '@/lib/links'
+import { SupportMenu } from '@/components/SupportMenu'
 import { useIsAdmin } from '@/features/admin/api'
 import { ActivityToast } from '@/components/ActivityToast'
 import { LossLimitBanner } from '@/features/settings/LossLimitBanner'
@@ -212,12 +211,8 @@ function TopNav({ items }: { items: NavItem[] }) {
 
         <div className="flex min-w-0 items-center justify-end gap-2">
           <UsageLine />
-          {/* поддержка — Telegram-бот (src/lib/links.ts); на телефоне — в «Настройки → Обзор» */}
-          <a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" aria-label={t.nav.support} title={t.nav.support} className={headerBtn}>
-            <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden>
-              <path d={PLANE} />
-            </svg>
-          </a>
+          {/* поддержка — окошко: Telegram-бот и почта (components/SupportMenu); на телефоне — в «Настройки → Обзор» */}
+          <SupportMenu variant="icon" />
           <LangSwitch />
           <ThemeToggle />
           {/* буква почты; у гостя демо почты нет — кружка тоже нет */}

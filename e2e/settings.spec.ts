@@ -147,3 +147,28 @@ test('поддержка: Telegram-бот и почта — в «Настрой�
   await page.goto('welcome')
   await expect(page.locator('footer [data-support-email]')).toHaveText('cryptohex.support@gmail.com')
 })
+
+test('окошко «Поддержка»: в верхней полосе приложения и в шапке главной — Telegram и почта, адрес копируется', async ({ page, db, context }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 768, 'на телефоне поддержка — в «Настройки → Обзор»')
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await fakeSupabase(page, db)
+  await page.goto('dashboard')
+  const btn = page.locator('[data-shot="topnav"] [data-support-menu]')
+  await btn.click()
+  const panel = page.locator('[data-support-panel]')
+  await expect(panel).toBeVisible()
+  await expect(panel.locator('[data-support-telegram]')).toHaveAttribute('href', 'https://t.me/Hexeei_Bot')
+  await expect(panel.locator('[data-support-telegram]')).toContainText('@Hexeei_Bot')
+  await expect(panel.locator('[data-support-email]')).toHaveAttribute('href', 'mailto:cryptohex.support@gmail.com')
+  await panel.locator('[data-support-copy]').click()
+  await expect(panel.locator('[data-support-copy]')).toHaveText('Скопировано')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('cryptohex.support@gmail.com')
+  // Esc — закрыть, фокус обратно на кнопку
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  await expect(btn).toBeFocused()
+  // шапка главной — то же окошко
+  await page.goto('welcome')
+  await page.locator('header [data-support-menu]').click()
+  await expect(page.locator('[data-support-panel] [data-support-email]')).toContainText('cryptohex.support@gmail.com')
+})

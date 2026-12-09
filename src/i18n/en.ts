@@ -27,6 +27,15 @@ export const en: Dict = {
     main: 'Main menu',
     usageShort: '{used} / {limit} trades',
   },
+  support: {
+    title: 'Support',
+    hint: 'A question, a bug or an idea — write to us however you like.',
+    telegram: 'Message us on Telegram',
+    telegramSub: 'we reply right there, usually within a day',
+    email: 'Send an email',
+    copy: 'Copy',
+    copied: 'Copied',
+  },
   auth: {
     oauth: {
       google: 'Continue with Google',

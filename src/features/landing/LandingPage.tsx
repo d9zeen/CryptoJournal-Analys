@@ -10,6 +10,7 @@ import { Logo } from '@/components/Logo'
 import { EyeMark } from '@/components/EyeMark'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { SupportLink } from '@/components/SupportLink'
+import { SupportMenu } from '@/components/SupportMenu'
 import { SUPPORT_EMAIL } from '@/lib/links'
 import { LangSwitch } from '@/components/LangSwitch'
 import { useAuth } from '@/features/auth/AuthProvider'
@@ -105,7 +106,7 @@ export function LandingPage() {
             <a href="#faq" className="hover:text-text">
               {l.nav.faq}
             </a>
-            <SupportLink />
+            <SupportMenu variant="text" align="right" />
           </nav>
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <LangSwitch />
