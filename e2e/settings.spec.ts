@@ -148,21 +148,55 @@ test('поддержка: Telegram-бот и почта — в «Настрой�
   await expect(page.locator('footer [data-support-email]')).toHaveText('cryptohex.support@gmail.com')
 })
 
-test('окошко «Поддержка»: в верхней полосе приложения и в шапке главной — Telegram и почта, адрес копируется', async ({ page, db, context }) => {
+test('«Поддержка» в капсуле: капсула не наезжает на логотип / тариф слева и кнопки справа ни на одной ширине (обычный и админ, ru / en)', async ({ page, db }) => {
+  test.skip(test.info().project.name !== 'desktop')
+  for (const admin of [false, true]) {
+    db.isAdmin = admin
+    await fakeSupabase(page, db)
+    for (const lang of ['ru', 'en']) {
+      await page.addInitScript((l) => localStorage.setItem('cj-lang', l), lang)
+      await page.goto('dashboard')
+      await expect(page.locator('[data-shot="nav-capsule"] [data-support-menu]')).toBeVisible()
+      for (const w of [768, 900, 1024, 1279, 1280, 1366, 1440, 1535, 1536, 1719, 1720, 1920]) {
+        await page.setViewportSize({ width: w, height: 600 })
+        // раскладка после смены ширины — через два кадра
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+        const gaps = await page.evaluate(() => {
+          const [l, c, r] = Array.from(document.querySelector('[data-shot="topnav"] > div')!.children) as HTMLElement[]
+          const edge = (el: HTMLElement, side: 'left' | 'right') => {
+            const xs = (Array.from(el.children) as HTMLElement[]).map((k) => k.getBoundingClientRect()).filter((q) => q.width > 0).map((q) => q[side])
+            return side === 'right' ? Math.max(...xs) : Math.min(...xs)
+          }
+          const cb = c.getBoundingClientRect()
+          return { left: cb.left - edge(l, 'right'), right: edge(r, 'left') - cb.right }
+        })
+        expect(gaps.left, `${admin ? 'админ' : 'обычный'} ${lang} ${w}px слева`).toBeGreaterThanOrEqual(4)
+        expect(gaps.right, `${admin ? 'админ' : 'обычный'} ${lang} ${w}px справа`).toBeGreaterThanOrEqual(4)
+      }
+    }
+  }
+})
+
+test('окошко «Поддержка»: надпись в верхней полосе и в шапке главной — Telegram и «Написать письмо» сразу новым письмом', async ({ page, db }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 768, 'на телефоне поддержка — в «Настройки → Обзор»')
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await fakeSupabase(page, db)
   await page.goto('dashboard')
-  const btn = page.locator('[data-shot="topnav"] [data-support-menu]')
+  const btn = page.locator('[data-shot="nav-capsule"] [data-support-menu]')
+  // надпись, а не значок (владелец 09.12.2026)
+  await expect(btn).toHaveText('Поддержка')
   await btn.click()
   const panel = page.locator('[data-support-panel]')
   await expect(panel).toBeVisible()
+  await expect(panel).toContainText('Чем помочь?')
   await expect(panel.locator('[data-support-telegram]')).toHaveAttribute('href', 'https://t.me/Hexeei_Bot')
-  await expect(panel.locator('[data-support-telegram]')).toContainText('@Hexeei_Bot')
-  await expect(panel.locator('[data-support-email]')).toHaveAttribute('href', 'mailto:cryptohex.support@gmail.com')
-  await panel.locator('[data-support-copy]').click()
-  await expect(panel.locator('[data-support-copy]')).toHaveText('Скопировано')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('cryptohex.support@gmail.com')
+  // письмо: сразу новое, с темой и id аккаунта; кнопки «Копировать» нет
+  const mail = panel.locator('[data-support-email]')
+  const href = (await mail.getAttribute('href')) ?? ''
+  expect(href.startsWith('mailto:cryptohex.support@gmail.com?subject=') || href.startsWith('https://mail.google.com/mail/?view=cm')).toBe(true)
+  expect(decodeURIComponent(href)).toContain('Вопрос по CryptoHex')
+  expect(decodeURIComponent(href)).toContain('ID аккаунта:')
+  await expect(panel.locator('[data-support-copy]')).toHaveCount(0)
+  await expect(panel.locator('[data-support-address]')).toHaveText('cryptohex.support@gmail.com')
   // Esc — закрыть, фокус обратно на кнопку
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
@@ -170,5 +204,5 @@ test('окошко «Поддержка»: в верхней полосе при
   // шапка главной — то же окошко
   await page.goto('welcome')
   await page.locator('header [data-support-menu]').click()
-  await expect(page.locator('[data-support-panel] [data-support-email]')).toContainText('cryptohex.support@gmail.com')
+  await expect(page.locator('[data-support-panel] [data-support-email]')).toContainText('Написать письмо')
 })

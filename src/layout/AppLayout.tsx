@@ -8,6 +8,7 @@ import { PlanMenu } from '@/features/plans/PlanMenu'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { LangSwitch } from '@/components/LangSwitch'
 import { SupportMenu } from '@/components/SupportMenu'
+import { NAV_PAD } from './navPad'
 import { useIsAdmin } from '@/features/admin/api'
 import { ActivityToast } from '@/components/ActivityToast'
 import { LossLimitBanner } from '@/features/settings/LossLimitBanner'
@@ -150,9 +151,10 @@ type NavItem = ReturnType<typeof useNavItems>[number]
 /**
  * Верхняя полоса (от 768px), образец — 21st.dev tubelight-navbar («капсула», выбор владельца 15.11.2026):
  * слева логотип и тариф, строго по центру — капсула с пунктами меню (сетка 1fr / auto / 1fr — центр на любой ширине),
- * справа лимит (Basic, от 1536px), язык, тема, почта (от 1024px) и выход.
+ * справа лимит (Basic, от 1720px), язык, тема (от 1024px), почта (от 1024px) и выход. В конце капсулы — «Поддержка» (окошко SupportMenu).
  * Над активным пунктом — чёрточка цвета кнопок. До 1280px в капсуле только значки (подпись — при наведении), с 1280px — значок не нужен, только подписи.
  */
+/** Отступы пунктов капсулы (и вкладки «Поддержка»): 768–1023 и 1280–1439 — поуже, иначе капсула наезжает на края полосы (e2e app.spec.ts) */
 function TopNav({ items }: { items: NavItem[] }) {
   const t = useT()
   const { user, signOut } = useAuth()
@@ -183,7 +185,7 @@ function TopNav({ items }: { items: NavItem[] }) {
               viewTransition
               aria-label={item.label}
               className={({ isActive }) =>
-                `group relative flex shrink-0 items-center rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors xl:px-3.5 ${
+                `group relative flex shrink-0 items-center rounded-full py-1.5 text-sm font-medium whitespace-nowrap transition-colors ${NAV_PAD} ${
                   isActive ? 'bg-surface-2 text-text' : 'text-muted hover:text-text'
                 }`
               }
@@ -207,14 +209,19 @@ function TopNav({ items }: { items: NavItem[] }) {
               )}
             </NavLink>
           ))}
+          {/* «Поддержка» — отдельной вкладкой в конце капсулы, всегда словом (владелец 09.12.2026: «не самолётик»); окошко — components/SupportMenu.
+              В капсуле, а не справа: справа место кончалось и надпись наезжала на пункты меню. На телефоне — в «Настройки → Обзор» */}
+          <span className="mx-1 h-5 w-px shrink-0 bg-border" aria-hidden />
+          <SupportMenu variant="tab" />
         </nav>
 
         <div className="flex min-w-0 items-center justify-end gap-2">
           <UsageLine />
-          {/* поддержка — окошко: Telegram-бот и почта (components/SupportMenu); на телефоне — в «Настройки → Обзор» */}
-          <SupportMenu variant="icon" />
           <LangSwitch />
-          <ThemeToggle />
+          {/* 768–1023px: с «Поддержкой» в капсуле места нет — тема в «Настройки → Оформление», как на телефоне */}
+          <span className="hidden lg:contents">
+            <ThemeToggle />
+          </span>
           {/* буква почты; у гостя демо почты нет — кружка тоже нет */}
           {user?.email && (
             <span
@@ -246,7 +253,7 @@ function UsageLine() {
       to="/plans"
       viewTransition
       title={fmt(t.settings.usageFree, { used: usage.trades_created, limit })}
-      className="mr-1 hidden w-24 shrink-0 rounded-lg px-1 py-1 transition-colors hover:bg-surface-2/60 2xl:block"
+      className="mr-1 hidden w-24 shrink-0 rounded-lg px-1 py-1 transition-colors hover:bg-surface-2/60 min-[1720px]:block"
     >
       <div className="num text-xs text-muted">{fmt(t.nav.usageShort, { used: usage.trades_created, limit })}</div>
       <div className="mt-1.5 h-0.5 overflow-hidden rounded-full bg-surface-2">

@@ -106,7 +106,7 @@ export function LandingPage() {
             <a href="#faq" className="hover:text-text">
               {l.nav.faq}
             </a>
-            <SupportMenu variant="text" align="right" />
+            <SupportMenu variant="nav" align="right" />
           </nav>
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <LangSwitch />

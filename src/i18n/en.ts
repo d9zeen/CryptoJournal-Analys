@@ -29,12 +29,16 @@ export const en: Dict = {
   },
   support: {
     title: 'Support',
-    hint: 'A question, a bug or an idea — write to us however you like.',
+    ask: 'How can we help?',
+    hint: 'A question, a bug or an idea — write however you like. We reply in English and Russian.',
     telegram: 'Message us on Telegram',
-    telegramSub: 'we reply right there, usually within a day',
-    email: 'Send an email',
-    copy: 'Copy',
-    copied: 'Copied',
+    telegramSub: 'fastest, we reply right there',
+    email: 'Write an email',
+    emailSub: 'opens a new email',
+    emailGmail: 'opens a new email in Gmail',
+    orAddress: 'or to',
+    mailSubject: 'CryptoHex question',
+    mailId: 'Account ID',
   },
   auth: {
     oauth: {
