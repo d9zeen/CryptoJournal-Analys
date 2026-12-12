@@ -20,7 +20,7 @@ import { Switch } from '@/components/ui/Switch'
 import { useIsAdmin } from '@/features/admin/api'
 import type { SettingsTab } from './SettingsPage'
 import { PLANE } from '@/components/SupportLink'
-import { SUPPORT_EMAIL, SUPPORT_URL } from '@/lib/links'
+import { SUPPORT_EMAIL, supportUrl } from '@/lib/links'
 
 const EYE_OFF = 'M3 3l18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4.5 10 7a12.6 12.6 0 0 1-3 4.2M6.6 6.6C4.3 8 2.7 10.2 2 12c1 2.5 5 7 10 7 1.7 0 3.3-.5 4.6-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2'
 const EXCHANGE_ICON = 'M4 7h13l-3-3M20 17H7l3 3'
@@ -207,7 +207,7 @@ export function SettingsOverview({ icons }: { icons: Record<SettingsTab, string>
           </div>
         </div>
         <a
-          href={SUPPORT_URL}
+          href={supportUrl(lang)}
           target="_blank"
           rel="noopener noreferrer"
           className="rounded-lg border border-border bg-surface-2 px-4 py-2 text-sm font-medium text-text transition-colors hover:border-muted/60"

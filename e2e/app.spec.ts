@@ -1203,6 +1203,29 @@ test.describe('«Сделки»: быстрые фильтры, сортиров
     await expect(page.getByText('Сделок: 2')).toBeVisible()
   })
 
+  test('«Разбор»: те же вкладки рынка — весь разбор только по выбранному рынку, вкладка разбора остаётся', async ({ page, db }) => {
+    db.trades = [
+      makeTrade(1),
+      makeTrade(2, { market_type: 'inverse', symbol: 'BTCUSD' }),
+      makeTrade(3, { market_type: 'option', symbol: 'BTC-26DEC26-100000-C', leverage: 1 }),
+    ]
+    await fakeSupabase(page, db)
+    await page.goto('analysis?tab=pairs')
+    const tabs = page.locator('[data-market-tabs]')
+    await expect(tabs.getByRole('tab')).toHaveText(['Все3', 'Фьючерсы2', 'Опционы1', 'Спот0'])
+    await expect(page.locator('[data-row]')).toHaveCount(3)
+    await tabs.getByRole('tab', { name: /Опционы/ }).click()
+    await expect(page).toHaveURL(/market=option/)
+    await expect(page).toHaveURL(/tab=pairs/)
+    await expect(page.locator('[data-row]')).toHaveCount(1)
+    await expect(page.locator('[data-row]').first()).toContainText('26DEC26 100000 C')
+    await tabs.getByRole('tab', { name: /Спот/ }).click()
+    await expect(page.locator('[data-market-empty]')).toContainText('В разделе «Спот» за выбранный период сделок нет.')
+    await page.getByRole('button', { name: 'Показать все рынки' }).click()
+    await expect(page).not.toHaveURL(/market=/)
+    await expect(page.locator('[data-row]')).toHaveCount(3)
+  })
+
   test('поиск по паре: быстрый набор не теряет буквы, в адрес — после паузы', async ({ page, db }) => {
     seed(db)
     await fakeSupabase(page, db)
@@ -1329,7 +1352,7 @@ test.describe('«Разбор»: вкладки, «Итого», сортиро�
     seed(db)
     await fakeSupabase(page, db)
     await page.goto('analysis')
-    const tabs = page.getByRole('tab')
+    const tabs = page.locator('[data-shot="analysis-tabs"]').getByRole('tab')
     await expect(tabs).toHaveCount(5)
     // у вкладки — число групп: «Пары 2» (BTCUSDT, ETHUSDT)
     if ((page.viewportSize()?.width ?? 0) >= 640) await expect(page.getByRole('tab', { name: /Пары/ })).toContainText('2')

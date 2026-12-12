@@ -142,7 +142,7 @@ test('поддержка: Telegram-бот и почта — в «Настрой�
   await fakeSupabase(page, db)
   await page.goto('settings')
   const box = page.locator('[data-settings-support]')
-  await expect(box.getByRole('link', { name: /Telegram/ })).toHaveAttribute('href', 'https://t.me/Hexeei_Bot')
+  await expect(box.getByRole('link', { name: /Telegram/ })).toHaveAttribute('href', 'https://t.me/Hexeei_Bot?start=ru')
   await expect(box.locator('[data-support-email]')).toHaveAttribute('href', 'mailto:cryptohex.support@gmail.com')
   await page.goto('welcome')
   await expect(page.locator('footer [data-support-email]')).toHaveText('cryptohex.support@gmail.com')
@@ -188,7 +188,7 @@ test('окошко «Поддержка»: надпись в верхней по
   const panel = page.locator('[data-support-panel]')
   await expect(panel).toBeVisible()
   await expect(panel).toContainText('Чем помочь?')
-  await expect(panel.locator('[data-support-telegram]')).toHaveAttribute('href', 'https://t.me/Hexeei_Bot')
+  await expect(panel.locator('[data-support-telegram]')).toHaveAttribute('href', 'https://t.me/Hexeei_Bot?start=ru')
   // письмо: сразу новое, с темой и id аккаунта; кнопки «Копировать» нет
   const mail = panel.locator('[data-support-email]')
   const href = (await mail.getAttribute('href')) ?? ''
@@ -203,6 +203,22 @@ test('окошко «Поддержка»: надпись в верхней по
   await expect(btn).toBeFocused()
   // шапка главной — то же окошко
   await page.goto('welcome')
-  await page.locator('header [data-support-menu]').click()
+  await page.locator('header [data-support-menu]:visible').click()
   await expect(page.locator('[data-support-panel] [data-support-email]')).toContainText('Написать письмо')
+})
+
+test('главная на телефоне: меню второй строкой, «Поддержка» видна и открывает бота на языке сайта', async ({ page, db }) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 768, 'шире 768px меню — в шапке одной строкой')
+  await fakeSupabase(page, db)
+  await page.goto('welcome')
+  const row = page.locator('[data-mobile-nav]')
+  await expect(row).toBeVisible()
+  await row.locator('[data-support-menu]').click()
+  const panel = page.locator('[data-support-panel]')
+  await expect(panel).toBeVisible()
+  await expect(panel.locator('[data-support-telegram]')).toHaveAttribute('href', 'https://t.me/Hexeei_Bot?start=ru')
+  // окошко целиком в окне — не обрезано справа
+  const box = (await panel.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
 })

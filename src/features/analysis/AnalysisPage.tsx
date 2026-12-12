@@ -3,6 +3,8 @@
  * Long / Short — пятая вкладка (владелец 01.12.2026: сводка в шапке рядом с периодом «выглядит очень плохо»);
  * над таблицами — одна строка-вывод (лучший сетап, самая дорогая ошибка).
  * Тот же период и те же расчёты, что на дашборде.
+ * Сверху — те же вкладки рынка, что в «Сделках» (владелец 12.12.2026: «такую же плашку — фьючи, опционы, спот и все»):
+ * ?market=futures|option|spot|prediction, весь «Разбор» считается только по сделкам этого рынка; число — закрытые сделки за период.
  */
 import { useMemo, useRef, useState } from 'react'
 import { AnalysisSkeleton } from '@/components/Skeleton'
@@ -22,6 +24,8 @@ import { byEmotion, bySetup, bySide, bySymbol, closedTrades, groupTotal, topMist
 import { GroupTable, type Row } from '@/features/dashboard/GroupTable'
 import { GroupTrades } from './GroupTrades'
 import { CoinChip } from '@/features/portfolio/CoinChip'
+import { MarketTabs } from '@/features/trades/MarketTabs'
+import { MARKET_TABS, marketTabOf, type MarketTab } from '@/features/trades/filters'
 
 /** Вкладки «Разбора» — капсулой по центру (как верхнее меню). «Время суток» и «Плечо» владелец убрал 15.11.2026; «Long / Short» — 01.12.2026 (была сводкой в шапке) */
 const TABS = ['setups', 'mistakes', 'pairs', 'emotions', 'side'] as const
@@ -54,7 +58,7 @@ export function AnalysisPage() {
   const tz = useTimeZone()
   const range = useMemo(() => rangeFor(preset, custom, new Date(), tz), [preset, custom, tz])
 
-  const { data: trades, isLoading, error, isPlaceholderData } = useTrades(range)
+  const { data: periodTrades, isLoading, error, isPlaceholderData } = useTrades(range)
   // период, чьи сделки уже на экране: при его смене суммы в таблицах прокручиваются (№13)
   const periodKey = `${preset}|${custom.from}|${custom.to}`
   const shownKey = useRef(periodKey)
@@ -76,6 +80,26 @@ export function AnalysisPage() {
     else p.set('tab', next)
     setParams(p, { replace: true })
   }
+  // рынок — тоже в адресе (?market=option), как в «Сделках»; пусто — все
+  const market: MarketTab = (MARKET_TABS as string[]).includes(params.get('market') ?? '') ? (params.get('market') as MarketTab) : ''
+  const setMarket = (next: MarketTab) => {
+    setSelected(null)
+    const p = new URLSearchParams(params)
+    if (next) p.set('market', next)
+    else p.delete('market')
+    setParams(p, { replace: true })
+  }
+  // сколько закрытых сделок у каждого рынка за период (числа на вкладках)
+  const marketCounts = useMemo(() => {
+    const c: Record<Exclude<MarketTab, ''>, number> = { futures: 0, option: 0, spot: 0, prediction: 0 }
+    for (const tr of periodTrades ?? []) if (tr.exit_at !== null && tr.pnl !== null) c[marketTabOf(tr.market_type)]++
+    return c
+  }, [periodTrades])
+  const closedCount = Object.values(marketCounts).reduce((a, b) => a + b, 0)
+  const trades = useMemo(
+    () => (market ? (periodTrades ?? []).filter((tr) => marketTabOf(tr.market_type) === market) : periodTrades),
+    [periodTrades, market],
+  )
 
   const stats = useMemo(() => {
     const all: StatTrade[] = (trades ?? []).map((tr) => ({ ...tr, tagIds: tr.trade_mistakes.map((m) => m.tag_id) }))
@@ -164,8 +188,18 @@ export function AnalysisPage() {
 
       {error && <Alert tone="error">{t.errors.loadFailed}</Alert>}
 
+      {!isLoading && (closedCount > 0 || market) && <MarketTabs value={market} counts={marketCounts} total={closedCount} onChange={setMarket} />}
+
       {isLoading ? (
         <AnalysisSkeleton />
+      ) : stats.closed.length === 0 && market && closedCount > 0 ? (
+        // на этом рынке сделок за период нет — сказать и предложить все рынки
+        <Card className="text-center" data-market-empty>
+          <p className="text-muted">{fmt(t.trades.market.empty, { market: t.trades.market[market] })}</p>
+          <Button variant="secondary" className="mt-4" onClick={() => setMarket('')}>
+            {t.trades.market.showAll}
+          </Button>
+        </Card>
       ) : stats.closed.length === 0 ? (
         <Card className="text-center">
           <p className="text-muted">{t.dashboard.empty}</p>
