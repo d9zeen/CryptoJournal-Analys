@@ -687,11 +687,11 @@ export const en: Dict = {
       dismiss: 'Hide until tomorrow',
       settings: 'Limit in settings',
     },
-    tabs: { overview: 'Overview', profile: 'Profile', trading: 'Trading', appearance: 'Appearance', security: 'Security', lists: 'Lists', data: 'Data', plan: 'Plan' },
+    tabs: { overview: 'Overview', profile: 'Profile', trading: 'Trading', appearance: 'Appearance', security: 'Security', lists: 'Lists', data: 'Data', plan: 'Subscription' },
     tabsLabel: 'Settings sections',
     email: 'Email',
     emailHint: 'Used to log in. It cannot be changed yet.',
-    planInSettings: 'Plan in settings',
+    planInSettings: 'Subscription & billing',
     appearance: {
       title: 'Appearance',
       hint: 'Saved in this browser. Your phone and computer can use different settings.',

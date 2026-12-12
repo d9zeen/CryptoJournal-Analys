@@ -23,7 +23,7 @@ import { FormActions } from '@/components/FormActions'
 import { useIsAdmin } from '@/features/admin/api'
 import { SettingsOverview } from './SettingsOverview'
 import { TradingCard } from './TradingCard'
-import { CurrentPlanCard } from '@/features/plans/CurrentPlanCard'
+import { SubscriptionPanel } from '@/features/plans/SubscriptionPanel'
 import { Switch } from '@/components/ui/Switch'
 import { setAmountsHidden, useAmountsHidden } from '@/lib/privacy'
 
@@ -75,7 +75,7 @@ export function SettingsPage() {
             </div>
           )}
           {tab === 'data' && <DataCard />}
-          {tab === 'plan' && <CurrentPlanCard />}
+          {tab === 'plan' && <SubscriptionPanel />}
         </div>
       </div>
       {/* админка — внизу страницы на телефоне (в нижнем меню её нет), только для админа */}

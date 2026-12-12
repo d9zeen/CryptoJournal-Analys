@@ -1,6 +1,6 @@
 /**
- * Оплата тарифов криптой на кошелёк владельца (0029) — в окне «Купить» вкладки «Подписка» (CheckoutDialog):
- * срок → чем платить → точная сумма с хвостом, адрес, QR, ожидание → «Оплачено!»; «Твоя подписка» — кнопка и история; админка.
+ * Оплата тарифов криптой на кошелёк владельца (0029) — в окне «Купить» «Настройки → Подписка» (CheckoutDialog; старый адрес /plans ведёт туда):
+ * срок → чем платить → точная сумма с хвостом, адрес, QR, ожидание → «Оплачено!»; строка статуса — кнопка, ниже история; админка.
  */
 import { test, expect, fakeSupabase } from './fixtures'
 
@@ -57,7 +57,7 @@ test('ссылка из плашки «тариф заканчивается» (
   await expect(dlg.locator('[data-pay-address]')).toHaveText(TRON)
 })
 
-test('«Ваша подписка» (настройки → «Тариф»): «Продлить» и история оплат', async ({ page, db }) => {
+test('«Настройки → Подписка»: «Продлить» и история оплат', async ({ page, db }) => {
   db.pay = { tron_address: TRON, evm_address: EVM, enabled: true }
   db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
   db.planUntil = new Date(Date.now() + 20 * 86_400_000).toISOString()
@@ -65,13 +65,13 @@ test('«Ваша подписка» (настройки → «Тариф»): «�
   await fakeSupabase(page, db)
   await page.goto('settings#plan')
   const box = page.locator('[data-pay-box]')
-  await expect(box.locator('[data-pay-history]')).toContainText('Pro Plus · 1 мес · 19.0047 USDT')
+  await expect(page.locator('[data-pay-history]')).toContainText('Pro Plus · 1 мес · 19.0047 USDT')
   await box.getByRole('button', { name: 'Продлить' }).click()
   const dlg = page.getByRole('dialog', { name: 'Оформление подписки' })
   await expect(dlg).toContainText(/К оплате\s*201\s\$/) // по умолчанию — год
 })
 
-test('«Настройки → Тариф»: окно оплаты с QR не грузится, пока «Купить» не нажали (аудит 04.12.2026)', async ({ page, db }) => {
+test('«Настройки → Подписка»: окно оплаты с QR не грузится, пока «Купить» не нажали (аудит 04.12.2026)', async ({ page, db }) => {
   db.pay = { tron_address: TRON, evm_address: EVM, enabled: true }
   const chunks: string[] = []
   page.on('request', (r) => {
