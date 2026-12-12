@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lastFullMonth, longestStreak, monthRecap, prevMonth, recapMonths, type RecapTrade } from './recap'
+import { lastFullMonth, nextMonth, longestStreak, monthRecap, prevMonth, recapMonths, type RecapTrade } from './recap'
 
 let n = 0
 const tr = (exit: string, pnl: number, o: Partial<RecapTrade> = {}): RecapTrade => ({
@@ -24,6 +24,8 @@ describe('месяцы', () => {
     expect(prevMonth('2026-01')).toBe('2025-12')
     expect(prevMonth('2026-11')).toBe('2026-10')
     expect(lastFullMonth('2026-12-01')).toBe('2026-11')
+    expect(nextMonth('2026-12')).toBe('2027-01')
+    expect(nextMonth('2026-09')).toBe('2026-10')
   })
   it('список месяцев без текущего, новые первыми', () => {
     const list = [tr('2026-10-03T10:00:00Z', 1), tr('2026-12-02T10:00:00Z', 1), tr('2026-11-05T10:00:00Z', 1), tr('2026-11-20T10:00:00Z', 1)]
@@ -78,6 +80,8 @@ describe('monthRecap', () => {
   it('ошибки: самая дорогая, общая сумма без двойного счёта, без стопа', () => {
     expect(r.mistake?.key).toBe('fomo')
     expect(r.mistake?.lossSum).toBe(-170)
+    // fomo и early — по 2 сделки, fomo дороже
+    expect(r.frequentMistake?.key).toBe('fomo')
     expect(r.mistakesTotal).toEqual({ count: 3, loss: -200 })
     expect(r.noStop).toEqual({ count: 2, loss: -80 })
     expect(r.worstEmotion?.key).toBe('greed')

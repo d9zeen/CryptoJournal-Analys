@@ -19,6 +19,12 @@ export function prevMonth(month: string): string {
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
 }
 
+/** Следующий месяц: '2026-12' → '2027-01' */
+export function nextMonth(month: string): string {
+  const [y, m] = month.split('-').map(Number)
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
+}
+
 /** Месяц, итоги которого показываем сегодня: прошлый целиком закрытый месяц */
 export function lastFullMonth(today: string): string {
   return prevMonth(today.slice(0, 7))
@@ -63,6 +69,8 @@ export type MonthRecap = {
   sides: Group<Side>[]
   /** самая дорогая ошибка (сумма убытков сделок с тегом) */
   mistake: Group<string> | null
+  /** самая частая ошибка (больше всего сделок с тегом; поровну — дороже) */
+  frequentMistake: Group<string> | null
   /** сколько сделок с ошибками и во что обошлись их убытки (сделка с двумя тегами — один раз) */
   mistakesTotal: { count: number; loss: number }
   /** сделки без стопа: сколько и сумма их убытков */
@@ -105,6 +113,7 @@ export function monthRecap(trades: RecapTrade[], month: string, timeZone: string
 
   const mistakes = topMistakes(list)
   const mistake = mistakes[0] && mistakes[0].lossSum < 0 ? mistakes[0] : null
+  const frequentMistake = [...mistakes].sort((a, b) => b.count - a.count || a.lossSum - b.lossSum)[0] ?? null
   const withMistakes = list.filter((t) => t.tagIds.length > 0)
   const noStopList = list.filter((t) => !t.hasStop)
   const emotions = byEmotion(list).filter((g): g is Group<string> => g.key !== null)
@@ -136,6 +145,7 @@ export function monthRecap(trades: RecapTrade[], month: string, timeZone: string
     worstPair,
     sides,
     mistake,
+    frequentMistake,
     mistakesTotal: { count: withMistakes.length, loss: lossOf(withMistakes) },
     noStop,
     lossStreak: longestStreak(list, -1),

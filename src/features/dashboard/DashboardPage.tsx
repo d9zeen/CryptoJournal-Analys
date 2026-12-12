@@ -23,6 +23,7 @@ import { Segmented } from '@/components/ui/Segmented'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Welcome } from './Welcome'
 import { PlanEndingBanner } from '@/features/plans/PlanEndingBanner'
+import { RecapButton } from '@/features/recap/MonthRecap'
 
 // Recharts тяжёлый — грузим графики отдельным файлом
 const EquityChart = lazy(() => import('./charts').then((m) => ({ default: m.EquityChart })))
@@ -94,7 +95,11 @@ export function DashboardPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold">{t.dashboard.title}</h1>
+        <div className="flex items-center gap-4">
+          <h1 className="text-xl font-semibold">{t.dashboard.title}</h1>
+          {/* «Итоги месяца» — справа от заголовка (владелец 12.12.2026), только от 768px */}
+          {!isNew && <RecapButton />}
+        </div>
         {/* у нового пользователя выбирать период не из чего */}
         {!isNew && <PeriodFilter preset={preset} custom={custom} onPreset={setPreset} onCustom={setCustom} />}
       </div>
