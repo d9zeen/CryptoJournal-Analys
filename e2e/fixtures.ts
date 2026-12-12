@@ -454,7 +454,11 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
   if (!db.recapAuto)
     await page.addInitScript(() => {
       const [y, m] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit' }).format(new Date()).split('-').map(Number)
-      localStorage.setItem('cj-recap-seen', m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`)
+      try {
+        localStorage.setItem('cj-recap-seen', m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`)
+      } catch {
+        /* iframe-песочница: хранилища нет (framing.spec) */
+      }
     })
 }
 
