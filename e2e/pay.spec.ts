@@ -64,9 +64,8 @@ test('«Настройки → Подписка»: «Продлить» и ис�
   db.invoices = [{ id: 'old', plan: 'pro_plus', months: 1, network: 'tron', token: 'USDT', amount: '19.004700', address: TRON, status: 'paid', created_at: '2026-11-01T10:00:00Z', expires_at: '2026-11-01T11:00:00Z', paid_at: '2026-11-01T10:05:00Z', tx_hash: 't', paid_until: '2026-12-01T10:05:00Z' }]
   await fakeSupabase(page, db)
   await page.goto('settings#plan')
-  const box = page.locator('[data-pay-box]')
   await expect(page.locator('[data-pay-history]')).toContainText('Pro Plus · 1 мес · 19.0047 USDT')
-  await box.getByRole('button', { name: 'Продлить' }).click()
+  await page.locator('[data-plan="pro_plus"]').getByRole('button', { name: 'Продлить' }).click()
   const dlg = page.getByRole('dialog', { name: 'Оформление подписки' })
   await expect(dlg).toContainText(/К оплате\s*201\s\$/) // по умолчанию — год
 })
