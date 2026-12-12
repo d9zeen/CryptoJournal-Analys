@@ -7,7 +7,11 @@
  *    у пользователя на сообщении появляется 👀 (дошло);
  *  - в чате поддержки отвечают через «Ответить» на сообщение с меткой → бот копирует ответ пользователю
  *    (текст, фото, файл, голосовое — что угодно), на ответе появляется 👍 (доставлено);
- *  - /id в любом чате — бот присылает номер этого чата (так узнают TG_SUPPORT_CHAT_ID при настройке).
+ *  - /id в любом чате — бот присылает номер этого чата (так узнают TG_SUPPORT_CHAT_ID при настройке);
+ *  - язык (владелец 12.12.2026: «приветствие на английском, даже выбрать язык нельзя»): сайт открывает бота ссылкой t.me/…?start=ru|en —
+ *    приветствие сразу на языке сайта; просто /start — по языку Telegram; под приветствием кнопки «Русский / English»
+ *    (нажал — то же сообщение на другом языке), /language — выбор языка ещё раз. Выбор не хранится (базы нет):
+ *    ответы поддержки пишет человек, а свой язык пользователь видит в приветствии.
  * Текст без разметки (parse_mode не задаём): имя пользователя не может «сломать» сообщение.
  */
 
@@ -28,7 +32,10 @@ export type TgMessage = {
   /** Служебное: группа стала супергруппой, это сообщение пришло уже из новой (номер чата сменился) */
   migrate_from_chat_id?: number
 }
-export type TgUpdate = { update_id: number; message?: TgMessage }
+/** Нажатие кнопки под сообщением бота (inline-клавиатура): data — что было в кнопке */
+export type TgCallback = { id: string; from: TgUser; data?: string; message?: { message_id: number; chat: { id: number; type: string } } }
+export type TgUpdate = { update_id: number; message?: TgMessage; callback_query?: TgCallback }
+export type Lang = 'ru' | 'en'
 
 /**
  * Шаг для index.ts: вызвать метод Bot API.
@@ -51,6 +58,12 @@ export function isRu(lang?: string): boolean {
   return !!lang && /^(ru|uk|be|kk)/i.test(lang)
 }
 
+/** Язык из ссылки сайта: /start ru · /start en (Telegram присылает параметр ?start= через пробел); иначе null */
+export function startLang(text: string): Lang | null {
+  const hit = /^\/start(?:@\w+)?\s+(ru|en)\b/i.exec(text)
+  return hit ? (hit[1].toLowerCase() as Lang) : null
+}
+
 export const texts = {
   greeting: {
     ru: 'Здравствуйте! Это поддержка CryptoHex.\n\nНапишите вопрос одним сообщением — можно приложить скриншот. Мы ответим здесь же, обычно в течение дня.',
@@ -67,6 +80,20 @@ export const texts = {
   migrated:
     'Группа стала супергруппой, её номер сменился: {id}. Обновите секрет TG_SUPPORT_CHAT_ID (docs/SUPPORT-BOT.md), иначе вопросы сюда не дойдут.',
   replyHere: '↩ отвечайте на это сообщение (копия — ниже)',
+  /** кнопки выбора языка — каждая на своём языке, одинаковые в обоих приветствиях */
+  langButtons: { ru: 'Русский', en: 'English' },
+  langChosen: { ru: 'Язык: русский', en: 'Language: English' },
+}
+
+/** Кнопки «Русский / English» под приветствием; выбранный язык отмечен точкой */
+export function langKeyboard(current: Lang): Record<string, unknown> {
+  const btn = (l: Lang) => ({ text: (l === current ? '• ' : '') + texts.langButtons[l], callback_data: `lang:${l}` })
+  return { inline_keyboard: [[btn('ru'), btn('en')]] }
+}
+
+/** Приветствие на языке с кнопками выбора */
+function greet(chat: number, lang: Lang): Step {
+  return send(chat, texts.greeting[lang], { reply_markup: langKeyboard(lang) })
 }
 
 /** «#u123 · Иван Петров (@ivan) · ru» — первая строка всех сообщений в чат поддержки */
@@ -97,6 +124,21 @@ const send = (chat_id: number, text: string, extra: Record<string, unknown> = {}
 
 /** Что сделать с обновлением. supportChatId = null — чат поддержки ещё не задан (режим настройки) */
 export function plan(update: TgUpdate, supportChatId: number | null): Step[] {
+  // нажали «Русский / English» под приветствием — то же сообщение на выбранном языке
+  const cb = update.callback_query
+  if (cb) {
+    const lang = /^lang:(ru|en)$/.exec(cb.data ?? '')?.[1] as Lang | undefined
+    const answer: Step = { method: 'answerCallbackQuery', body: { callback_query_id: cb.id, ...(lang ? { text: texts.langChosen[lang] } : {}) } }
+    if (!lang || !cb.message || cb.message.chat.type !== 'private') return [answer]
+    return [
+      answer,
+      {
+        method: 'editMessageText',
+        body: { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: texts.greeting[lang], reply_markup: langKeyboard(lang) },
+      },
+    ]
+  }
+
   const m = update.message
   if (!m || !m.from || m.from.is_bot) return []
   const chat = m.chat.id
@@ -134,8 +176,10 @@ export function plan(update: TgUpdate, supportChatId: number | null): Step[] {
   // любые другие группы, куда бота добавили, — молчим
   if (m.chat.type !== 'private') return []
 
-  const lang = isRu(m.from.language_code) ? 'ru' : 'en'
-  if (/^\/start\b/.test(text)) return [send(chat, texts.greeting[lang])]
+  const lang: Lang = isRu(m.from.language_code) ? 'ru' : 'en'
+  // /start ru|en — пришёл с сайта (язык сайта); просто /start и /language — по языку Telegram, ниже кнопки выбора
+  if (/^\/start\b/.test(text)) return [greet(chat, startLang(text) ?? lang)]
+  if (/^\/language(@\w+)?$/i.test(text)) return [greet(chat, lang)]
 
   const head = header(m.from)
   const steps: Step[] = []

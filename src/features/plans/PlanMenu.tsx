@@ -1,7 +1,7 @@
 /**
  * Тариф в панели: пилюля с названием («Pro Plus») у логотипа. По нажатию открывается окошко: текущий тариф со сроком
- * и лимитом сделок, три тарифа на выбор (текущий отмечен, остальные ведут на страницу тарифов — там «Оплатить»),
- * внизу ссылка «Сравнить тарифы». Закрывается по Esc, по клику мимо и при переходе на другую страницу.
+ * и лимитом сделок, три тарифа на выбор (текущий отмечен, остальные — в «Настройки → Подписка», там «Купить»),
+ * внизу «Подписка и оплата →» туда же (владелец 12.12.2026: вкладки «Подписка» в меню больше нет). Закрывается по Esc, по клику мимо и при переходе на другую страницу.
  * align — с какой стороны пилюли раскрывать (в верхней полосе — left: пилюля слева у логотипа).
  */
 import { useEffect, useId, useRef, useState } from 'react'
@@ -130,8 +130,7 @@ export function PlanMenu({ align = 'left' }: { align?: 'left' | 'right' }) {
                     </div>
                   ) : (
                     <Link
-                      to="/plans"
-                      viewTransition
+                      to="/settings#plan"
                       className="block rounded-lg py-2 pr-3 pl-4 transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
                     >
                       {body}
@@ -142,13 +141,15 @@ export function PlanMenu({ align = 'left' }: { align?: 'left' | 'right' }) {
             })}
           </ul>
 
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border px-2.5 pt-2.5 pb-1">
-            <Link to="/plans" viewTransition className="text-xs font-medium text-primary hover:underline">
-              {p.compare} →
-            </Link>
-            {/* срок, лимит и оплата — во вкладке «Тариф» настроек */}
-            <Link to="/settings#plan" className="text-xs text-muted hover:text-text hover:underline">
+          {/* подписка целиком (сравнение, срок, оплата) — «Настройки → Подписка» (владелец 12.12.2026) */}
+          <div className="mt-2 border-t border-border px-1 pt-2">
+            <Link
+              to="/settings#plan"
+              data-plan-manage
+              className="flex items-center justify-between rounded-lg px-2 py-2 text-sm font-medium text-primary-ink transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
+            >
               {t.settings.planInSettings}
+              <span aria-hidden>→</span>
             </Link>
           </div>
         </div>

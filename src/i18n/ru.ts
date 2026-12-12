@@ -726,12 +726,12 @@ export const ru = {
       settings: 'Лимит в настройках',
     },
     /** вкладки (адрес /settings#security) */
-    tabs: { overview: 'Обзор', profile: 'Профиль', trading: 'Торговля', appearance: 'Оформление', security: 'Безопасность', lists: 'Списки', data: 'Данные', plan: 'Тариф' },
+    tabs: { overview: 'Обзор', profile: 'Профиль', trading: 'Торговля', appearance: 'Оформление', security: 'Безопасность', lists: 'Списки', data: 'Данные', plan: 'Подписка' },
     tabsLabel: 'Разделы настроек',
     email: 'Почта',
     emailHint: 'Почта для входа. Поменять её пока нельзя.',
     /** ссылка из окошка тарифа у логотипа */
-    planInSettings: 'Тариф в настройках',
+    planInSettings: 'Подписка и оплата',
     appearance: {
       title: 'Оформление',
       hint: 'Запоминается в этом браузере. На телефоне и компьютере можно выбрать разное.',

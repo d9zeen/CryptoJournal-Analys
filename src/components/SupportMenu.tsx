@@ -10,8 +10,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useT } from '@/i18n'
-import { SUPPORT_EMAIL, SUPPORT_URL } from '@/lib/links'
+import { useLang, useT } from '@/i18n'
+import { SUPPORT_EMAIL, supportUrl } from '@/lib/links'
 import { NAV_PAD } from '@/layout/navPad'
 
 /** Значок Telegram (заливка currentColor) */
@@ -31,6 +31,7 @@ export function mailHref(to: string, subject: string, body: string, gmail: boole
 
 export function SupportMenu({ variant, align = 'right', className = '' }: { variant: 'nav' | 'tab'; align?: 'left' | 'right'; className?: string }) {
   const t = useT()
+  const lang = useLang()
   const s = t.support
   const { user, isGuest } = useAuth()
   const [open, setOpen] = useState(false)
@@ -105,7 +106,7 @@ export function SupportMenu({ variant, align = 'right', className = '' }: { vari
             <p className="mt-0.5 text-sm text-pretty text-muted">{s.hint}</p>
           </div>
           <a
-            href={SUPPORT_URL}
+            href={supportUrl(lang)}
             target="_blank"
             rel="noopener noreferrer"
             data-support-telegram

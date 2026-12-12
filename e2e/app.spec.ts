@@ -442,18 +442,18 @@ test.describe('настройки: вкладки', () => {
     } else {
       expect(Math.abs(second.y - first.y)).toBeLessThan(2) // в одну строку
       expect(panel.y).toBeGreaterThan(first.y + first.height) // содержимое ниже
-      const active = (await page.getByRole('tab', { name: 'Тариф' }).boundingBox())!
+      const active = (await page.getByRole('tab', { name: 'Подписка' }).boundingBox())!
       const vw = page.viewportSize()!.width
       expect(active.x).toBeGreaterThanOrEqual(0)
       expect(active.x + active.width).toBeLessThanOrEqual(vw)
     }
   })
 
-  test('на 390px ни одна вкладка (кроме «Списков») не длиннее ~1,5 экрана', async ({ page, db }) => {
+  test('на 390px ни одна вкладка (кроме «Списков» и «Подписки» — там карточки тарифов) не длиннее ~1,5 экрана', async ({ page, db }) => {
     db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
     await page.setViewportSize({ width: 390, height: 844 })
     await fakeSupabase(page, db)
-    for (const tab of ['profile', 'appearance', 'security', 'data', 'plan']) {
+    for (const tab of ['profile', 'appearance', 'security', 'data']) {
       await page.goto(`settings#${tab}`)
       await expect(page.getByRole('tab', { selected: true })).toBeVisible()
       await page.waitForTimeout(200)
@@ -481,15 +481,15 @@ test.describe('настройки: вкладки', () => {
     await expect(page.getByText('Сохранено')).toBeVisible()
   })
 
-  test('ссылки ведут на нужную вкладку: окошко тарифа → «Тариф»', async ({ page, db }) => {
+  test('ссылки ведут на нужную вкладку: окошко тарифа → «Подписка»', async ({ page, db }) => {
     test.skip((page.viewportSize()?.width ?? 0) < 1024, 'пилюля тарифа у логотипа — на широком экране')
     db.usage = { plan: 'pro', trades_created: 3, trade_limit: null }
     await fakeSupabase(page, db)
     await page.goto('dashboard')
     await page.getByRole('button', { name: 'Тариф: Pro' }).click()
-    await page.getByRole('dialog', { name: 'Тариф' }).getByRole('link', { name: 'Тариф в настройках' }).click()
+    await page.getByRole('dialog', { name: 'Тариф' }).getByRole('link', { name: 'Подписка и оплата' }).click()
     await expect(page).toHaveURL(/\/settings#plan$/)
-    await expect(page.getByRole('tab', { name: 'Тариф' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: 'Подписка' })).toHaveAttribute('aria-selected', 'true')
     await expect(page.locator('[data-pay-box]')).toBeVisible()
   })
 })
@@ -624,18 +624,18 @@ test.describe('админка', () => {
   })
 })
 
-test('вкладка «Подписка»: карточки как на главной, срок, «Купить» → окно оформления (оплата — скоро)', async ({ page, db }) => {
+test('«Настройки → Подписка»: карточки как на главной, срок, «Купить» → окно оформления (оплата — скоро)', async ({ page, db }) => {
   db.usage = { plan: 'pro', trades_created: 3, trade_limit: null }
   await fakeSupabase(page, db)
-  // телефон: ссылка из настроек (тарифа в шапке нет); компьютер: пилюля тарифа у логотипа → окошко → «Сравнить тарифы»
+  // телефон: вкладка настроек (тарифа в шапке нет); компьютер: пилюля тарифа у логотипа → окошко → «Подписка и оплата»
   const phone = (page.viewportSize()?.width ?? 0) < 768
   await page.goto(phone ? 'settings#plan' : 'dashboard')
-  if (phone) await page.getByRole('link', { name: 'Сравнить тарифы' }).click()
-  else {
+  if (!phone) {
     await page.getByRole('button', { name: 'Тариф: Pro' }).click()
-    await page.getByRole('dialog', { name: 'Тариф' }).getByRole('link', { name: 'Сравнить тарифы' }).click()
+    await page.getByRole('dialog', { name: 'Тариф' }).getByRole('link', { name: 'Подписка и оплата' }).click()
   }
-  await expect(page.getByRole('heading', { name: 'Тарифы' })).toBeVisible()
+  await expect(page).toHaveURL(/\/settings#plan$/)
+  await expect(page.getByRole('heading', { level: 2, name: 'Подписка' })).toBeVisible()
   const card = (id: string) => page.locator(`[data-plan="${id}"]`)
   for (const id of ['free', 'pro', 'pro_plus']) await expect(card(id)).toBeVisible()
   // срок по умолчанию — год: цена в месяц со скидкой 12 % и сумма за год
@@ -1004,11 +1004,11 @@ test('настройки: «Светлая» первой, оплата не в�
   await page.goto('settings#appearance')
   const theme = page.getByRole('radiogroup', { name: 'Тема' })
   await expect(theme.getByRole('radio').first()).toHaveText('Светлая')
-  await page.getByRole('tab', { name: 'Тариф' }).click()
+  await page.getByRole('tab', { name: 'Подписка' }).click()
   await expect(page).toHaveURL(/\/settings#plan$/)
   const pay = page.locator('[data-pay-box]')
   await expect(pay).toContainText('Оплата на сайте скоро появится.')
-  await expect(pay).toContainText(/Сейчас у вас пробный Pro Plus до \d{2}\.\d{2}\.\d{4}\./)
+  await expect(page.locator('[data-plan-status]')).toContainText('Pro Plus — пробный, осталось 5 дней')
   await expect(page.getByText(/владелец/)).toHaveCount(0)
   await page.getByRole('tab', { name: 'Данные' }).click()
   const del = page.getByRole('button', { name: 'Удалить аккаунт…' })
@@ -1203,6 +1203,29 @@ test.describe('«Сделки»: быстрые фильтры, сортиров
     await expect(page.getByText('Сделок: 2')).toBeVisible()
   })
 
+  test('«Разбор»: те же вкладки рынка — весь разбор только по выбранному рынку, вкладка разбора остаётся', async ({ page, db }) => {
+    db.trades = [
+      makeTrade(1),
+      makeTrade(2, { market_type: 'inverse', symbol: 'BTCUSD' }),
+      makeTrade(3, { market_type: 'option', symbol: 'BTC-26DEC26-100000-C', leverage: 1 }),
+    ]
+    await fakeSupabase(page, db)
+    await page.goto('analysis?tab=pairs')
+    const tabs = page.locator('[data-market-tabs]')
+    await expect(tabs.getByRole('tab')).toHaveText(['Все3', 'Фьючерсы2', 'Опционы1', 'Спот0'])
+    await expect(page.locator('[data-row]')).toHaveCount(3)
+    await tabs.getByRole('tab', { name: /Опционы/ }).click()
+    await expect(page).toHaveURL(/market=option/)
+    await expect(page).toHaveURL(/tab=pairs/)
+    await expect(page.locator('[data-row]')).toHaveCount(1)
+    await expect(page.locator('[data-row]').first()).toContainText('26DEC26 100000 C')
+    await tabs.getByRole('tab', { name: /Спот/ }).click()
+    await expect(page.locator('[data-market-empty]')).toContainText('В разделе «Спот» за выбранный период сделок нет.')
+    await page.getByRole('button', { name: 'Показать все рынки' }).click()
+    await expect(page).not.toHaveURL(/market=/)
+    await expect(page.locator('[data-row]')).toHaveCount(3)
+  })
+
   test('поиск по паре: быстрый набор не теряет буквы, в адрес — после паузы', async ({ page, db }) => {
     seed(db)
     await fakeSupabase(page, db)
@@ -1329,7 +1352,7 @@ test.describe('«Разбор»: вкладки, «Итого», сортиро�
     seed(db)
     await fakeSupabase(page, db)
     await page.goto('analysis')
-    const tabs = page.getByRole('tab')
+    const tabs = page.locator('[data-shot="analysis-tabs"]').getByRole('tab')
     await expect(tabs).toHaveCount(5)
     // у вкладки — число групп: «Пары 2» (BTCUSDT, ETHUSDT)
     if ((page.viewportSize()?.width ?? 0) >= 640) await expect(page.getByRole('tab', { name: /Пары/ })).toContainText('2')
@@ -1376,15 +1399,15 @@ test('верхнее меню — капсула строго по центру 
   }
   await capsule.getByRole('link', { name: 'Сделки' }).click()
   await expect(page).toHaveURL(/\/trades$/)
-  // «Подписка» (01.12.2026) — отдельная вкладка между «Биржи» и «Настройки»: твой тариф сверху, ниже сравнение тарифов
+  // «Подписки» в меню нет (владелец 12.12.2026: «слишком много плашек») — она в «Настройки → Подписка»; старый адрес /plans ведёт туда
   const names = await capsule.getByRole('link').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
-  expect(names.slice(names.indexOf('Биржи'), names.indexOf('Биржи') + 3)).toEqual(['Биржи', 'Подписка', 'Настройки'])
-  await capsule.getByRole('link', { name: 'Подписка' }).click()
-  await expect(page).toHaveURL(/\/plans$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Подписка' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Тарифы' })).toBeVisible()
+  expect(names.slice(names.indexOf('Биржи'), names.indexOf('Биржи') + 2)).toEqual(['Биржи', 'Настройки'])
+  expect(names).not.toContain('Подписка')
+  await page.goto('plans')
+  await expect(page).toHaveURL(/\/settings#plan$/)
+  await expect(page.getByRole('tab', { name: 'Подписка' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('[data-plan="pro_plus"]')).toBeVisible()
   await expect(page.locator('[data-pay-box]')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Сравнить тарифы' })).toHaveCount(0) // таблица и так ниже
 })
 
 test.describe('скриншот графика из буфера обмена', () => {

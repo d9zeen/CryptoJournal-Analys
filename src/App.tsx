@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, type ComponentType } from 'react'
-import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
+import { createBrowserRouter, Navigate, RouterProvider, useLocation } from 'react-router'
 import { AuthProvider, useAuth } from '@/features/auth/AuthProvider'
 import { GuestOnly, RequireAuth } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/LoginPage'
@@ -41,7 +41,6 @@ const AnalysisPage = lazyPage(() => import('@/features/analysis/AnalysisPage'), 
 const AdminPage = lazyPage(() => import('@/features/admin/AdminPage'), 'AdminPage')
 const ImportPage = lazyPage(() => import('@/features/import/ImportPage'), 'ImportPage')
 const SettingsPage = lazyPage(() => import('@/features/settings/SettingsPage'), 'SettingsPage')
-const PlansPage = lazyPage(() => import('@/features/plans/PlansPage'), 'PlansPage')
 const CalendarPage = lazyPage(() => import('@/features/calendar/CalendarPage'), 'CalendarPage')
 const PortfolioPage = lazyPage(() => import('@/features/portfolio/PortfolioPage'), 'PortfolioPage')
 const SharedPortfolioPage = lazyPage(() => import('@/features/portfolio/SharedPortfolioPage'), 'SharedPortfolioPage')
@@ -98,7 +97,8 @@ const router = createBrowserRouter(
             { path: '/import', element: <ImportPage /> },
             { path: '/settings', element: <SettingsPage /> },
             { path: '/admin', element: <AdminPage /> },
-            { path: '/plans', element: <PlansPage /> },
+            // старый адрес вкладки «Подписка» (до 12.12.2026) — теперь «Настройки → Подписка»; ?pay=… сохраняется
+            { path: '/plans', element: <PlansRedirect /> },
           ],
         },
       ],
@@ -127,4 +127,10 @@ export function App() {
       </AuthProvider>
     </QueryClientProvider>
   )
+}
+
+/** /plans → /settings#plan (с ?pay=… из плашки «тариф заканчивается» и старых ссылок) */
+function PlansRedirect() {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: '/settings', search, hash: '#plan' }} replace />
 }

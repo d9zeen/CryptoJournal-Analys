@@ -90,7 +90,7 @@ test.describe('страница не шире окна', () => {
       await fits(page, `главная ${width}`)
       if (width >= 768) {
         // пункты шапки — в одну строку
-        for (const a of await page.locator('header nav a').all()) expect((await a.boundingBox())!.height, `шапка ${width}`).toBeLessThan(24)
+        for (const a of await page.locator('header nav a:visible').all()) expect((await a.boundingBox())!.height, `шапка ${width}`).toBeLessThan(24)
       }
     }
   })

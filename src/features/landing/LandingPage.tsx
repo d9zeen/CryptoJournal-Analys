@@ -106,6 +106,8 @@ export function LandingPage() {
             <a href="#faq" className="hover:text-text">
               {l.nav.faq}
             </a>
+            {/* «Поддержка» — после черты, как в капсуле приложения (владелец 12.12.2026: «на велкаме нету плашки поддержки») */}
+            <span className="h-4 w-px bg-border" aria-hidden />
             <SupportMenu variant="nav" align="right" />
           </nav>
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
@@ -138,6 +140,19 @@ export function LandingPage() {
             )}
           </div>
         </div>
+        {/* телефон и узкое окно (до 768px): пункты меню — второй строкой, иначе «Поддержки» не видно (владелец 12.12.2026); без прокрутки вбок — окошко поддержки не обрезается */}
+        <nav data-mobile-nav className={`${wrap} flex h-10 items-center justify-between gap-2 border-t border-border text-xs whitespace-nowrap text-muted min-[400px]:gap-3 min-[400px]:text-sm md:hidden`}>
+          <a href="#features" className="hover:text-text">
+            {l.nav.features}
+          </a>
+          <a href="#pricing" className="hover:text-text">
+            {l.nav.pricing}
+          </a>
+          <a href="#faq" className="hover:text-text">
+            {l.nav.faq}
+          </a>
+          <SupportMenu variant="nav" align="right" />
+        </nav>
       </header>
 
       <main>
@@ -253,7 +268,7 @@ export function LandingPage() {
         </section>
 
         {/* возможности: путь одной сделки — сделка → «Разбор» → календарь (на широком экране в один ряд) */}
-        <section id="features" className={`${wrap} scroll-mt-20 ${section}`}>
+        <section id="features" className={`${wrap} scroll-mt-28 md:scroll-mt-20 ${section}`}>
           <Reveal as="h2" className="text-3xl font-bold tracking-tight sm:text-4xl">
             {l.path.title}
           </Reveal>
@@ -272,7 +287,7 @@ export function LandingPage() {
 
         {/* как выглядит дневник изнутри: вкладки над одним окном с живым примером (вариант А, 19.11.2026; живой — 01.12.2026) */}
         {/* блок целиком — на один экран: отступы чуть меньше обычных, высота окна — по экрану (DiaryTabs) */}
-        <section id="inside" className={`${wrap} scroll-mt-20 py-11 sm:py-12`}>
+        <section id="inside" className={`${wrap} scroll-mt-28 md:scroll-mt-20 py-11 sm:py-12`}>
           <Reveal as="h2" className="mb-5 text-center text-3xl font-bold tracking-tight sm:text-4xl">
             {l.inside.title}
           </Reveal>
@@ -282,7 +297,7 @@ export function LandingPage() {
         </section>
 
         {/* тарифы */}
-        <section id="pricing" className={`${wrap} scroll-mt-20 ${section}`}>
+        <section id="pricing" className={`${wrap} scroll-mt-28 md:scroll-mt-20 ${section}`}>
           {/* как в образце (Prism UI «Pricing»): заголовок и описание по центру */}
           <Reveal className="mb-8 text-center sm:mb-10">
             <h2 className="text-4xl font-bold tracking-tight sm:text-5xl">{l.pricingTitle}</h2>
@@ -292,7 +307,7 @@ export function LandingPage() {
         </section>
 
         {/* вопросы */}
-        <section id="faq" className={`scroll-mt-20 border-t border-border ${section}`}>
+        <section id="faq" className={`scroll-mt-28 md:scroll-mt-20 border-t border-border ${section}`}>
           <div className={`${wrap} grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]`}>
             <Reveal as="h2" className="text-3xl font-bold tracking-tight sm:text-4xl">
               {l.faq.title}

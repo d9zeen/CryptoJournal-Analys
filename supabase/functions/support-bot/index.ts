@@ -55,12 +55,20 @@ const PROFILE = [
   {
     lang: '',
     name: 'CryptoHex Support',
+    commands: [
+      { command: 'start', description: 'Start over' },
+      { command: 'language', description: 'Choose language' },
+    ],
     about: 'Support for CryptoHex — the trading journal for crypto traders. Ask a question in one message, a screenshot is welcome. We reply right here, usually within a day.',
     short: 'CryptoHex trading journal support. We reply right here, usually within a day.',
   },
   {
     lang: 'ru',
     name: 'CryptoHex Support',
+    commands: [
+      { command: 'start', description: 'Начать сначала' },
+      { command: 'language', description: 'Выбрать язык' },
+    ],
     about: 'Поддержка CryptoHex — дневника сделок для криптотрейдеров. Напишите вопрос одним сообщением, можно со скриншотом. Ответим здесь же, обычно в течение дня.',
     short: 'Поддержка дневника сделок CryptoHex. Отвечаем здесь же, обычно в течение дня.',
   },
@@ -93,7 +101,7 @@ async function setup(): Promise<Response> {
     const me = await tg('getMe')
     out.bot = me?.ok ? `@${(me.result as { username?: string })?.username}` : `не принят: ${me?.description ?? 'нет ответа'}`
     if (me?.ok) {
-      const set = await tg('setWebhook', { url, secret_token: SECRET, allowed_updates: ['message'], drop_pending_updates: false })
+      const set = await tg('setWebhook', { url, secret_token: SECRET, allowed_updates: ['message', 'callback_query'], drop_pending_updates: false })
       out.webhook = set?.ok ? 'подключён' : `ошибка: ${set?.description ?? 'нет ответа'}`
       const info = (await tg('getWebhookInfo'))?.result as Record<string, unknown> | undefined
       out.url = info?.url ?? null
@@ -106,13 +114,15 @@ async function setup(): Promise<Response> {
         return now?.[field] === value ? { ok: true } : tg(set, { [field]: value, language_code: lang })
       }
       const named = await Promise.all(
-        PROFILE.flatMap(({ lang, name, about, short }) => [
+        PROFILE.flatMap(({ lang, name, about, short, commands }) => [
           ensure('getMyName', 'setMyName', 'name', name, lang),
           ensure('getMyDescription', 'setMyDescription', 'description', about, lang),
           ensure('getMyShortDescription', 'setMyShortDescription', 'short_description', short, lang),
+          // меню команд у поля ввода («/»): начать сначала, выбрать язык (владелец 12.12.2026)
+          tg('setMyCommands', { commands, language_code: lang }),
         ]),
       )
-      out.profile = named.every((r) => r?.ok) ? 'имя и описание обновлены' : `не всё: ${named.find((r) => !r?.ok)?.description ?? 'нет ответа'}`
+      out.profile = named.every((r) => r?.ok) ? 'имя, описание и меню команд обновлены' : `не всё: ${named.find((r) => !r?.ok)?.description ?? 'нет ответа'}`
     }
   }
   return new Response(JSON.stringify(out, null, 2), { headers: { 'Content-Type': 'application/json; charset=utf-8' } })

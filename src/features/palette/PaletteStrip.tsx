@@ -41,7 +41,7 @@ export function PaletteStrip({ inline = false }: { inline?: boolean }) {
       <div className={`flex gap-1 ${inline ? 'flex-wrap items-baseline gap-x-3' : 'flex-col'}`}>
         <span className="text-muted">{a.palette}</span>
         {anyLocked && (
-          <Link to="/plans" className="flex items-center gap-1 font-semibold text-primary hover:underline">
+          <Link to="/settings#plan" className="flex items-center gap-1 font-semibold text-primary hover:underline">
             {a.paletteLocked}
           </Link>
         )}

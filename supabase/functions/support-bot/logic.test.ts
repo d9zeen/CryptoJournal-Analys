@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { header, isRu, plan, taggedUser, texts, type TgMessage, type TgUpdate } from './logic'
+import { header, isRu, langKeyboard, plan, startLang, taggedUser, texts, type TgMessage, type TgUpdate } from './logic'
 
 const SUPPORT = -1001234
 const user = { id: 555, first_name: 'Иван', last_name: 'Петров', username: 'ivan', language_code: 'ru' }
@@ -33,7 +33,9 @@ describe('header / taggedUser', () => {
 
 describe('plan: пользователь → поддержка', () => {
   it('/start — приветствие на языке пользователя', () => {
-    expect(plan(dm({ text: '/start' }), SUPPORT)).toEqual([{ method: 'sendMessage', body: { chat_id: 555, text: texts.greeting.ru } }])
+    expect(plan(dm({ text: '/start' }), SUPPORT)).toEqual([
+      { method: 'sendMessage', body: { chat_id: 555, text: texts.greeting.ru, reply_markup: langKeyboard('ru') } },
+    ])
     const en = plan({ update_id: 1, message: { message_id: 1, chat: { id: 9, type: 'private' }, from: { id: 9, language_code: 'en' }, text: '/start' } }, SUPPORT)
     expect(en[0].body.text).toBe(texts.greeting.en)
   })
@@ -113,5 +115,43 @@ describe('plan: настройка', () => {
     const s = plan(dm({ text: 'привет' }), null)
     expect(s).toHaveLength(1)
     expect(s[0].body.text).toContain('555')
+  })
+})
+
+describe('язык бота', () => {
+  it('ссылка с сайта: /start ru|en важнее языка Telegram', () => {
+    expect(startLang('/start en')).toBe('en')
+    expect(startLang('/start RU')).toBe('ru')
+    expect(startLang('/start')).toBeNull()
+    expect(startLang('/start xx')).toBeNull()
+    expect(plan(dm({ text: '/start en' }), SUPPORT)[0].body.text).toBe(texts.greeting.en)
+    expect(plan(dm({ text: '/start ru' }), SUPPORT)[0].body.text).toBe(texts.greeting.ru)
+  })
+  it('кнопки «Русский / English», выбранный отмечен', () => {
+    const kb = langKeyboard('en') as { inline_keyboard: { text: string; callback_data: string }[][] }
+    expect(kb.inline_keyboard[0].map((b) => b.callback_data)).toEqual(['lang:ru', 'lang:en'])
+    expect(kb.inline_keyboard[0][1].text).toBe('• English')
+    expect(kb.inline_keyboard[0][0].text).toBe('Русский')
+  })
+  it('/language — приветствие с выбором', () => {
+    const s = plan(dm({ text: '/language' }), SUPPORT)
+    expect(s).toHaveLength(1)
+    expect(s[0].body.reply_markup).toEqual(langKeyboard('ru'))
+  })
+  it('нажали кнопку — ответ на нажатие и то же сообщение на другом языке', () => {
+    const s = plan(
+      { update_id: 3, callback_query: { id: 'q1', from: user, data: 'lang:en', message: { message_id: 77, chat: { id: 555, type: 'private' } } } },
+      SUPPORT,
+    )
+    expect(s[0]).toEqual({ method: 'answerCallbackQuery', body: { callback_query_id: 'q1', text: texts.langChosen.en } })
+    expect(s[1]).toEqual({
+      method: 'editMessageText',
+      body: { chat_id: 555, message_id: 77, text: texts.greeting.en, reply_markup: langKeyboard('en') },
+    })
+  })
+  it('чужая кнопка или не личка — только ответ на нажатие', () => {
+    expect(plan({ update_id: 4, callback_query: { id: 'q2', from: user, data: 'x' } }, SUPPORT)).toEqual([
+      { method: 'answerCallbackQuery', body: { callback_query_id: 'q2' } },
+    ])
   })
 })
