@@ -490,7 +490,7 @@ test.describe('настройки: вкладки', () => {
     await page.getByRole('dialog', { name: 'Тариф' }).getByRole('link', { name: 'Подписка и оплата' }).click()
     await expect(page).toHaveURL(/\/settings#plan$/)
     await expect(page.getByRole('tab', { name: 'Подписка' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.locator('[data-pay-box]')).toBeVisible()
+    await expect(page.locator('[data-plan="pro"] [data-current]')).toContainText('Ваш тариф')
   })
 })
 
@@ -811,7 +811,8 @@ test('Pro со сроком: «Pro до …», за 3 дня — плашка «
   db.trades = [makeTrade(1, { pnl: 50 })]
   await fakeSupabase(page, db)
   await page.goto('settings#plan')
-  await expect(page.getByText(/^Pro до \d\d\.\d\d\.\d{4}$/).locator('visible=true').first()).toBeVisible()
+  // срок — у карточки текущего тарифа («Ваш тариф · до 22.12.2026»)
+  await expect(page.locator('[data-plan="pro"] [data-current]')).toContainText(/до \d\d\.\d\d\.\d{4}/)
   await page.goto('dashboard')
   await expect(page.locator('[data-plan-ending]')).toHaveCount(0)
   db.planUntil = new Date(Date.now() + 2.5 * 86_400_000).toISOString()
@@ -1006,9 +1007,9 @@ test('настройки: «Светлая» первой, оплата не в�
   await expect(theme.getByRole('radio').first()).toHaveText('Светлая')
   await page.getByRole('tab', { name: 'Подписка' }).click()
   await expect(page).toHaveURL(/\/settings#plan$/)
-  const pay = page.locator('[data-pay-box]')
-  await expect(pay).toContainText('Оплата на сайте скоро появится.')
-  await expect(page.locator('[data-plan-status]')).toContainText('Pro Plus — пробный, осталось 5 дней')
+  // строки статуса над карточками нет (владелец 12.12.2026) — срок пробного у карточки текущего тарифа
+  await expect(page.locator('[data-plan-status]')).toHaveCount(0)
+  await expect(page.locator('[data-plan="pro_plus"] [data-current]')).toContainText('пробный')
   await expect(page.getByText(/владелец/)).toHaveCount(0)
   await page.getByRole('tab', { name: 'Данные' }).click()
   const del = page.getByRole('button', { name: 'Удалить аккаунт…' })
@@ -1407,7 +1408,6 @@ test('верхнее меню — капсула строго по центру 
   await expect(page).toHaveURL(/\/settings#plan$/)
   await expect(page.getByRole('tab', { name: 'Подписка' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator('[data-plan="pro_plus"]')).toBeVisible()
-  await expect(page.locator('[data-pay-box]')).toBeVisible()
 })
 
 test.describe('скриншот графика из буфера обмена', () => {
