@@ -15,6 +15,8 @@ export type FakeDb = {
   factors: Row[]
   aal: 'aal1' | 'aal2'
   usage: { plan: string; trades_created: number; trade_limit: number | null }
+  /** «Итоги месяца» открываются сами 1–10 числа — в тестах по умолчанию выключено (иначе окно закроет страницу); true — как у людей */
+  recapAuto?: boolean
   /** названия сетапов / эмоций / тегов (по умолчанию — один «Пробой уровня») */
   listNames?: string[]
   /** админка: пользователь — админ; список пользователей; вызванные действия */
@@ -448,6 +450,16 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
     return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) })
   })
   if (signedIn) await page.addInitScript((s) => localStorage.setItem('sb-fake-auth-token', JSON.stringify(s)), session(db))
+  // итоги прошлого месяца «уже видел» (пояс профиля — Москва), чтобы окно не открывалось само поверх других тестов
+  if (!db.recapAuto)
+    await page.addInitScript(() => {
+      const [y, m] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit' }).format(new Date()).split('-').map(Number)
+      try {
+        localStorage.setItem('cj-recap-seen', m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`)
+      } catch {
+        /* iframe-песочница: хранилища нет (framing.spec) */
+      }
+    })
 }
 
 /** Тест с фейковой базой и автоматической проверкой: нет ошибок JS и нарушений CSP */

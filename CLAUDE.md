@@ -131,6 +131,10 @@ src/
                        «Открыть в списке сделок» (/trades?day=…), «Заметка дня» (notesApi.ts, таблица day_notes — 0017; до 2000 символов; Pro Plus — на Basic / Pro поле заблокировано + UpgradeLine,
                        в базе триггер → PLAN_FEATURE). ?day=YYYY-MM-DD в адресе — сразу этот месяц и панель (так открывает мини-календарь «Статистики»)
                        (monthSummary в lib/calc/calendar.ts: дни в плюс / минус, лучший / худший день, недели, дни недели)
+  features/recap/      «Итоги месяца» (12.12.2026, владелец: «ежемесячная выжимка — проёбы, плюсы»): MonthRecap.tsx — кнопка RecapButton в шапке «Статистики» справа от заголовка
+                       («Итоги ноября +1 284 $ →», только от 768px — на телефоне нет), 1–10 числа окно с итогами прошлого месяца открывается само один раз (localStorage cj-recap-seen), ‹ › — другие месяцы;
+                       внутри — вариант A владельца: результат + сравнение, кривая PnL (SVG), сделки / винрейт / PF / дни, «Что сработало» / «Во что обошлось» (дорогая и частая ошибка, без стопа, худший день, серии, эмоция), вывод одной строкой;
+                       Basic — итог и одна ошибка + UpgradeLine. Расчёт — lib/calc/recap.ts (+ тесты), e2e — recap.spec.ts (fixtures по умолчанию гасят автопоказ, db.recapAuto = true — включить). Почты / Telegram нет (выбор владельца)
   features/auth/OAuthButtons.tsx  «Продолжить с Google» + черта «или почтой» над формой входа / регистрации (19.11.2026): видна только при VITE_AUTH_GOOGLE=1 (lib/authProviders.ts; ставится в pages.yml,
                        когда владелец включит Google в Supabase — docs/AUTH_GOOGLE.md); signInWithOAuth → redirectTo appUrl('dashboard'). Логотип — src/assets/auth/google.svg. e2e — e2e/oauth.spec.ts (по умолчанию кнопки нет)
   features/demo/       «Открыть демо» без регистрации (0024, 19.11.2026): /demo → signInAnonymously → seedDemo (те же 60 сделок, что в превью главной, landing/demo.ts → seed.ts buildDemoRows:

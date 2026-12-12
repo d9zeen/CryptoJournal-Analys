@@ -1,0 +1,94 @@
+import { test, expect, fakeSupabase, makeTrade } from './fixtures'
+
+/** «Итоги месяца» (владелец 12.12.2026): кнопка в шапке «Статистики», 1–10 числа окно открывается само один раз; на телефоне нет */
+const at = (d: string) => new Date(`${d}T09:00:00Z`).toISOString()
+const novTrades = () => [
+  makeTrade(0, { entry_at: at('2026-11-03'), exit_at: at('2026-11-03'), pnl: 300, symbol: 'ETHUSDT' }),
+  makeTrade(1, { entry_at: at('2026-11-04'), exit_at: at('2026-11-04'), pnl: -120, trade_mistakes: [{ tag_id: 's2' }], stop_loss: null }),
+  makeTrade(2, { entry_at: at('2026-11-05'), exit_at: at('2026-11-05'), pnl: -30, trade_mistakes: [{ tag_id: 's2' }] }),
+  makeTrade(3, { entry_at: at('2026-10-10'), exit_at: at('2026-10-10'), pnl: 50 }),
+]
+
+test.describe('итоги месяца на компьютере', () => {
+  test.skip(({ isMobile }) => isMobile, 'на телефоне итогов нет')
+
+  test('2 декабря окно с итогами ноября открывается само — один раз', async ({ page, db }) => {
+    await page.clock.setFixedTime(new Date('2026-12-02T10:00:00Z'))
+    db.usage.plan = 'pro'
+    db.listNames = ['Пробой уровня', 'Ранний вход']
+    db.trades = novTrades()
+    db.recapAuto = true
+    await fakeSupabase(page, db)
+    await page.goto('dashboard')
+    const dialog = page.locator('dialog[data-recap]')
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('heading', { name: /Итоги ноября/ })).toBeVisible()
+    await expect(dialog.locator('[data-recap-total]')).toHaveText(/\+150,00\s\$/)
+    // сравнение с октябрём: 150 − 50
+    await expect(dialog).toContainText(/\+100,00\s\$ к октябрю/)
+    await expect(dialog).toContainText('Что сработало')
+    await expect(dialog).toContainText('Во что обошлось')
+    await expect(dialog.locator('[data-recap-line]').filter({ hasText: 'Самая дорогая ошибка' })).toContainText(/Ранний вход · −150,00\s\$/)
+    await expect(dialog.locator('[data-recap-line]').filter({ hasText: 'Без стопа' })).toContainText(/1 сделка · −120,00\s\$/)
+    await expect(dialog.locator('[data-recap-insight]')).toContainText('Без ошибки «Ранний вход»')
+    await expect(dialog.locator('[data-recap-curve]')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    // второй раз само не открывается, но кнопка в шапке — есть
+    await page.reload()
+    await expect(page.locator('[data-recap-button]')).toBeVisible()
+    await expect(page.locator('[data-recap-button]')).toContainText(/Итоги ноября\s*\+150,00\s\$/)
+    await page.waitForTimeout(500)
+    await expect(dialog).toBeHidden()
+    await page.locator('[data-recap-button]').click()
+    await expect(dialog).toBeVisible()
+    // листаем в октябрь и назад; в декабрь — «месяц ещё идёт», сделок нет
+    await dialog.getByRole('button', { name: 'Предыдущий месяц' }).click()
+    await expect(dialog.locator('[data-recap-total]')).toHaveText(/\+50,00\s\$/)
+    await dialog.getByRole('button', { name: 'Следующий месяц' }).click()
+    await dialog.getByRole('button', { name: 'Следующий месяц' }).click()
+    await expect(dialog).toContainText('месяц ещё идёт')
+    await expect(dialog.locator('[data-recap-empty]')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Следующий месяц' })).toBeDisabled()
+  })
+
+  test('после 10-го числа само не открывается', async ({ page, db }) => {
+    await page.clock.setFixedTime(new Date('2026-12-12T10:00:00Z'))
+    db.usage.plan = 'pro'
+    db.trades = novTrades()
+    db.recapAuto = true
+    await fakeSupabase(page, db)
+    await page.goto('dashboard')
+    await expect(page.locator('[data-recap-button]')).toBeVisible()
+    await page.waitForTimeout(500)
+    await expect(page.locator('dialog[data-recap]')).toHaveCount(0)
+  })
+
+  test('Basic видит итог и самую дорогую ошибку, остальное — на Pro', async ({ page, db }) => {
+    await page.clock.setFixedTime(new Date('2026-12-02T10:00:00Z'))
+    db.listNames = ['Пробой уровня', 'Ранний вход']
+    db.trades = novTrades()
+    db.recapAuto = true
+    await fakeSupabase(page, db)
+    await page.goto('dashboard')
+    const dialog = page.locator('dialog[data-recap]')
+    await expect(dialog.locator('[data-recap-total]')).toBeVisible()
+    await expect(dialog.locator('[data-upgrade]')).toBeVisible()
+    await expect(dialog).not.toContainText('Лучшая сделка')
+    await expect(dialog).not.toContainText('Без стопа')
+    await expect(dialog.locator('[data-recap-line]').filter({ hasText: 'Самая дорогая ошибка' })).toContainText('Ранний вход')
+  })
+})
+
+test('на телефоне итогов нет', async ({ page, db, isMobile }) => {
+  test.skip(!isMobile, 'только телефон')
+  await page.clock.setFixedTime(new Date('2026-12-02T10:00:00Z'))
+  db.trades = novTrades()
+  db.recapAuto = true
+  await fakeSupabase(page, db)
+  await page.goto('dashboard')
+  await expect(page.getByRole('heading', { name: 'Статистика' })).toBeVisible()
+  await page.waitForTimeout(500)
+  await expect(page.locator('[data-recap-button]')).toHaveCount(0)
+  await expect(page.locator('dialog[data-recap]')).toHaveCount(0)
+})

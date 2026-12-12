@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest'
+import { lastFullMonth, nextMonth, longestStreak, monthRecap, prevMonth, recapMonths, type RecapTrade } from './recap'
+
+let n = 0
+const tr = (exit: string, pnl: number, o: Partial<RecapTrade> = {}): RecapTrade => ({
+  id: `t${++n}`,
+  side: 'long',
+  symbol: 'BTCUSDT',
+  entry_at: exit,
+  exit_at: exit,
+  pnl,
+  r: null,
+  setup_id: null,
+  emotion_id: null,
+  tagIds: [],
+  hasStop: true,
+  ...o,
+})
+
+const UTC = 'UTC'
+
+describe('месяцы', () => {
+  it('прошлый месяц через границу года', () => {
+    expect(prevMonth('2026-01')).toBe('2025-12')
+    expect(prevMonth('2026-11')).toBe('2026-10')
+    expect(lastFullMonth('2026-12-01')).toBe('2026-11')
+    expect(nextMonth('2026-12')).toBe('2027-01')
+    expect(nextMonth('2026-09')).toBe('2026-10')
+  })
+  it('список месяцев без текущего, новые первыми', () => {
+    const list = [tr('2026-10-03T10:00:00Z', 1), tr('2026-12-02T10:00:00Z', 1), tr('2026-11-05T10:00:00Z', 1), tr('2026-11-20T10:00:00Z', 1)]
+    expect(recapMonths(list, UTC, '2026-12-12')).toEqual(['2026-11', '2026-10'])
+  })
+  it('месяц — по поясу пользователя', () => {
+    // 30 ноября 23:30 UTC — в Москве уже 1 декабря
+    const list = [tr('2026-11-30T23:30:00Z', 50)]
+    expect(monthRecap(list, '2026-11', UTC)?.summary.closed).toBe(1)
+    expect(monthRecap(list, '2026-11', 'Europe/Moscow')).toBeNull()
+    expect(monthRecap(list, '2026-12', 'Europe/Moscow')?.summary.totalPnl).toBe(50)
+  })
+})
+
+describe('серии', () => {
+  it('самая длинная серия убытков и её сумма', () => {
+    expect(longestStreak([{ pnl: -1 }, { pnl: -2 }, { pnl: 5 }, { pnl: -1 }, { pnl: -1 }, { pnl: -10 }, { pnl: 0 }], -1)).toEqual({ len: 3, pnl: -12 })
+  })
+  it('нет убытков — null', () => {
+    expect(longestStreak([{ pnl: 1 }, { pnl: 0 }], -1)).toBeNull()
+  })
+})
+
+describe('monthRecap', () => {
+  const trades = [
+    tr('2026-10-10T10:00:00Z', 100),
+    tr('2026-10-11T10:00:00Z', -40),
+    tr('2026-11-02T10:00:00Z', 300, { setup_id: 'brk', symbol: 'ETHUSDT' }),
+    tr('2026-11-02T12:00:00Z', -50, { tagIds: ['fomo'], emotion_id: 'greed', hasStop: false }),
+    tr('2026-11-03T10:00:00Z', -120, { tagIds: ['fomo', 'early'], emotion_id: 'greed', symbol: 'SOLUSDT', side: 'short' }),
+    tr('2026-11-04T10:00:00Z', 80, { setup_id: 'brk', emotion_id: 'calm' }),
+    tr('2026-11-05T10:00:00Z', -30, { tagIds: ['early'], hasStop: false }),
+  ]
+  const r = monthRecap(trades, '2026-11', UTC)!
+
+  it('итог и сравнение с прошлым месяцем', () => {
+    expect(r.summary.totalPnl).toBe(180)
+    expect(r.summary.closed).toBe(5)
+    expect(r.prev).toEqual({ pnl: 60, count: 2, winrate: 0.5 })
+    expect(r.tradedDays).toBe(4)
+  })
+  it('лучшее и худшее', () => {
+    expect(r.bestTrade?.pnl).toBe(300)
+    expect(r.worstTrade?.pnl).toBe(-120)
+    expect(r.bestDay).toEqual({ date: '2026-11-02', pnl: 250, count: 2 })
+    expect(r.worstDay).toEqual({ date: '2026-11-03', pnl: -120, count: 1 })
+    expect(r.topSetup?.key).toBe('brk')
+    expect(r.topSetup?.pnl).toBe(380)
+    expect(r.bestPair?.key).toBe('ETHUSDT')
+    expect(r.worstPair?.key).toBe('SOLUSDT')
+  })
+  it('ошибки: самая дорогая, общая сумма без двойного счёта, без стопа', () => {
+    expect(r.mistake?.key).toBe('fomo')
+    expect(r.mistake?.lossSum).toBe(-170)
+    // fomo и early — по 2 сделки, fomo дороже
+    expect(r.frequentMistake?.key).toBe('fomo')
+    expect(r.mistakesTotal).toEqual({ count: 3, loss: -200 })
+    expect(r.noStop).toEqual({ count: 2, loss: -80 })
+    expect(r.worstEmotion?.key).toBe('greed')
+    expect(r.lossStreak).toEqual({ len: 2, pnl: -170 })
+    expect(r.insight).toEqual({ kind: 'mistake', key: 'fomo', amount: 170 })
+  })
+  it('без ошибок — вывод про стоп, потом про сетап, потом про сторону', () => {
+    const clean = trades.map((t) => ({ ...t, tagIds: [] }))
+    expect(monthRecap(clean, '2026-11', UTC)?.insight).toEqual({ kind: 'noStop', count: 2, amount: 80 })
+    const stops = clean.map((t) => ({ ...t, hasStop: true }))
+    expect(monthRecap(stops, '2026-11', UTC)?.insight).toEqual({ kind: 'setup', key: 'brk', pnl: 380 })
+    const plain = stops.map((t) => ({ ...t, setup_id: null }))
+    expect(monthRecap(plain, '2026-11', UTC)?.insight).toEqual({ kind: 'side', side: 'long', pnl: 300 })
+  })
+  it('месяц без сделок — null; первый месяц — без сравнения', () => {
+    expect(monthRecap(trades, '2026-09', UTC)).toBeNull()
+    expect(monthRecap(trades, '2026-10', UTC)?.prev).toBeNull()
+  })
+  it('все в минус — нет лучшего дня, пары и сетапа', () => {
+    const red = monthRecap([tr('2026-11-02T10:00:00Z', -10, { setup_id: 'x' })], '2026-11', UTC)!
+    expect(red.bestDay).toBeNull()
+    expect(red.bestTrade).toBeNull()
+    expect(red.topSetup).toBeNull()
+    expect(red.bestPair).toBeNull()
+    expect(red.insight).toBeNull()
+  })
+})
