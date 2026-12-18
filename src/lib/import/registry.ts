@@ -5,6 +5,7 @@
  */
 import { makeParser } from './universal'
 import { FIELDS } from './fields'
+import { hyperliquidParser } from './hyperliquid'
 import type { ImportParser } from './types'
 
 export const IMPORT_PARSERS: ImportParser[] = [
@@ -14,7 +15,7 @@ export const IMPORT_PARSERS: ImportParser[] = [
   makeParser('bingx', 'opening'),
   makeParser('bitget', 'opening'),
   makeParser('mexc', 'opening'),
-  makeParser('hyperliquid', 'opening'),
+  hyperliquidParser,
   // Trading 212: акции (Invest) — история Market buy / sell, спот; CFD — строки «Closed position», цена входа — «Average price»
   makeParser('trading212', 'opening', {
     market: { fills: 'spot', positions: 'linear' },

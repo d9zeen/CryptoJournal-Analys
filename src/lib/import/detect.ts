@@ -4,30 +4,39 @@
  */
 import { normalizeHeader } from './mapping'
 
-const NAMES = ['bybit', 'binance', 'okx', 'bingx', 'bitget', 'mexc', 'trading212'] as const
+const NAMES = ['bybit', 'binance', 'okx', 'bingx', 'bitget', 'hyperliquid', 'mexc', 'trading212'] as const
 export type DetectedExchange = (typeof NAMES)[number] | 'other'
 
 /** Характерные колонки бирж (после normalizeHeader): все из набора должны быть в файле */
 const SIGNATURES: [DetectedExchange, string[]][] = [
-  ['bybit', ['closingdirection']],
+  ['hyperliquid', ['coin', 'dir', 'px', 'sz']],
+  ['bybit', ['contracts', 'closingdirection']],
   ['bybit', ['contracts', 'closedpl']],
   ['bybit', ['execfee', 'execprice']],
-  ['binance', ['realizedprofit']],
+  ['binance', ['symbol', 'side', 'price', 'quantity', 'realizedprofit']],
   ['binance', ['pair', 'executed']],
   ['okx', ['instrument', 'positiondirection']],
   ['okx', ['instrument', 'avgopenprice']],
   ['okx', ['instrument', 'tradingunit']],
   ['bitget', ['futures', 'averageopeningprice']],
-  ['bingx', ['avgopenprice', 'avgcloseprice', 'positionsize']],
   ['trading212', ['noofshares', 'priceshare']],
   ['trading212', ['recordtype', 'positionid']], // CFD-счёт
 ]
 
+/** Только характерное сочетание колонок может перевесить имя файла или выбранную карточку. */
+export function exchangeFromColumns(headers: string[]): DetectedExchange | undefined {
+  const cols = new Set(headers.map(normalizeHeader))
+  return SIGNATURES.find(([, sig]) => sig.every((c) => cols.has(c)))?.[0]
+}
+
 export function detectExchange(headers: string[], filename = ''): DetectedExchange {
   const name = filename.toLowerCase()
-  const byName = NAMES.find((n) => name.includes(n))
-  if (byName) return byName
+  const found = exchangeFromColumns(headers) ?? NAMES.find((n) => name.includes(n))
+  if (found) return found
+  // Эти колонки встречаются и у других бирж. Используем их только как подсказку.
   const cols = new Set(headers.map(normalizeHeader))
-  for (const [ex, sig] of SIGNATURES) if (sig.every((c) => cols.has(c))) return ex
+  if (cols.has('closingdirection')) return 'bybit'
+  if (cols.has('realizedprofit')) return 'binance'
+  if (['avgopenprice', 'avgcloseprice', 'positionsize'].every((c) => cols.has(c))) return 'bingx'
   return 'other'
 }
