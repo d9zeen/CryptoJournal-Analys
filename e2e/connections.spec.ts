@@ -315,6 +315,34 @@ test('Сетка бирж: карточка OKX → панель «По API» с
   await expect(page.getByLabel('Биржа').first()).toHaveValue('okx')
 })
 
+test('Пустой CSV и файл Bybit из карточки OKX с чужим именем', async ({ page, db }) => {
+  db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
+  await fakeSupabase(page, db)
+  await page.goto('import')
+  await page.locator('input[type=file]').setInputFiles({ name: 'empty.csv', mimeType: 'text/csv', buffer: Buffer.alloc(0) })
+  await expect(page.getByText('В файле нет строк со сделками.')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Импортировать/ })).toHaveCount(0)
+
+  await page.locator('[data-exchanges] [data-exchange="okx"]').click()
+  const panel = page.getByRole('dialog', { name: 'OKX' })
+  await panel.getByRole('tab', { name: 'Файлом' }).click()
+  const chooser = page.waitForEvent('filechooser')
+  await panel.getByRole('button', { name: 'Выбрать файл' }).click()
+  const csv = [
+    'Contracts,Closing Direction,Closed Qty,Entry Price,Exit Price,Closed P&L,Trade Time,Order ID',
+    'SOLUSDT,Sell,2,100,110,20,2024-02-20 12:00:00,test-order',
+  ].join('\n')
+  await (await chooser).setFiles({ name: 'Binance.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+  await expect(page.getByLabel('Биржа').first()).toHaveValue('bybit')
+  await expect(page.getByText('В файле нет строк со сделками.')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Импортировать 1', exact: true }).click()
+  await expect(page.getByText('Готово: импортировано сделок — 1.')).toBeVisible()
+  expect(db.imports[0]).toMatchObject({ exchange: 'bybit', rows_imported: 1 })
+  const trades = db.inserted.filter((x) => x.table === 'trades').flatMap((x) => x.body as Record<string, unknown>[])
+  expect(trades).toHaveLength(1)
+  expect(trades[0]).toMatchObject({ exchange: 'bybit', symbol: 'SOLUSDT', side: 'long', pnl: 20 })
+})
+
 test('Мост: подключение Bybit из карточки — шаги отмечаются, итог и окошко загрузок в углу', async ({ page, db }) => {
   db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
   await fakeSupabase(page, db)
