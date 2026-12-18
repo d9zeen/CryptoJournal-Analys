@@ -4,6 +4,7 @@
  */
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAuth } from '@/features/auth/AuthProvider'
 import { supabase } from '@/lib/supabase'
 import { fmt, useT } from '@/i18n'
 import { Card } from '@/components/ui/Card'
@@ -22,6 +23,7 @@ const TRON_RE = /^T[1-9A-HJ-NP-Za-km-z]{33}$/
 const EVM_RE = /^0x[0-9a-fA-F]{40}$/
 
 export function AdminPayments() {
+  const { user } = useAuth()
   const t = useT()
   const a = t.admin.pay
   const qc = useQueryClient()
@@ -39,7 +41,8 @@ export function AdminPayments() {
   }, [settings])
 
   const list = useQuery({
-    queryKey: ['adminPayments'],
+    queryKey: ['adminPayments', user?.id],
+    gcTime: 0,
     queryFn: async () => {
       const { data, error } = await supabase.rpc('admin_list_payments')
       if (error) throw error

@@ -1,6 +1,6 @@
 /**
  * Админка: все пользователи, их тарифы и сделки; выдать / снять Pro, сбросить лимит Free.
- * Доступ проверяет база (is_admin в каждой функции) — интерфейс лишь прячет пункт меню у остальных.
+ * RequireAdmin проверяет вход до загрузки страницы. База проверяет каждый запрос отдельно.
  */
 import { intlLocale } from '@/lib/locale'
 import { useMemo, useState, type ReactNode } from 'react'
@@ -17,7 +17,7 @@ import type { AdminUser, Plan } from '@/types/db'
 import { planInfo } from '@/lib/plans'
 import { SelectField } from '@/components/ui/Field'
 import { AdminPayments } from './AdminPayments'
-import { useAdminResetUsage, useAdminSetAdmin, useAdminSetPlan, useAdminUsers, useIsAdmin } from './api'
+import { useAdminResetUsage, useAdminSetAdmin, useAdminSetPlan, useAdminUsers } from './api'
 import { useConfirm } from '@/components/ui/useConfirm'
 
 const dateOnly = () => new Intl.DateTimeFormat(intlLocale(), { day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -27,8 +27,7 @@ export function AdminPage() {
   const t = useT()
   const a = t.admin
   const { user } = useAuth()
-  const { data: isAdmin, isLoading: checking } = useIsAdmin()
-  const { data: users = [], isLoading, error } = useAdminUsers(isAdmin === true)
+  const { data: users = [], isLoading, error } = useAdminUsers()
   const setPlan = useAdminSetPlan()
   const resetUsage = useAdminResetUsage()
   const setAdmin = useAdminSetAdmin()
@@ -177,15 +176,6 @@ export function AdminPage() {
       </div>
     </div>
   )
-
-  if (checking) return <p className="text-muted">{t.common.loading}</p>
-  if (!isAdmin)
-    return (
-      <Card>
-        <h1 className="mb-2 text-xl font-semibold">{a.title}</h1>
-        <p className="text-muted">{a.noAccess}</p>
-      </Card>
-    )
 
   return (
     <div className="flex flex-col gap-4">

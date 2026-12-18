@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, type ComponentType } from 'react'
 import { createBrowserRouter, Navigate, RouterProvider, useLocation } from 'react-router'
 import { AuthProvider, useAuth } from '@/features/auth/AuthProvider'
-import { GuestOnly, RequireAuth } from '@/features/auth/guards'
+import { GuestOnly, RequireAdmin, RequireAuth } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RegisterPage } from '@/features/auth/RegisterPage'
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
@@ -96,7 +96,10 @@ const router = createBrowserRouter(
             { path: '/analysis', element: <AnalysisPage /> },
             { path: '/import', element: <ImportPage /> },
             { path: '/settings', element: <SettingsPage /> },
-            { path: '/admin', element: <AdminPage /> },
+            {
+              element: <RequireAdmin />,
+              children: [{ path: '/admin', element: <AdminPage /> }],
+            },
             // старый адрес вкладки «Подписка» (до 12.12.2026) — теперь «Настройки → Подписка»; ?pay=… сохраняется
             { path: '/plans', element: <PlansRedirect /> },
           ],

@@ -359,18 +359,37 @@ select pg_temp.expect_error($$select delete_my_account()$$, 'NOT_AUTHENTICATED')
 select pg_temp.check(true, 'без входа delete_my_account ничего не удаляет');
 reset role;
 
--- Админка (0005)
+-- Админка (0005, 0014, 0016, 0029)
 reset role;
+-- Ловим именно отказ базы. Успешный вызов, другая ошибка или пустой ответ провалят тест.
+create function pg_temp.check_admin_denied() returns void language plpgsql as $$
+declare
+  q text;
+begin
+  if public.is_admin() is not false then raise exception 'Ожидался отказ is_admin'; end if;
+  foreach q in array array[
+    'select * from public.admin_list_users()',
+    'select public.admin_set_plan(auth.uid(), ''pro'', null)',
+    'select public.admin_reset_usage(auth.uid())',
+    'select public.admin_set_admin(auth.uid(), true)',
+    'select public.admin_list_payments()',
+    'select public.admin_set_payment_settings(null, null, false)',
+    'select public.admin_attach_transfer(null, null)'
+  ] loop
+    begin
+      execute q;
+      raise exception 'Разрешён вызов %', q;
+    exception when insufficient_privilege then
+      if sqlerrm <> 'NOT_ADMIN' then raise; end if;
+    end;
+  end loop;
+end $$;
+
 insert into admins (user_id) values ('aaaaaaaa-0000-0000-0000-000000000001');
 set role authenticated;
 set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
-select pg_temp.check(not is_admin(), 'B — не админ');
-select pg_temp.expect_error($$select * from admin_list_users()$$, 'NOT_ADMIN');
-select pg_temp.check(true, 'не-админ не видит список пользователей');
-select pg_temp.expect_error($$select admin_set_plan('bbbbbbbb-0000-0000-0000-000000000002', 'pro', null)$$, 'NOT_ADMIN');
-select pg_temp.check(true, 'не-админ не может выдать себе Pro через админку');
-select pg_temp.expect_error($$select admin_reset_usage('bbbbbbbb-0000-0000-0000-000000000002')$$, 'NOT_ADMIN');
-select pg_temp.check(true, 'не-админ не может сбросить лимит');
+select pg_temp.check_admin_denied();
+select pg_temp.check(true, 'обычному пользователю закрыты все семь admin-функций');
 select pg_temp.expect_error($$insert into admins (user_id) values ('bbbbbbbb-0000-0000-0000-000000000002')$$, 'permission denied');
 select pg_temp.check(true, 'добавить себя в админы из браузера нельзя');
 select pg_temp.check((select count(*) from admins) = 0, 'B не видит список админов');
@@ -440,9 +459,8 @@ reset role;
 insert into auth.mfa_factors (user_id, status) values ('aaaaaaaa-0000-0000-0000-000000000001', 'verified');
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
-select pg_temp.check(not is_admin(), 'админ с 2FA без кода — не админ');
-select pg_temp.expect_error($$select * from admin_list_users()$$, 'NOT_ADMIN');
-select pg_temp.check(true, 'без кода 2FA список пользователей закрыт');
+select pg_temp.check_admin_denied();
+select pg_temp.check(true, 'до подтверждения 2FA закрыты все семь admin-функций');
 set request.jwt.claims = '{"aal":"aal2"}';
 select pg_temp.check(is_admin(), 'после кода 2FA — снова админ');
 reset request.jwt.claims;
