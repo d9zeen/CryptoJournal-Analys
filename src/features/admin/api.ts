@@ -4,26 +4,33 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/features/auth/AuthProvider'
 import type { AdminUser, Plan } from '@/types/db'
 
-/** Показывать ли пункт «Админка». Ошибка (например, миграция ещё не применена) — значит, не админ. */
-export function useIsAdmin() {
-  const { user } = useAuth()
-  return useQuery({
+// При открытии /admin проверяем доступ заново, даже если в меню уже есть щит.
+export function useIsAdmin({ recheck = false } = {}) {
+  const { user, isGuest } = useAuth()
+  const enabled = Boolean(user) && !isGuest
+  const access = useQuery({
     queryKey: ['isAdmin', user?.id],
-    enabled: Boolean(user),
+    enabled,
     staleTime: 5 * 60_000,
+    refetchOnMount: recheck ? 'always' : true,
+    gcTime: 0,
     retry: false,
+    refetchOnWindowFocus: 'always',
     queryFn: async () => {
       const { data, error } = await supabase.rpc('is_admin')
-      if (error) return false
-      return data === true
+      return !error && data === true
     },
   })
+  // Старый ответ из кэша не открывает маршрут. При ошибке доступ закрыт.
+  const checking = enabled && !access.isPaused && (access.isPending || (recheck && !access.isFetchedAfterMount))
+  return { data: enabled && !access.isPaused && !checking && access.isSuccess && access.data === true, checking }
 }
 
-export function useAdminUsers(enabled: boolean) {
+export function useAdminUsers() {
+  const { user } = useAuth()
   return useQuery({
-    queryKey: ['adminUsers'],
-    enabled,
+    queryKey: ['adminUsers', user?.id],
+    gcTime: 0,
     queryFn: async () => {
       const { data, error } = await supabase.rpc('admin_list_users')
       if (error) throw error

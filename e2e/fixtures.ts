@@ -22,6 +22,7 @@ export type FakeDb = {
   /** админка: пользователь — админ; список пользователей; вызванные действия */
   isAdmin?: boolean
   adminUsers?: Row[]
+  adminRequests?: string[]
   adminCalls?: { fn: string; body: unknown }[]
   /** подключения бирж; вызовы функций подключений и серверной функции exchange-proxy */
   connections?: Row[]
@@ -140,7 +141,11 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       return json({ id: 'f-new', type: 'totp', friendly_name: 'x', totp: { qr_code: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>', secret: 'JBSWY3DPEHPK3PXP', uri: 'otpauth://totp/x' } })
     if (path === '/auth/v1/logout') return route.fulfill({ status: 204 })
     if (path.endsWith('/rpc/get_my_usage')) return json({ ...db.usage, month: '2026-11-01' })
-    if (path.endsWith('/rpc/is_admin')) return json(Boolean(db.isAdmin))
+    if (path.endsWith('/rpc/is_admin')) return json(Boolean(db.isAdmin && !db.guest))
+    if (path.includes('/rpc/admin_')) {
+      ;(db.adminRequests ??= []).push(path)
+      if (!db.isAdmin || db.guest) return json({ message: 'NOT_ADMIN', code: '42501' }, 403)
+    }
     // оплата криптой (0029)
     if (path === '/rest/v1/payment_settings') return db.pay ? json(db.pay) : json(null)
     if (path === '/rest/v1/payment_invoices') {
@@ -178,7 +183,7 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       if (path.endsWith('settings')) db.pay = { tron_address: (b.p_tron as string) || null, evm_address: (b.p_evm as string) || null, enabled: Boolean(b.p_enabled) }
       return json(null)
     }
-    if (path.endsWith('/rpc/admin_list_users')) return db.isAdmin ? json(db.adminUsers ?? []) : json({ message: 'NOT_ADMIN', code: '42501' }, 403)
+    if (path.endsWith('/rpc/admin_list_users')) return json(db.adminUsers ?? [])
     if (path.endsWith('/rpc/admin_set_plan') || path.endsWith('/rpc/admin_reset_usage') || path.endsWith('/rpc/admin_set_admin')) {
       ;(db.adminCalls ??= []).push({ fn: path.split('/').pop()!, body: body() })
       return route.fulfill({ status: 204 })
