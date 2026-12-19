@@ -1,9 +1,10 @@
 /**
  * «Разбор» — таблицы, где видно, на чём зарабатываешь и теряешь: сетапы, топ ошибок, пары, эмоции.
- * Long / Short — пятая вкладка (владелец 01.12.2026: сводка в шапке рядом с периодом «выглядит очень плохо»);
- * над таблицами — одна строка-вывод (лучший сетап, самая дорогая ошибка).
+ * Long / Short — пятая вкладка (владелец 01.12.2026: сводка в шапке рядом с периодом «выглядит очень плохо»).
+ * Строки-вывода «Лучше всего работает… Дороже всего обходится…» нет (владелец 19.12.2026).
  * Тот же период и те же расчёты, что на дашборде.
- * Сверху — те же вкладки рынка, что в «Сделках» (владелец 12.12.2026: «такую же плашку — фьючи, опционы, спот и все»):
+ * Вкладки рынка — те же, что в «Сделках» (владелец 12.12.2026: «такую же плашку — фьючи, опционы, спот и все»), с 19.12.2026 — в шапке,
+ * в одну строку слева от периода (тем же видом, MarketTabs header); уже 1280px — строкой под заголовком.
  * ?market=futures|option|spot|prediction, весь «Разбор» считается только по сделкам этого рынка; число — закрытые сделки за период.
  */
 import { useMemo, useRef, useState } from 'react'
@@ -17,7 +18,6 @@ import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Alert } from '@/components/ui/Alert'
 import { SideBadge } from '@/components/SideBadge'
-import { formatPnl } from '@/lib/format'
 import { useTimeZone } from '@/lib/useTimeZone'
 import { rangeFor, type CustomRange, type PeriodPreset } from '@/lib/period'
 import { byEmotion, bySetup, bySide, bySymbol, closedTrades, groupTotal, topMistakes, type ClosedTrade, type Group, type StatTrade } from '@/lib/calc/stats'
@@ -46,9 +46,6 @@ function rowKeys(tab: Tab, tr: ClosedTrade): string[] {
       return [tr.side]
   }
 }
-
-/** С какого числа сделок за период показывать строку-вывод */
-const MIN_INSIGHT = 10
 
 export function AnalysisPage() {
   const t = useT()
@@ -123,17 +120,6 @@ export function AnalysisPage() {
   const toRows = (groups: Group<string | null>[], nameMap: Map<string, string>, noneLabel: string): Row[] =>
     groups.map((g) => ({ id: g.key ?? '—', label: g.key === null ? noneLabel : (nameMap.get(g.key) ?? c.deleted), group: g }))
 
-  // строка-вывод: сетап с наибольшим PnL (в плюсе) и ошибка с наибольшим убытком; сделок мало — не показываем
-  const best = stats.setups.find((g) => g.key !== null && g.pnl > 0)
-  const worst = stats.mistakes.find((g) => g.lossSum < 0)
-  const insight =
-    stats.closed.length >= MIN_INSIGHT
-      ? [
-          best && fmt(t.analysis.insightBest, { name: names(setups).get(best.key!) ?? c.deleted, pnl: formatPnl(best.pnl) }),
-          worst && fmt(t.analysis.insightWorst, { name: names(tags).get(worst.key) ?? c.deleted, pnl: formatPnl(worst.lossSum) }),
-        ].filter(Boolean)
-      : []
-
   const tableProps = ((): { title: string; hint?: string; rows: Row[]; total: Group<unknown>; mode?: 'mistakes'; empty?: string } => {
     switch (tab) {
       case 'setups':
@@ -178,17 +164,19 @@ export function AnalysisPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      {/* шапка: от 1280px заголовок слева, справа в одну строку рынок и период; уже — они строкой под заголовком (переносятся, без прокрутки страницы) */}
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <div className="min-w-0">
           <h1 className="text-xl font-semibold">{t.analysis.title}</h1>
           <p className="mt-1 text-sm text-muted">{t.analysis.hint}</p>
         </div>
-        <PeriodFilter preset={preset} custom={custom} onPreset={setPreset} onCustom={setCustom} />
+        <div data-analysis-controls className="flex min-w-0 flex-wrap items-center gap-2 xl:shrink-0 xl:flex-nowrap">
+          {!isLoading && (closedCount > 0 || market) && <MarketTabs header value={market} counts={marketCounts} total={closedCount} onChange={setMarket} />}
+          <PeriodFilter preset={preset} custom={custom} onPreset={setPreset} onCustom={setCustom} />
+        </div>
       </div>
 
       {error && <Alert tone="error">{t.errors.loadFailed}</Alert>}
-
-      {!isLoading && (closedCount > 0 || market) && <MarketTabs value={market} counts={marketCounts} total={closedCount} onChange={setMarket} />}
 
       {isLoading ? (
         <AnalysisSkeleton />
@@ -212,11 +200,6 @@ export function AnalysisPage() {
         </Card>
       ) : (
         <>
-        {insight.length > 0 && (
-          <p data-shot="insight" className="rounded-lg border border-border bg-surface px-4 py-3 text-sm">
-            {insight.join(' ')}
-          </p>
-        )}
         {/* вкладки — капсулой по центру, как верхнее меню (образец — 21st.dev tubelight-navbar): над активной — «лампа», у каждой — сколько групп */}
         <div className="flex justify-center">
           <div

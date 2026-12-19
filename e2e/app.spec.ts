@@ -1008,7 +1008,7 @@ test('«Биржи»: файл — одной строкой под сеткой
   await expect(page.locator('[data-drop-overlay]')).toContainText('Отпустите файл — биржу и колонки определим сами')
 })
 
-test('«Разбор»: Long / Short — вкладкой (в шапке сводки нет), строка-вывод, полоска PnL от середины', async ({ page, db }) => {
+test('«Разбор»: Long / Short — вкладкой (в шапке сводки нет), строки-вывода нет, полоска PnL от середины', async ({ page, db }) => {
   db.listNames = ['Пробой уровня', 'Отбой', 'Вход без стопа', 'FOMO']
   db.trades = Array.from({ length: 12 }, (_, i) =>
     makeTrade(i, { setup_id: i % 2 ? 's1' : 's2', trade_mistakes: i % 3 === 0 ? [{ tag_id: 's3' }] : [] }),
@@ -1029,8 +1029,8 @@ test('«Разбор»: Long / Short — вкладкой (в шапке сво�
   const longs = db.trades.filter((t) => t.side === 'long').length
   await expect(page.locator('[data-strip] [data-trade-card]')).toHaveCount(longs)
   await page.getByRole('tab', { name: /Сетапы/ }).click()
-  // makeTrade: прибыль 60+i, убыток −40−i; s1 «Пробой уровня» — нечётные i (+172), s2 «Отбой» — чётные (+178); ошибка s3 — i = 0,3,6,9 (−178)
-  await expect(page.locator('[data-shot="insight"]')).toHaveText(/^Лучше всего работает: Отбой \(\+178,00\s\$\)\. Дороже всего обходится: Вход без стопа \(−178,00\s\$\)\.$/)
+  // строку-вывод «Лучше всего работает… Дороже всего обходится…» владелец убрал 19.12.2026
+  await expect(page.getByText(/Лучше всего работает|Дороже всего обходится/)).toHaveCount(0)
   // полоска: плюс — вправо от середины, минус — влево (на вкладке «Пары» есть и плюс, и минус)
   await page.getByRole('tab', { name: 'Пары' }).click()
   await expect(page.locator('[data-shot="analysis-table"] tbody [data-coin-chip="BTC"]')).toBeVisible()
@@ -1038,14 +1038,6 @@ test('«Разбор»: Long / Short — вкладкой (в шапке сво�
   const cls = await bars.evaluateAll((els) => els.map((e) => e.className))
   expect(cls.some((c) => c.includes('left-1/2') && c.includes('bg-up'))).toBe(true)
   expect(cls.some((c) => c.includes('right-1/2') && c.includes('bg-down'))).toBe(true)
-})
-
-test('«Разбор»: при малом числе сделок строки-вывода нет', async ({ page, db }) => {
-  db.trades = Array.from({ length: 4 }, (_, i) => makeTrade(i))
-  await fakeSupabase(page, db)
-  await page.goto('analysis')
-  await expect(page.getByRole('tablist', { name: 'Разрез' })).toBeVisible()
-  await expect(page.locator('[data-shot="insight"]')).toHaveCount(0)
 })
 
 test('настройки: «Светлая» первой, оплата не включена — «скоро» и дата пробного периода, удаление — красный контур', async ({ page, db }) => {
@@ -1228,7 +1220,7 @@ test.describe('«Сделки»: быстрые фильтры, сортиров
     await expect(page.getByRole('button', { name: /^Фильтры/ }).locator('[data-count]')).toHaveText('1')
   })
 
-  test('вкладки рынка: Фьючерсы · Опционы · Спот, в адресе ?market=, пустая вкладка — понятный текст', async ({ page, db }) => {
+  test('вкладки рынка: Фьючерсы · Опционы, в адресе ?market=, рынок без сделок скрыт, по ссылке — понятный текст', async ({ page, db }) => {
     db.trades = [
       makeTrade(1),
       makeTrade(2, { market_type: 'inverse', symbol: 'BTCUSD' }),
@@ -1237,15 +1229,19 @@ test.describe('«Сделки»: быстрые фильтры, сортиров
     await fakeSupabase(page, db)
     await page.goto('trades')
     const tabs = page.locator('[data-market-tabs]')
-    await expect(tabs.getByRole('tab')).toHaveText(['Все3', 'Фьючерсы2', 'Опционы1', 'Спот0'])
+    // «Спот 0» не показываем (владелец 19.12.2026), «Все» — всегда
+    await expect(tabs.getByRole('tab')).toHaveText(['Все3', 'Фьючерсы2', 'Опционы1'])
     await expect(tabs.getByRole('tab', { name: /Все/ })).toHaveAttribute('aria-selected', 'true')
     await tabs.getByRole('tab', { name: /Опционы/ }).click()
     await expect(page).toHaveURL(/market=option/)
     await expect(page.getByText('Сделок: 1')).toBeVisible()
     await expect(page.locator('[data-coin-chip="BTC"]').first()).toContainText('26DEC26 100000 C')
-    // стрелкой — на соседнюю вкладку
+    // стрелкой — на соседнюю вкладку (по кругу: после последней — «Все»)
     await page.keyboard.press('ArrowRight')
-    await expect(page).toHaveURL(/market=spot/)
+    await expect(page).not.toHaveURL(/market=/)
+    // ссылка на пустой рынок — вкладка видна, понятный текст
+    await page.goto('trades?market=spot')
+    await expect(tabs.getByRole('tab')).toHaveText(['Все3', 'Фьючерсы2', 'Опционы1', 'Спот0'])
     await expect(page.getByText('В разделе «Спот» за выбранный период сделок нет.')).toBeVisible()
     await page.getByRole('button', { name: 'Показать все рынки' }).click()
     await expect(page).not.toHaveURL(/market=/)
@@ -1263,15 +1259,31 @@ test.describe('«Сделки»: быстрые фильтры, сортиров
     ]
     await fakeSupabase(page, db)
     await page.goto('analysis?tab=pairs')
-    const tabs = page.locator('[data-market-tabs]')
-    await expect(tabs.getByRole('tab')).toHaveText(['Все3', 'Фьючерсы2', 'Опционы1', 'Спот0'])
+    // вкладки рынка — в шапке, в одной строке с периодом, слева от него; «Спот 0» скрыт
+    const controls = page.locator('[data-analysis-controls]')
+    const tabs = controls.locator('[data-market-tabs]')
+    await expect(tabs.getByRole('tab')).toHaveText(['Все3', 'Фьючерсы2', 'Опционы1'])
+    const period = controls.getByRole('radiogroup', { name: 'Период' })
+    const [tb, pb, hb] = [await tabs.boundingBox(), await period.boundingBox(), await page.getByRole('heading', { level: 1 }).boundingBox()]
+    if (page.viewportSize()!.width >= 1280) {
+      // от 1280px — справа от заголовка, одна строка, одна высота
+      expect(Math.abs(tb!.y - pb!.y)).toBeLessThanOrEqual(1)
+      expect(Math.abs(tb!.height - pb!.height)).toBeLessThanOrEqual(1)
+      expect(tb!.x + tb!.width).toBeLessThan(pb!.x)
+      expect(tb!.x).toBeGreaterThan(hb!.x + hb!.width)
+    } else {
+      // уже — под заголовком, страница вбок не листается
+      expect(tb!.y).toBeGreaterThan(hb!.y + hb!.height)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    }
     await expect(page.locator('[data-row]')).toHaveCount(3)
     await tabs.getByRole('tab', { name: /Опционы/ }).click()
     await expect(page).toHaveURL(/market=option/)
     await expect(page).toHaveURL(/tab=pairs/)
     await expect(page.locator('[data-row]')).toHaveCount(1)
     await expect(page.locator('[data-row]').first()).toContainText('26DEC26 100000 C')
-    await tabs.getByRole('tab', { name: /Спот/ }).click()
+    await page.goto('analysis?tab=pairs&market=spot')
+    await expect(tabs.getByRole('tab', { name: /Спот/ })).toHaveAttribute('aria-selected', 'true')
     await expect(page.locator('[data-market-empty]')).toContainText('В разделе «Спот» за выбранный период сделок нет.')
     await page.getByRole('button', { name: 'Показать все рынки' }).click()
     await expect(page).not.toHaveURL(/market=/)
