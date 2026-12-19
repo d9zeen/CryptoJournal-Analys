@@ -19,6 +19,7 @@
  * Выкладка: Supabase → Edge Functions → exchange-proxy (или коннектор Supabase у Claude).
  */
 import { createClient } from 'jsr:@supabase/supabase-js@2'
+import { callLighter } from '../_shared/lighter.ts'
 import { READ_PATHS, callExchange, isCex, parseSecret } from './sign.ts'
 
 const ORIGINS = ['https://d9zeen.github.io', 'http://localhost:5173', 'http://127.0.0.1:4173']
@@ -64,6 +65,17 @@ Deno.serve(async (req) => {
       return new Response(text, { headers: { ...cors, 'Content-Type': 'application/json' } })
     }
 
+    const admin = createClient(url, serviceKey, { auth: { persistSession: false } })
+    const reserve = async () => {
+      const { data, error } = await admin.rpc('reserve_lighter_request')
+      if (error || typeof data !== 'number') throw new Error('QUEUE')
+      return data
+    }
+    if (body?.path === 'accountsByL1Address' && typeof body.address === 'string') {
+      if (!/^0x[0-9a-f]{40}$/i.test(body.address)) return json({ error: 'BAD_WALLET' }, 400)
+      return json(await callLighter(body.address, body.path, { cursor: body.cursor }, reserve))
+    }
+
     const connectionId = body?.connectionId
     const path = body?.path
     if (typeof connectionId !== 'string' || typeof path !== 'string') return json({ error: 'BAD_REQUEST' }, 400)
@@ -91,9 +103,19 @@ Deno.serve(async (req) => {
       return new Response(text, { headers: { ...cors, 'Content-Type': 'application/json' } })
     }
 
+    if (conn.exchange === 'lighter') {
+      if (!['trades', 'aggregatedTrades', 'positionFunding'].includes(path)) return json({ error: 'NOT_ALLOWED' }, 403)
+      const { data: token, error } = await admin.rpc('get_connection_secret', { p_id: conn.id })
+      if (error) return json({ error: 'NO_SECRET' }, 500)
+      try {
+        return json(await callLighter(conn.api_key, path, body.params ?? {}, reserve, token))
+      } catch {
+        return json({ error: 'EXCHANGE_HTTP' }, 502)
+      }
+    }
+
     if (!isCex(conn.exchange) || !READ_PATHS[conn.exchange].has(path)) return json({ error: 'NOT_ALLOWED' }, 403)
 
-    const admin = createClient(url, serviceKey, { auth: { persistSession: false } })
     const { data: secret, error: secretErr } = await admin.rpc('get_connection_secret', { p_id: conn.id })
     if (secretErr || typeof secret !== 'string') return json({ error: 'NO_SECRET' }, 500)
 

@@ -265,11 +265,8 @@ test('Карточка подключения: «Ошибка» с подска�
   await expect(ok.locator('[data-pill]')).toHaveText('Работает')
   await expect(ok).toContainText('Обновлено 10 мин назад · следующее примерно через 2 ч 50 мин')
   await page.keyboard.press('Escape')
-  // «скоро по API» — бледные карточки без кнопок, старой строки текста нет
-  await expect(page.locator('[data-soon]')).toHaveCount(1)
-  await expect(page.locator('[data-soon="Binance"]')).toHaveCount(0)
-  await expect(page.locator('[data-soon="Lighter"]')).toContainText('Скоро')
-  await expect(page.locator('[data-soon] button')).toHaveCount(0)
+  await expect(page.locator('[data-soon]')).toHaveCount(0)
+  await expect(page.locator('[data-exchanges] [data-exchange="lighter"]')).toBeVisible()
   await expect(page.getByText('Скоро по API: Binance')).toHaveCount(0)
 })
 
@@ -300,7 +297,7 @@ test('Сетка бирж: карточка OKX → панель «По API» с
   await fakeSupabase(page, db)
   await page.goto('import')
   const grid = page.locator('[data-exchanges]')
-  for (const id of ['bybit', 'binance', 'okx', 'bingx', 'bitget', 'hyperliquid', 'polymarket', 'mexc', 'other']) await expect(grid.locator(`[data-exchange="${id}"]`)).toBeVisible()
+  for (const id of ['bybit', 'binance', 'okx', 'bingx', 'bitget', 'hyperliquid', 'lighter', 'polymarket', 'mexc', 'other']) await expect(grid.locator(`[data-exchange="${id}"]`)).toBeVisible()
   await grid.locator('[data-exchange="okx"]').click()
   const panel = page.getByRole('dialog', { name: 'OKX' })
   await expect(panel.getByRole('tab', { name: 'По API' })).toHaveAttribute('aria-selected', 'true')
@@ -499,10 +496,9 @@ test('«Подключено»: кошелёк — на орбите и в за�
 /**
  * Владелец 17.11.2026: «подключил Bybit — у тебя Bybit, подключил Binance — Binance… подключил одну — именно она».
  * В блоке «Подключено» — ровно подключённые биржи, ни одной лишней («можно подключить» — только в сетке ниже).
- * Lighter подключить пока нельзя («Скоро»).
  */
-const TRADE_EXCHANGES = ['bybit', 'binance', 'okx', 'bingx', 'bitget', 'hyperliquid', 'polymarket'] as const
-const keyFor = (ex: string, i = 0) => (ex === 'hyperliquid' || ex === 'polymarket' ? '0x' + String(i + 1).repeat(40) : `AbCdEf12345${i}`)
+const TRADE_EXCHANGES = ['bybit', 'binance', 'okx', 'bingx', 'bitget', 'hyperliquid', 'lighter', 'polymarket'] as const
+const keyFor = (ex: string, i = 0) => (ex === 'lighter' ? WALLET.toLowerCase() + ':11' : ex === 'hyperliquid' || ex === 'polymarket' ? '0x' + String(i + 1).repeat(40) : `AbCdEf12345${i}`)
 const connRow = (ex: string, i = 0) => ({ id: `c-${ex}`, exchange: ex, label: null, api_key: keyFor(ex, i), last_sync_at: new Date().toISOString(), cursor_at: new Date().toISOString(), last_error: null, created_at: `2026-11-0${i + 1}T00:00:00Z` })
 
 for (const ex of TRADE_EXCHANGES)

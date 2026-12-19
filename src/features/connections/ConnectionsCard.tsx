@@ -50,6 +50,8 @@ import {
   type SyncResult,
   PORTFOLIO_ONLY,
   walletKey,
+  lighterAccounts,
+  type LighterAccount,
 } from './api'
 
 /** Ошибка подключения / синхронизации → текст */
@@ -59,6 +61,7 @@ export function connectionError(e: unknown, t: Dict): string {
   const msg = e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : ''
   for (const code of [
     'BAD_WALLET',
+    'LIGHTER_TOKEN',
     'BAD_API_KEY',
     'PASSPHRASE_REQUIRED',
     'CONNECTION_LIMIT_REACHED',
@@ -450,6 +453,19 @@ export function AddForm({ count, admin, initial, onClose }: { count: number; adm
   const allowed = block === null
   const [apiKey, setApiKey] = useState('')
   const [secret, setSecret] = useState('')
+  const [accounts, setAccounts] = useState<LighterAccount[]>([])
+  const [selected, setSelected] = useState('')
+  const [finding, setFinding] = useState(false)
+  const lighter = exchange === 'lighter'
+
+  function changeKey(value: string) {
+    setApiKey(value)
+    setAccounts([])
+    setSelected('')
+    setSecret('')
+    setPassphrase('')
+    setError(null)
+  }
   const [passphrase, setPassphrase] = useState('')
   const [label, setLabel] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -463,21 +479,39 @@ export function AddForm({ count, admin, initial, onClose }: { count: number; adm
   async function submit(e: FormEvent) {
     e.preventDefault()
     setError(null)
+    if (finding || !allowed) return
+    if (lighter && !selected) {
+      setFinding(true)
+      try {
+        const list = await lighterAccounts(apiKey)
+        setAccounts(list)
+        setSelected(String(list[0].index))
+      } catch (err) {
+        setError(connectionError(err, t))
+      } finally {
+        setFinding(false)
+      }
+      return
+    }
+    const key = lighter ? walletKey(exchange, apiKey) + ':' + selected : apiKey
+    const name = label.trim() || (lighter ? '#' + selected : '')
     setStage('saving')
     let id: string
     try {
       id = await add.mutateAsync({
         exchange,
-        apiKey,
-        secret: kind === 'cex' ? secret : undefined,
+        apiKey: key,
+        secret: kind === 'cex' || lighter ? secret : undefined,
         passphrase: needsPassphrase ? passphrase : undefined,
-        label,
+        label: name,
         onStage: (st) => setStage(st),
       })
     } catch (err) {
       setStage('form')
       setError(connectionError(err, t))
       return
+    } finally {
+      add.reset()
     }
     setSecret('')
     setPassphrase('')
@@ -503,8 +537,8 @@ export function AddForm({ count, admin, initial, onClose }: { count: number; adm
       const r = await sync.mutateAsync({
         id,
         exchange,
-        label: label.trim() || null,
-        api_key: kind === 'wallet' ? walletKey(exchange, apiKey) : apiKey.trim(),
+        label: name || null,
+        api_key: kind === 'wallet' ? walletKey(exchange, key) : apiKey.trim(),
         last_sync_at: null,
         cursor_at: null,
         last_error: null,
@@ -525,7 +559,10 @@ export function AddForm({ count, admin, initial, onClose }: { count: number; adm
   return (
     <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3">
       {!initial && (
-        <SelectField label={c.exchange} value={exchange} onChange={(e) => setExchange(e.target.value as ConnectableId)}>
+        <SelectField label={c.exchange} value={exchange} disabled={finding} onChange={(e) => {
+          changeKey('')
+          setExchange(e.target.value as ConnectableId)
+        }}>
           {CONNECTABLE.map((x) => (
             <option key={x.id} value={x.id}>
               {exchangeName(x.id, '')} · {c.kind[x.kind]}
@@ -583,13 +620,35 @@ export function AddForm({ count, admin, initial, onClose }: { count: number; adm
             <TextField
               label={c.wallet}
               value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
+              onChange={(e) => changeKey(e.target.value)}
+              disabled={finding}
               placeholder={exchange === 'solana' ? 'Ab3…' : '0x…'}
               autoComplete="off"
               spellCheck={false}
               required
               hint={exchange === 'polymarket' ? c.walletHintPolymarket : exchange === 'evm' ? c.walletHintEvm : exchange === 'solana' ? c.walletHintSolana : c.walletHint}
             />
+          )}
+          {lighter && selected && (
+            <>
+              <SelectField label={c.lighterAccount} value={selected} onChange={(e) => {
+                setSelected(e.target.value)
+                setSecret('')
+                setError(null)
+              }}>
+                {accounts.map((a) => (
+                  <option key={a.index} value={a.index}>{a.main ? c.lighterMain : c.lighterSub} #{a.index}</option>
+                ))}
+              </SelectField>
+              <details className="text-xs text-muted">
+                <summary className="cursor-pointer text-text">{c.lighterToken}</summary>
+                <a className="my-2 block underline" href="https://app.lighter.xyz/read-only-tokens/" target="_blank" rel="noreferrer">
+                  Lighter · Read-only tokens
+                </a>
+                <PasswordInput label={c.lighterTokenLabel} value={secret} onChange={(e) => setSecret(e.target.value)}
+                  autoComplete="new-password" hint={c.lighterTokenHint} />
+              </details>
+            </>
           )}
           <TextField label={c.label} value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} placeholder={c.labelPlaceholder} />
         </>
@@ -600,8 +659,8 @@ export function AddForm({ count, admin, initial, onClose }: { count: number; adm
         <Button type="button" variant="ghost" onClick={onClose}>
           {t.common.cancel}
         </Button>
-        <Button type="submit" disabled={!allowed}>
-          {c.connect}
+        <Button type="submit" disabled={!allowed || finding}>
+          {lighter && !selected ? c.lighterFind : c.connect}
         </Button>
       </div>
     </form>

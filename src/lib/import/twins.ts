@@ -9,8 +9,9 @@
  *    Работает в обе стороны: новые куски к записанной целой и новая целая к записанным кускам.
  * Каждая записанная сделка «гасит» новые только один раз: две настоящие одинаковые сделки подряд не склеятся.
  */
-export type TwinCandidate = { external_id: string; symbol: string; side: string; exit_at: string; pnl: number | null; entry_at?: string | null }
-export type TwinRow = { external_id: string | null; symbol: string; side: string; exit_at: string; pnl: number | null; entry_at?: string | null }
+type Prices = { entry_price?: number; exit_price?: number; size_usd?: number }
+export type TwinCandidate = Prices & { external_id: string; symbol: string; side: string; exit_at: string; pnl: number | null; entry_at?: string | null }
+export type TwinRow = Prices & { external_id: string | null; symbol: string; side: string; exit_at: string; pnl: number | null; entry_at?: string | null }
 
 export const TWIN_WINDOW_MS = 3 * 60_000
 /** Позиция дольше этого — кусками не сравниваем (окно поиска было бы слишком большим) */
@@ -47,6 +48,25 @@ function piecesOf(whole: Item, pool: Item[]): Item[] | null {
 /** external_id новых сделок, у которых уже есть записанный двойник (с другим номером или кусками) */
 export function findTwins(trades: TwinCandidate[], existing: TwinRow[]): Set<string> {
   const out = new Set<string>()
+  // Lighter: разные счета могут закрыть одинаковые позиции. Между API и CSV
+  // сверяем цены и размер, т.к. в файле с исполнениями нет выплат фандинга.
+  if (trades.length && trades.every((t) => /^lt(f)?:/.test(t.external_id))) {
+    const used = new Set<TwinRow>()
+    for (const t of trades) {
+      const prefix = t.external_id.startsWith('lt:') ? 'ltf:' : 'lt:'
+      const hit = existing.find((r) =>
+        !used.has(r) && r.external_id?.startsWith(prefix) && r.symbol === t.symbol && r.side === t.side &&
+        Math.abs(Date.parse(r.exit_at) - Date.parse(t.exit_at)) < 1000 &&
+        Math.abs(Date.parse(r.entry_at ?? '') - Date.parse(t.entry_at ?? '')) < 1000 &&
+        (['entry_price', 'exit_price', 'size_usd'] as const).every((k) =>
+          Math.abs(Number(t[k]) - Number(r[k])) <= Math.max(1e-10, Math.abs(Number(t[k])) * 1e-6)))
+      if (hit) {
+        used.add(hit)
+        out.add(t.external_id)
+      }
+    }
+    return out
+  }
   const ids = new Set(trades.map((t) => t.external_id))
   // тот же номер — это обычный дубль, его отсекает проверка по номеру; здесь такие записанные не трогаем
   const pool = existing.filter((r) => !r.external_id || !ids.has(r.external_id)).map(toItem).filter((x): x is Item => x !== null)

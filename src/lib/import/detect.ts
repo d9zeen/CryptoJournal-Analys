@@ -4,11 +4,12 @@
  */
 import { normalizeHeader } from './mapping'
 
-const NAMES = ['bybit', 'binance', 'okx', 'bingx', 'bitget', 'hyperliquid', 'mexc', 'trading212'] as const
+const NAMES = ['bybit', 'binance', 'okx', 'bingx', 'bitget', 'hyperliquid', 'lighter', 'mexc', 'trading212'] as const
 export type DetectedExchange = (typeof NAMES)[number] | 'other'
 
 /** Характерные колонки бирж (после normalizeHeader): все из набора должны быть в файле */
 const SIGNATURES: [DetectedExchange, string[]][] = [
+  ['lighter', ['market', 'side', 'tradevalue', 'closedpnl', 'role']],
   ['hyperliquid', ['coin', 'dir', 'px', 'sz']],
   ['bybit', ['contracts', 'closingdirection']],
   ['bybit', ['contracts', 'closedpl']],
