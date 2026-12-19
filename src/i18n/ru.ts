@@ -1473,6 +1473,7 @@ export const ru = {
     lighterMain: 'Основной',
     lighterSub: 'Субаккаунт',
     lighterToken: 'Добавить токен только для чтения (необязательно)',
+    lighterTokenLink: 'Lighter · Read-only tokens',
     lighterTokenLabel: 'Токен только для чтения',
     lighterTokenHint: 'В Lighter откройте Read-only tokens. Создайте токен Single для выбранного счёта и вставьте его сюда. Он хранится на сервере в зашифрованном виде.',
     walletHint: 'Подтягиваются бессрочные контракты (perps). Спот — позже.',

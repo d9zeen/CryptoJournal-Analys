@@ -1270,7 +1270,8 @@ function lighterSymbol(raw) {
 	const base = raw.trim().toUpperCase().replace(/[-_/]?(?:PERP|USDC)$/, "").replace(/:/g, "-");
 	return base ? base + "USDC" : "";
 }
-async function pages(call, path, params, from) {
+var LargeWindow = class extends Error {};
+async function pages(call, path, params, from, maxPages = Infinity) {
 	const rows = [];
 	const seen = /* @__PURE__ */ new Set();
 	let cursor = "";
@@ -1289,6 +1290,7 @@ async function pages(call, path, params, from) {
 		cursor = text(res.next_cursor);
 		if (seen.has(cursor) || seen.size >= 2e3) fail();
 		seen.add(cursor);
+		if (seen.size >= maxPages) throw new LargeWindow();
 	}
 	return rows;
 }
@@ -1316,7 +1318,7 @@ function fill$1(row, account, raw) {
 		qty: sell ? -qty : qty,
 		fee,
 		pnl: pnl == null ? null : number(pnl),
-		before: before == null ? null : number(before)
+		before: number(before)
 	};
 }
 const compare = (a, b) => a.first - b.first || a.id.length - b.id.length || a.id.localeCompare(b.id);
@@ -1325,12 +1327,13 @@ const epsilon = 1e-10;
 function positions(account, fills, payments) {
 	const trades = [];
 	let position = 0, entry = 0, exit = 0, volume = 0, fees = 0, pnl = 0, funding = 0;
+	let missingPnl = false;
 	let start;
 	let fi = 0;
 	const funds = payments.sort((a, b) => timeMs(a.timestamp) - timeMs(b.timestamp));
 	for (const f of fills) {
-		if (!start && f.before != null) position = f.before;
-		if (start && f.before != null && Math.abs(position - f.before) > Math.max(epsilon, Math.abs(position) * 1e-8)) fail();
+		if (!start) position = f.before;
+		if (start && Math.abs(position - f.before) > Math.max(epsilon, Math.abs(position) * 1e-8)) fail();
 		while (fi < funds.length && timeMs(funds[fi].timestamp) <= f.at) {
 			const payment = funds[fi++];
 			if (start && timeMs(payment.timestamp) >= start.first && payment.position_side === (position > 0 ? "long" : "short")) funding += number(payment.change);
@@ -1341,10 +1344,12 @@ function positions(account, fills, payments) {
 		if (closing > 0) {
 			exit += closing * f.price;
 			fees += closeFee;
-			pnl += f.pnl ?? (f.price - entry / (volume || 1)) * closing * Math.sign(position);
+			missingPnl ||= f.pnl === null;
+			pnl += f.pnl ?? 0;
 			if (Math.abs(position) - closing < epsilon) {
 				if (start) {
 					const side = position > 0 ? "long" : "short";
+					if (missingPnl) pnl = (exit - entry) * Math.sign(position);
 					trades.push({
 						exchange: "lighter",
 						symbol: start.symbol,
@@ -1365,6 +1370,7 @@ function positions(account, fills, payments) {
 				}
 				position = entry = exit = volume = fees = pnl = funding = 0;
 				start = void 0;
+				missingPnl = false;
 			} else position -= Math.sign(position) * closing;
 		}
 		if (opening > epsilon) {
@@ -1380,15 +1386,73 @@ function positions(account, fills, payments) {
 		open: start?.first
 	};
 }
+async function ordered(call, account, market, group, since, end) {
+	const list = unique(group);
+	const out = [];
+	for (let i = 0; i < list.length;) {
+		const first = list[i++];
+		const startIndex = i - 1;
+		let last = first.at;
+		let overlap = false;
+		while (i < list.length && list[i].first <= last) {
+			const current = list[i++];
+			if (last > first.first || current.at > last) overlap = true;
+			last = Math.max(last, current.at);
+		}
+		if (!overlap && first.first >= since) {
+			out.push(...list.slice(startIndex, i));
+			continue;
+		}
+		if (last < since) continue;
+		const part = (await pages(call, "trades", {
+			market_id: market,
+			market_type: "perp",
+			sort_by: "timestamp",
+			limit: 100,
+			from: last + 1
+		}, Math.max(first.first, since))).map((r) => fill$1(r, account, true));
+		if (!part.length || part.some((f) => f.market !== market || f.at > last)) fail();
+		out.push(...part);
+	}
+	return unique(out).filter((f) => f.at >= since && f.at < end);
+}
 async function fetchLighterTrades(call, key, from, now) {
+	return loadWindow(call, key, from, now, true);
+}
+async function loadWindow(call, key, from, now, canSplit) {
 	const account = number(key.split(":")[1]);
-	const since = Math.max(Date.UTC(2025, 0, 17), from);
-	const list = await pages(call, "aggregatedTrades", {
-		market_type: "perp",
-		limit: 1e3,
-		start_timestamp: since,
-		end_timestamp: now
-	}, since);
+	let since = Math.max(Date.UTC(2025, 0, 17), from);
+	let upper = now;
+	let end = now;
+	let list, funds;
+	for (;;) {
+		const split = canSplit && end - since > 36e5;
+		try {
+			const range = {
+				start_timestamp: since,
+				end_timestamp: end
+			};
+			list = await pages(call, "aggregatedTrades", {
+				market_type: "perp",
+				limit: 1e3,
+				...range
+			}, since, split ? 3 : Infinity);
+			if (!list.length && end < upper) {
+				since = end;
+				end = upper;
+				continue;
+			}
+			funds = list.length ? await pages(call, "positionFunding", {
+				limit: 100,
+				...range
+			}, since, split ? 12 : Infinity) : [];
+			break;
+		} catch (e) {
+			if (!(e instanceof LargeWindow)) throw e;
+			upper = end;
+			end = since + Math.floor((end - since) / 2);
+		}
+	}
 	const markets = /* @__PURE__ */ new Map();
 	for (const row of list) {
 		const f = fill$1(row, account, false);
@@ -1397,30 +1461,15 @@ async function fetchLighterTrades(call, key, from, now) {
 		markets.set(f.market, group);
 	}
 	const trades = [];
-	let cursor = now;
-	if (!markets.size) return {
-		trades,
-		cursor
-	};
-	const funds = await pages(call, "positionFunding", { limit: 100 }, since);
+	let cursor = end;
 	const payments = /* @__PURE__ */ new Map();
 	for (const p of funds) payments.set(`${number(p.market_id)}:${number(p.funding_id)}`, p);
 	for (const [market, group] of markets) {
-		let fills = unique(group);
-		if (fills.some((f, i) => f.first < since || i > 0 && fills[i - 1].at > f.first)) {
-			const raw = await pages(call, "trades", {
-				market_id: market,
-				market_type: "perp",
-				sort_by: "timestamp",
-				limit: 100
-			}, since);
-			fills = unique(raw.map((r) => fill$1(r, account, true))).filter((f) => f.at < now);
-			if (!fills.length || fills.some((f) => f.market !== market)) fail();
-		}
-		const result = positions(account, fills, [...payments.values()].filter((p) => p.market_id === market));
+		const result = positions(account, await ordered(call, account, market, group, since, end), [...payments.values()].filter((p) => p.market_id === market));
 		trades.push(...result.trades);
 		if (result.open != null) cursor = Math.min(cursor, result.open);
 	}
+	if (canSplit && end < now && cursor <= from + 6e4) return loadWindow(call, key, from, now, false);
 	return {
 		trades,
 		cursor
@@ -2939,7 +2988,7 @@ async function runSync(conn, deps) {
 			trades = res.trades;
 			nextCursor = res.cursor;
 		} else if (conn.exchange === "lighter") {
-			const from = conn.cursor_at ? Date.parse(conn.cursor_at) - 2 * DAY : 0;
+			const from = conn.cursor_at ? Date.parse(conn.cursor_at) - 6e4 : 0;
 			const result = await fetchLighterTrades(deps.cexCall, conn.api_key, from, now);
 			trades = result.trades;
 			nextCursor = result.cursor;

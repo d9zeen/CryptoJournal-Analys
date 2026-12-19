@@ -1403,6 +1403,7 @@ export const en: Dict = {
     lighterMain: 'Main',
     lighterSub: 'Subaccount',
     lighterToken: 'Add a read-only token (optional)',
+    lighterTokenLink: 'Lighter · Read-only tokens',
     lighterTokenLabel: 'Read-only token',
     lighterTokenHint: 'Open Read-only tokens in Lighter. Create a Single token for the selected account and paste it here. It is encrypted on the server.',
     walletHint: 'Perpetual contracts (perps) are synced. Spot comes later.',

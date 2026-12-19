@@ -718,3 +718,31 @@ test('Lighter: адрес L1, выбор субаккаунта и синхро�
     { exchange: 'lighter', external_id: 'lt:12:1:91:long', pnl: 9.8, fee: 0.2, symbol: 'BTCUSDC' },
   ])
 })
+
+test('Lighter: тёмная тема, файл и сброс запасного токена при смене счёта', async ({ page, db }) => {
+  db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
+  await fakeSupabase(page, db)
+  await page.route(PROXY_URL, (route) => route.fulfill({ json: {
+    code: 200, accounts: [{ index: 11, main: true }, { index: 12, main: false }],
+  } }))
+  await page.goto('settings#appearance')
+  await page.getByRole('radio', { name: 'Тёмная' }).click()
+  await page.goto('import')
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'light')
+  await page.locator('[data-exchanges] [data-exchange="lighter"]').click()
+  const panel = page.getByRole('dialog', { name: 'Lighter' })
+  await panel.getByRole('tab', { name: 'Файлом' }).click()
+  await expect(panel.locator('[data-panel-file]')).toContainText('Export CSV')
+  await panel.getByRole('tab', { name: 'По адресу' }).click()
+  await panel.getByLabel('Адрес кошелька').fill(WALLET)
+  await panel.getByRole('button', { name: 'Найти счета' }).click()
+  await panel.getByText('Добавить токен только для чтения', { exact: false }).click()
+  const token = panel.getByLabel('Токен только для чтения', { exact: true })
+  await expect(token).toHaveAttribute('type', 'password')
+  await token.fill('fixture-only')
+  await panel.getByLabel('Счёт Lighter').selectOption('12')
+  await expect(token).toHaveValue('')
+  await panel.getByLabel('Адрес кошелька').fill('')
+  await expect(panel.getByLabel('Счёт Lighter')).toHaveCount(0)
+  expect(db.connCalls?.some((c) => c.fn === 'add_exchange_connection') ?? false).toBe(false)
+})

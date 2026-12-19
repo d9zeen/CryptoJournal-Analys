@@ -59,6 +59,7 @@ export async function callLighter(
     // Не пересылаем клиенту диагностические сообщения или заголовки биржи.
     const data = await res.json()
     if (data?.code !== 200) return { code: Number(data?.code) || 502 }
+    if (secret && JSON.stringify(data).includes(secret)) return { code: 502 }
     const next_cursor = data.next_cursor
     if (lookup) {
       const accounts = (data.sub_accounts ?? []).filter((a: Params) =>

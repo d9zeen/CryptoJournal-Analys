@@ -1,7 +1,7 @@
 /**
  * Блок «Подключённые биржи» на странице «Биржи»: каждое подключение — карточка со статусом (Работает / Ошибка / На паузе / Синхронизация…),
  * временем обновления, «Обновить» и «Отключить» (с подтверждением). Ниже — бледные карточки бирж «скоро по API».
- * Подключить: Bybit, Binance, OKX, BingX, Bitget (ключ «только чтение»; у OKX и Bitget — ещё кодовая фраза), Hyperliquid / Polymarket (адрес).
+ * Подключить: Bybit, Binance, OKX, BingX, Bitget (ключ «только чтение»; у OKX и Bitget — ещё кодовая фраза), Hyperliquid / Polymarket / Lighter (адрес).
  * Сделки подтягиваются сами (useAutoSync в AppLayout).
  */
 import { intlLocale } from '@/lib/locale'
@@ -643,7 +643,7 @@ export function AddForm({ count, admin, initial, onClose }: { count: number; adm
               <details className="text-xs text-muted">
                 <summary className="cursor-pointer text-text">{c.lighterToken}</summary>
                 <a className="my-2 block underline" href="https://app.lighter.xyz/read-only-tokens/" target="_blank" rel="noreferrer">
-                  Lighter · Read-only tokens
+                  {c.lighterTokenLink}
                 </a>
                 <PasswordInput label={c.lighterTokenLabel} value={secret} onChange={(e) => setSecret(e.target.value)}
                   autoComplete="new-password" hint={c.lighterTokenHint} />
