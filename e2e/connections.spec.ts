@@ -679,3 +679,42 @@ test('«Мозг»: при «уменьшить движение» кадры т
   await expect.poll(frames).toBeGreaterThan(asleep)
   await expect(spiral).toHaveAttribute('data-brain-sleep', '')
 })
+
+test('Lighter: адрес L1, выбор субаккаунта и синхронизация без токена', async ({ page, db }) => {
+  db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
+  await fakeSupabase(page, db)
+  const paths: string[] = []
+  const start = Date.UTC(2026, 0, 3)
+  const fill = { account_index: 12, market_id: 1, market_symbol: 'BTC', market_kind: 'perps', size: '0.1', fee: '0.1' }
+  await page.route(PROXY_URL, async (route) => {
+    const body = route.request().postDataJSON()
+    paths.push(body.path)
+    expect(body).not.toHaveProperty('secret')
+    if (body.path === 'accountsByL1Address') {
+      expect(body.address).toBe(WALLET.toLowerCase())
+      return route.fulfill({ json: { code: 200, accounts: [{ index: 11, main: true }, { index: 12, main: false }] } })
+    }
+    expect(body.connectionId).toBeTruthy()
+    if (body.path === 'positionFunding') return route.fulfill({ json: { code: 200, position_fundings: [] } })
+    return route.fulfill({ json: { code: 200, trades: [
+      { ...fill, is_ask: false, first_trade_id: '91', first_timestamp: start, last_timestamp: start, position_size_before: '0', average_price: '60000' },
+      { ...fill, is_ask: true, first_trade_id: '92', first_timestamp: start + 1000, last_timestamp: start + 1000, position_size_before: '0.1', average_price: '60100', pnl: '10' },
+    ] } })
+  })
+  await page.goto('import')
+  await page.locator('[data-exchanges] [data-exchange="lighter"]').click()
+  await page.getByLabel('Адрес кошелька').fill(WALLET)
+  await page.getByRole('button', { name: 'Найти счета' }).click()
+  const account = page.getByLabel('Счёт Lighter')
+  await expect(account).toHaveValue('11')
+  await account.selectOption('12')
+  await page.getByRole('button', { name: 'Подключить', exact: true }).click()
+  await expect(page.getByText('Lighter подключена')).toBeVisible()
+  expect(db.connCalls?.find((c) => c.fn === 'add_exchange_connection')?.body).toMatchObject({
+    p_exchange: 'lighter', p_api_key: WALLET.toLowerCase() + ':12', p_secret: null,
+  })
+  expect(paths).toEqual(['accountsByL1Address', 'aggregatedTrades', 'positionFunding'])
+  expect(db.inserted.find((x) => x.table === 'trades')?.body).toMatchObject([
+    { exchange: 'lighter', external_id: 'lt:12:1:91:long', pnl: 9.8, fee: 0.2, symbol: 'BTCUSDC' },
+  ])
+})

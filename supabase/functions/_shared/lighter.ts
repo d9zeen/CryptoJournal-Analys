@@ -17,7 +17,7 @@ export async function callLighter(
     q.set('account_index', match[1])
     if (method !== 'positionFunding') q.set('market_type', 'perp')
     q.set('limit', method === 'aggregatedTrades' ? '1000' : '100')
-    if (method === 'aggregatedTrades') {
+    if (method !== 'trades') {
       for (const field of ['start_timestamp', 'end_timestamp']) {
         const value = Number(params[field])
         if (!Number.isSafeInteger(value) || value <= 0) throw new Error('BAD_REQUEST')
@@ -28,6 +28,8 @@ export async function callLighter(
       if (!Number.isSafeInteger(params.market_id)) throw new Error('BAD_REQUEST')
       q.set('market_id', String(params.market_id))
       q.set('sort_by', 'timestamp')
+      if (!Number.isSafeInteger(params.from)) throw new Error('BAD_REQUEST')
+      if (!params.cursor) q.set('from', String(params.from))
     }
     if (secret) {
       const token = /^ro:(\d+):single:(\d{10}):[a-fA-F0-9]+$/.exec(secret)

@@ -1254,6 +1254,179 @@ async function checkBybitKey(call) {
 	};
 }
 
+// src/lib/sync/lighter.ts
+/** Lighter Core. Вызовы идут через exchange-proxy или sync-worker. Оба используют одну очередь. */
+function fail() {
+	throw new ExchangeError("EXCHANGE", "LIGHTER_DATA");
+}
+const number = (v) => (typeof v === "number" || typeof v === "string" && v.trim()) && Number.isFinite(Number(v)) ? Number(v) : fail();
+const text = (v) => typeof v === "string" && v.length ? v : fail();
+const timeMs = (v) => {
+	const n = number(v);
+	return n > 0 ? n < 0xe8d4a51000 ? n * 1e3 : n : fail();
+};
+const iso = (ms) => new Date(ms).toISOString();
+function lighterSymbol(raw) {
+	const base = raw.trim().toUpperCase().replace(/[-_/]?(?:PERP|USDC)$/, "").replace(/:/g, "-");
+	return base ? base + "USDC" : "";
+}
+async function pages(call, path, params, from) {
+	const rows = [];
+	const seen = /* @__PURE__ */ new Set();
+	let cursor = "";
+	for (;;) {
+		const res = await call(path, {
+			...params,
+			...cursor ? { cursor } : {}
+		});
+		if (res?.code === 429) throw new ExchangeError("RATE_LIMIT", "LIGHTER");
+		if (res?.code === 401 || res?.code === 403) throw new ExchangeError("KEY_INVALID", "LIGHTER");
+		if (res?.code !== 200) throw new ExchangeError("EXCHANGE", "LIGHTER");
+		const part = res[path === "positionFunding" ? "position_fundings" : "trades"];
+		if (!Array.isArray(part)) fail();
+		for (const row of part) if (path === "aggregatedTrades" || timeMs(row.timestamp) >= from) rows.push(row);
+		if (!res.next_cursor || path !== "aggregatedTrades" && part.length && timeMs(part[part.length - 1].timestamp) < from) break;
+		cursor = text(res.next_cursor);
+		if (seen.has(cursor) || seen.size >= 2e3) fail();
+		seen.add(cursor);
+	}
+	return rows;
+}
+function fill$1(row, account, raw) {
+	if (row.market_kind && row.market_kind !== "perps") fail();
+	if (raw ? ![row.ask_account_id, row.bid_account_id].includes(account) : row.account_index !== account) fail();
+	const sell = raw ? row.ask_account_id === account : row.is_ask;
+	if (typeof sell !== "boolean") fail();
+	const role = row.is_maker_ask === sell ? "maker" : "taker";
+	const first = timeMs(raw ? row.timestamp : row.first_timestamp);
+	const at = raw ? first : timeMs(row.last_timestamp);
+	const price = number(raw ? row.price : row.average_price);
+	const qty = number(row.size);
+	const pnl = raw ? row[sell ? "ask_account_pnl" : "bid_account_pnl"] : row.pnl;
+	const before = raw ? row[role + "_position_size_before"] : row.position_size_before;
+	if (qty <= 0 || price <= 0 || first > at) fail();
+	const fee = raw ? number(row.usd_amount) * (number(row[role + "_fee"] ?? 0) + number(row["integrator_" + role + "_fee"] ?? 0)) / 1e6 : number(row.fee ?? 0) + number(row.integrator_fee ?? 0);
+	return {
+		id: text(raw ? row.trade_id_str : row.first_trade_id),
+		market: number(row.market_id),
+		symbol: lighterSymbol(text(row.market_symbol)),
+		first,
+		at,
+		price,
+		qty: sell ? -qty : qty,
+		fee,
+		pnl: pnl == null ? null : number(pnl),
+		before: before == null ? null : number(before)
+	};
+}
+const compare = (a, b) => a.first - b.first || a.id.length - b.id.length || a.id.localeCompare(b.id);
+const unique = (list) => [...new Map(list.map((f) => [f.id, f])).values()].sort(compare);
+const epsilon = 1e-10;
+function positions(account, fills, payments) {
+	const trades = [];
+	let position = 0, entry = 0, exit = 0, volume = 0, fees = 0, pnl = 0, funding = 0;
+	let start;
+	let fi = 0;
+	const funds = payments.sort((a, b) => timeMs(a.timestamp) - timeMs(b.timestamp));
+	for (const f of fills) {
+		if (!start && f.before != null) position = f.before;
+		if (start && f.before != null && Math.abs(position - f.before) > Math.max(epsilon, Math.abs(position) * 1e-8)) fail();
+		while (fi < funds.length && timeMs(funds[fi].timestamp) <= f.at) {
+			const payment = funds[fi++];
+			if (start && timeMs(payment.timestamp) >= start.first && payment.position_side === (position > 0 ? "long" : "short")) funding += number(payment.change);
+		}
+		const closing = position * f.qty < 0 ? Math.min(Math.abs(position), Math.abs(f.qty)) : 0;
+		const opening = Math.abs(f.qty) - closing;
+		const closeFee = f.fee * closing / Math.abs(f.qty);
+		if (closing > 0) {
+			exit += closing * f.price;
+			fees += closeFee;
+			pnl += f.pnl ?? (f.price - entry / (volume || 1)) * closing * Math.sign(position);
+			if (Math.abs(position) - closing < epsilon) {
+				if (start) {
+					const side = position > 0 ? "long" : "short";
+					trades.push({
+						exchange: "lighter",
+						symbol: start.symbol,
+						market_type: "linear",
+						side,
+						entry_at: iso(start.first),
+						exit_at: iso(f.at),
+						entry_price: round(entry / volume, 12),
+						exit_price: round(exit / volume, 12),
+						size_usd: round(entry, 8),
+						leverage: 1,
+						fee: round(Math.max(0, fees), 8),
+						funding: round(funding, 8),
+						pnl: round(pnl - fees + funding, 8),
+						pnl_manual: fees < 0,
+						external_id: `lt:${account}:${start.market}:${start.id}:${side}`
+					});
+				}
+				position = entry = exit = volume = fees = pnl = funding = 0;
+				start = void 0;
+			} else position -= Math.sign(position) * closing;
+		}
+		if (opening > epsilon) {
+			if (!position) start = f;
+			position += Math.sign(f.qty) * opening;
+			volume += opening;
+			entry += opening * f.price;
+			fees += f.fee - closeFee;
+		}
+	}
+	return {
+		trades,
+		open: start?.first
+	};
+}
+async function fetchLighterTrades(call, key, from, now) {
+	const account = number(key.split(":")[1]);
+	const since = Math.max(Date.UTC(2025, 0, 17), from);
+	const list = await pages(call, "aggregatedTrades", {
+		market_type: "perp",
+		limit: 1e3,
+		start_timestamp: since,
+		end_timestamp: now
+	}, since);
+	const markets = /* @__PURE__ */ new Map();
+	for (const row of list) {
+		const f = fill$1(row, account, false);
+		const group = markets.get(f.market) ?? [];
+		group.push(f);
+		markets.set(f.market, group);
+	}
+	const trades = [];
+	let cursor = now;
+	if (!markets.size) return {
+		trades,
+		cursor
+	};
+	const funds = await pages(call, "positionFunding", { limit: 100 }, since);
+	const payments = /* @__PURE__ */ new Map();
+	for (const p of funds) payments.set(`${number(p.market_id)}:${number(p.funding_id)}`, p);
+	for (const [market, group] of markets) {
+		let fills = unique(group);
+		if (fills.some((f, i) => f.first < since || i > 0 && fills[i - 1].at > f.first)) {
+			const raw = await pages(call, "trades", {
+				market_id: market,
+				market_type: "perp",
+				sort_by: "timestamp",
+				limit: 100
+			}, since);
+			fills = unique(raw.map((r) => fill$1(r, account, true))).filter((f) => f.at < now);
+			if (!fills.length || fills.some((f) => f.market !== market)) fail();
+		}
+		const result = positions(account, fills, [...payments.values()].filter((p) => p.market_id === market));
+		trades.push(...result.trades);
+		if (result.open != null) cursor = Math.min(cursor, result.open);
+	}
+	return {
+		trades,
+		cursor
+	};
+}
+
 // src/lib/import/pnl.ts
 /**
 * Итоговый PnL при импорте. Биржи пишут PnL по-разному: одни уже за вычетом комиссий
@@ -2765,6 +2938,11 @@ async function runSync(conn, deps) {
 			const res = await m.fetch(deps.cexCall, Math.max(from, now - m.historyDays * DAY), now);
 			trades = res.trades;
 			nextCursor = res.cursor;
+		} else if (conn.exchange === "lighter") {
+			const from = conn.cursor_at ? Date.parse(conn.cursor_at) - 2 * DAY : 0;
+			const result = await fetchLighterTrades(deps.cexCall, conn.api_key, from, now);
+			trades = result.trades;
+			nextCursor = result.cursor;
 		} else if (conn.exchange === "hyperliquid") {
 			const from = conn.cursor_at ? Date.parse(conn.cursor_at) : 0;
 			const res = hlFillsToTrades(await fetchHlFills(conn.api_key, from, deps.fetchFn));
@@ -3998,6 +4176,22 @@ function piecesOf(whole, pool) {
 /** external_id новых сделок, у которых уже есть записанный двойник (с другим номером или кусками) */
 function findTwins(trades, existing) {
 	const out = /* @__PURE__ */ new Set();
+	if (trades.length && trades.every((t) => /^lt(f)?:/.test(t.external_id))) {
+		const used = /* @__PURE__ */ new Set();
+		for (const t of trades) {
+			const prefix = t.external_id.startsWith("lt:") ? "ltf:" : "lt:";
+			const hit = existing.find((r) => !used.has(r) && r.external_id?.startsWith(prefix) && r.symbol === t.symbol && r.side === t.side && Math.abs(Date.parse(r.exit_at) - Date.parse(t.exit_at)) < 1e3 && Math.abs(Date.parse(r.entry_at ?? "") - Date.parse(t.entry_at ?? "")) < 1e3 && [
+				"entry_price",
+				"exit_price",
+				"size_usd"
+			].every((k) => Math.abs(Number(t[k]) - Number(r[k])) <= Math.max(1e-10, Math.abs(Number(t[k])) * 1e-6)));
+			if (hit) {
+				used.add(hit);
+				out.add(t.external_id);
+			}
+		}
+		return out;
+	}
 	const ids = new Set(trades.map((t) => t.external_id));
 	const pool = existing.filter((r) => !r.external_id || !ids.has(r.external_id)).map(toItem).filter((x) => x !== null);
 	const fresh = trades.map(toItem).filter((x) => x !== null);

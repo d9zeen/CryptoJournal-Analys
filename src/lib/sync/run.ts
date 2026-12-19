@@ -126,7 +126,7 @@ export async function runSync(conn: SyncConnection, deps: SyncDeps): Promise<Syn
       nextCursor = res.cursor
     } else if (conn.exchange === 'lighter') {
       // Перечитываем край окна: последние агрегаты могут дополниться исполнениями.
-      const from = conn.cursor_at ? Date.parse(conn.cursor_at) - 2 * DAY : 0
+      const from = conn.cursor_at ? Date.parse(conn.cursor_at) - 60_000 : 0
       const result = await fetchLighterTrades(deps.cexCall, conn.api_key, from, now)
       trades = result.trades
       nextCursor = result.cursor
