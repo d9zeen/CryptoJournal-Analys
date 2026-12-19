@@ -840,6 +840,21 @@ insert into auth.users (id, email) values ('99999999-0000-0000-0000-000000000009
 update profiles set plan = 'pro_plus', plan_until = null, plan_trial = false where id = '99999999-0000-0000-0000-000000000009';
 set role authenticated;
 set request.jwt.claim.sub = '99999999-0000-0000-0000-000000000009';
+-- Lighter. Два счёта у одного кошелька, один с тестовым токеном.
+select add_exchange_connection('lighter', '0x' || repeat('A', 40) || ':11') as lt_main \gset
+select add_exchange_connection('lighter', '0x' || repeat('A', 40) || ':12', 'ro:12:single:4102444800:deadbeef') as lt_sub \gset
+select pg_temp.check((select api_key from exchange_connections where id = :'lt_sub') = '0x' || repeat('a', 40) || ':12', 'Lighter: токен не попал в адрес');
+select pg_temp.expect_error($$select add_exchange_connection('lighter', '0x' || repeat('b', 40) || ':12')$$, 'CONNECTION_EXISTS');
+select pg_temp.expect_error($$select add_exchange_connection('lighter', '0x' || repeat('a', 40) || ':13', 'ro:12:single:4102444800:deadbeef')$$, 'LIGHTER_TOKEN');
+select pg_temp.expect_error($$select add_exchange_connection('lighter', '0x' || repeat('a', 40) || ':13', 'ro:13:single:1000000000:deadbeef')$$, 'LIGHTER_TOKEN');
+select pg_temp.expect_error($$select reserve_lighter_request()$$, 'permission denied');
+reset role;
+select pg_temp.check(get_connection_secret(:'lt_main') is null and get_connection_secret(:'lt_sub') = 'ro:12:single:4102444800:deadbeef', 'Lighter: только сервер читает токен');
+select pg_temp.check(reserve_lighter_request() = 0, 'Lighter: первый запрос сразу');
+select pg_temp.check(reserve_lighter_request() > 0, 'Lighter: второй запрос ждёт');
+set role authenticated;
+select delete_exchange_connection(:'lt_main');
+select delete_exchange_connection(:'lt_sub');
 select pg_temp.check(add_exchange_connection('evm', '0xAbCdEf0000000000000000000000000000000001') is not null, 'кошелёк EVM подключается по адресу');
 select pg_temp.check((select api_key from exchange_connections where exchange = 'evm') = '0xabcdef0000000000000000000000000000000001', 'адрес EVM — в нижнем регистре');
 select pg_temp.check(add_exchange_connection('solana', 'DRpbCBMxVnDK7maPM5tGv6MvB3v1sRMC86PZ8okm21hy') is not null, 'кошелёк Solana подключается по адресу');

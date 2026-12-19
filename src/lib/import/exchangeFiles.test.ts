@@ -35,6 +35,11 @@ const files = {
     '2/20/2024 - 10:00:00,SOL,Open Long,100,2,200,0.1,0',
     '2/20/2024 - 12:00:00,SOL,Close Long,110,2,220,0.1,20',
   ],
+  lighter: [
+    'Market,Side,Date,Trade Value,Size,Price,Closed PnL,Fee,Role,Type',
+    'SOL,Close Long,2024-02-20 12:00:00,220,2,110,20,0.1,Taker,Trade',
+    'SOL,Open Long,2024-02-20 10:00:00,200,2,100,-,0.1,Maker,Trade',
+  ],
   mexc: [
     'Futures,Position Side,Avg. Entry Price,Avg. Exit Price,Closed Qty,Trading Fee,Funding Fee,Realized PNL,Open Time,Close Time',
     'SOL_USDT,Long,100,110,2,-0.2,-0.15,19.65,2024-02-20 10:00,2024-02-20 12:00',
@@ -65,7 +70,7 @@ describe('Импорт из карточек бирж', () => {
       expect(prepared.missing).toEqual([])
       const first = planImport(prepared.rows, new Set(), null)
       expect(first.counts).toEqual({ new: 1, duplicate: 0, error: 0, overLimit: 0 })
-      const funding = ['binance', 'hyperliquid', 'trading212'].includes(exchange) ? 0 : -0.15
+      const funding = ['binance', 'hyperliquid', 'lighter', 'trading212'].includes(exchange) ? 0 : -0.15
       expect(first.toInsert[0]).toMatchObject({
         exchange, side: 'long', entry_price: 100, exit_price: 110, size_usd: 200,
         exit_at: '2024-02-20T12:00:00.000Z', fee: 0.2, funding, pnl: funding ? 19.65 : 19.8,
@@ -129,4 +134,19 @@ describe('Импорт из карточек бирж', () => {
     expect(partial.rows.map((r) => r.error)).toEqual(['stillOpen'])
     expect(planImport(partial.rows, new Set(), null).toInsert).toEqual([])
   })
+})
+
+it('Lighter: CSV с разворотом, ликвидацией и временем UTC в обратном порядке', () => {
+  const csv = [
+    files.lighter[0],
+    'SOL,Close Short,2026-01-03 02:00:00 UTC,105,1,105,5,0.1,Taker,Liquidation',
+    'SOL,Long > Short,2026-01-03 01:00:00 UTC,220,2,110,10,0.2,Taker,Trade',
+    'SOL,Open Long,2026-01-03 00:00:00 UTC,100,1,100,-,0.1,Taker,Trade',
+  ].join('\n')
+  const { rows } = prepareImport(parseCsv(csv), parserFor('lighter')!, { utcOffsetMinutes: 60 })
+  const plan = planImport(rows, new Set(), null)
+  expect(plan.toInsert.map((t) => [t.side, t.pnl, t.exit_at])).toEqual([
+    ['long', 9.8, '2026-01-03T01:00:00.000Z'],
+    ['short', 4.8, '2026-01-03T02:00:00.000Z'],
+  ])
 })

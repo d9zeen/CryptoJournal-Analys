@@ -256,3 +256,22 @@ describe('sync-worker: кошельки', () => {
     })
   }
 })
+
+it('Lighter: серверный движок загружает историю выбранного счёта и не дублирует повторный запуск', async () => {
+  const s = session('lighter', async () => { throw new Error('unexpected direct fetch') }, null)
+  s.conn.api_key = wallet + ':22'
+  const row = { account_index: 22, market_id: 1, market_symbol: 'BTC', market_kind: 'perps', size: '0.1', fee: '0.1' }
+  s.deps.cexCall = async (path) => {
+    if (path === 'positionFunding') return { code: 200, position_fundings: [
+      { funding_id: 10, market_id: 1, timestamp: open / 1000 + 60, change: '0.05', position_side: 'short' },
+    ] }
+    expect(path).toBe('aggregatedTrades')
+    return { code: 200, trades: [
+      { ...row, is_ask: false, first_trade_id: '13', first_timestamp: close, last_timestamp: close, position_size_before: '-0.1', pnl: '10', average_price: '60000' },
+      { ...row, is_ask: true, first_trade_id: '12', first_timestamp: open, last_timestamp: open, position_size_before: '0', average_price: '60100' },
+    ] }
+  }
+  expect((await s.run()).inserted).toBe(1)
+  expect((await s.run()).inserted).toBe(0)
+  expect(s.saved).toMatchObject([{ external_id: 'lt:22:1:12:short', symbol: 'BTCUSDC', side: 'short', fee: 0.2, funding: 0.05, pnl: 9.85 }])
+})

@@ -13,6 +13,7 @@
  * Выкладка: Supabase → Edge Functions → sync-worker (файлы index.ts + engine.js), verify_jwt = false.
  */
 import { createClient } from 'jsr:@supabase/supabase-js@2'
+import { callLighter } from '../_shared/lighter.ts'
 import { READ_PATHS, callExchange, fetchBalances, fetchSpotFills, findTwins, isCex, parseSecret, runSync, twinRange } from './engine.js'
 
 const ID_CHUNK = 150
@@ -56,8 +57,22 @@ Deno.serve(async (req) => {
     if (typeof data !== 'string') return json({ error: 'NO_SECRET' }, 500)
     cred = { apiKey: conn.api_key as string, ...parseSecret(data) }
   }
+  const lighterToken = conn.exchange === 'lighter' ? await admin.rpc('get_connection_secret', { p_id: conn.id }) : null
+  if (lighterToken?.error) return json({ error: 'NO_SECRET' }, 500)
+  const reserve = async () => {
+    const { data, error } = await admin.rpc('reserve_lighter_request')
+    if (error || typeof data !== 'number') throw new Error('QUEUE')
+    return data
+  }
   const cexCall = async (path: string, params: Record<string, string | number>) => {
     const ex = conn.exchange as string
+    if (ex === 'lighter') {
+      try {
+        return await callLighter(conn.api_key as string, path, params, reserve, lighterToken?.data ?? null)
+      } catch {
+        throw new Error('Lighter network')
+      }
+    }
     if (!cred || !isCex(ex) || !READ_PATHS[ex].has(path)) throw new Error('NOT_ALLOWED')
     const reply = await callExchange(ex, cred, path, params)
     if (reply.status >= 500 || reply.json === null) throw new Error(`EXCHANGE_HTTP_${reply.status} network`)
@@ -127,7 +142,7 @@ Deno.serve(async (req) => {
           for (let from = 0; from < 200_000; from += 1000) {
             const { data, error } = await admin
               .from('trades')
-              .select('external_id, symbol, side, entry_at, exit_at, pnl')
+              .select('external_id, symbol, side, entry_at, exit_at, pnl, entry_price, exit_price, size_usd')
               .eq('user_id', userId)
               .eq('exchange', exchange)
               .gte('exit_at', range.from)

@@ -46,10 +46,35 @@ export const CONNECTABLE = [
   { id: 'bingx', kind: 'cex' },
   { id: 'bitget', kind: 'cex' },
   { id: 'hyperliquid', kind: 'wallet' },
+  { id: 'lighter', kind: 'wallet' },
   { id: 'polymarket', kind: 'wallet' },
   { id: 'evm', kind: 'wallet' },
   { id: 'solana', kind: 'wallet' },
 ] as const
+
+export type LighterAccount = { index: number; main: boolean }
+
+export async function lighterAccounts(address: string): Promise<LighterAccount[]> {
+  const wallet = address.trim().toLowerCase()
+  if (!/^0x[0-9a-f]{40}$/.test(wallet)) throw new SyncError('BAD_WALLET')
+  const accounts = new Map<number, LighterAccount>()
+  const seen = new Set<string>()
+  let cursor = ''
+  do {
+    const { data, error } = await supabase.functions.invoke('exchange-proxy', {
+      body: { path: 'accountsByL1Address', address: wallet, cursor },
+      region: FunctionRegion.EuCentral1,
+    })
+    if (data?.code === 429) throw new SyncError('RATE_LIMIT')
+    if (error || data?.code !== 200 || !Array.isArray(data.accounts)) throw new SyncError('EXCHANGE_DOWN')
+    for (const a of data.accounts) accounts.set(a.index, a)
+    cursor = data.next_cursor
+    if (seen.has(cursor)) throw new SyncError('EXCHANGE_DOWN')
+    seen.add(cursor)
+  } while (cursor)
+  if (!accounts.size) throw new SyncError('LIGHTER_EMPTY')
+  return [...accounts.values()].sort((a, b) => Number(b.main) - Number(a.main) || a.index - b.index)
+}
 
 /** Кошельки только для «Портфеля» (0021): сделок нет, после подключения — монеты кошелька */
 export const PORTFOLIO_ONLY: ReadonlySet<string> = new Set(['evm', 'solana'])
@@ -232,6 +257,7 @@ async function remainingTrades(): Promise<number | null> {
 export function useAddConnection() {
   const qc = useQueryClient()
   return useMutation({
+    gcTime: 0, // секреты не нужны в кэше после закрытия формы
     mutationFn: async (args: {
       exchange: ConnectableId
       apiKey: string

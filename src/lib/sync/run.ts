@@ -7,6 +7,7 @@ import type { TwinCandidate } from '@/lib/import/twins'
 import { planImport } from '@/lib/import/plan'
 import type { ImportedTrade, ParsedRow } from '@/lib/import/types'
 import { BYBIT_HISTORY_DAYS, BybitError, DAY, OPTION_LOOKBACK_DAYS, checkBybitKey, fetchBybitOptions, fetchBybitTrades, type BybitCall } from './bybit'
+import { fetchLighterTrades } from './lighter'
 import { fetchHlFills, hlFillsToTrades } from './hyperliquid'
 import { fetchPmClosed, pmDirectGet, pmPositionToTrade, type PmGet } from './polymarket'
 import { ExchangeError, type CexCall, type CexModule } from './cex'
@@ -123,6 +124,12 @@ export async function runSync(conn: SyncConnection, deps: SyncDeps): Promise<Syn
       const res = await m.fetch(deps.cexCall, Math.max(from, now - m.historyDays * DAY), now)
       trades = res.trades
       nextCursor = res.cursor
+    } else if (conn.exchange === 'lighter') {
+      // Перечитываем край окна: последние агрегаты могут дополниться исполнениями.
+      const from = conn.cursor_at ? Date.parse(conn.cursor_at) - 60_000 : 0
+      const result = await fetchLighterTrades(deps.cexCall, conn.api_key, from, now)
+      trades = result.trades
+      nextCursor = result.cursor
     } else if (conn.exchange === 'hyperliquid') {
       const from = conn.cursor_at ? Date.parse(conn.cursor_at) : 0
       const res = hlFillsToTrades(await fetchHlFills(conn.api_key, from, deps.fetchFn))

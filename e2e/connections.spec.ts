@@ -265,11 +265,8 @@ test('Карточка подключения: «Ошибка» с подска�
   await expect(ok.locator('[data-pill]')).toHaveText('Работает')
   await expect(ok).toContainText('Обновлено 10 мин назад · следующее примерно через 2 ч 50 мин')
   await page.keyboard.press('Escape')
-  // «скоро по API» — бледные карточки без кнопок, старой строки текста нет
-  await expect(page.locator('[data-soon]')).toHaveCount(1)
-  await expect(page.locator('[data-soon="Binance"]')).toHaveCount(0)
-  await expect(page.locator('[data-soon="Lighter"]')).toContainText('Скоро')
-  await expect(page.locator('[data-soon] button')).toHaveCount(0)
+  await expect(page.locator('[data-soon]')).toHaveCount(0)
+  await expect(page.locator('[data-exchanges] [data-exchange="lighter"]')).toBeVisible()
   await expect(page.getByText('Скоро по API: Binance')).toHaveCount(0)
 })
 
@@ -300,7 +297,7 @@ test('Сетка бирж: карточка OKX → панель «По API» с
   await fakeSupabase(page, db)
   await page.goto('import')
   const grid = page.locator('[data-exchanges]')
-  for (const id of ['bybit', 'binance', 'okx', 'bingx', 'bitget', 'hyperliquid', 'polymarket', 'mexc', 'other']) await expect(grid.locator(`[data-exchange="${id}"]`)).toBeVisible()
+  for (const id of ['bybit', 'binance', 'okx', 'bingx', 'bitget', 'hyperliquid', 'lighter', 'polymarket', 'mexc', 'other']) await expect(grid.locator(`[data-exchange="${id}"]`)).toBeVisible()
   await grid.locator('[data-exchange="okx"]').click()
   const panel = page.getByRole('dialog', { name: 'OKX' })
   await expect(panel.getByRole('tab', { name: 'По API' })).toHaveAttribute('aria-selected', 'true')
@@ -499,10 +496,9 @@ test('«Подключено»: кошелёк — на орбите и в за�
 /**
  * Владелец 17.11.2026: «подключил Bybit — у тебя Bybit, подключил Binance — Binance… подключил одну — именно она».
  * В блоке «Подключено» — ровно подключённые биржи, ни одной лишней («можно подключить» — только в сетке ниже).
- * Lighter подключить пока нельзя («Скоро»).
  */
-const TRADE_EXCHANGES = ['bybit', 'binance', 'okx', 'bingx', 'bitget', 'hyperliquid', 'polymarket'] as const
-const keyFor = (ex: string, i = 0) => (ex === 'hyperliquid' || ex === 'polymarket' ? '0x' + String(i + 1).repeat(40) : `AbCdEf12345${i}`)
+const TRADE_EXCHANGES = ['bybit', 'binance', 'okx', 'bingx', 'bitget', 'hyperliquid', 'lighter', 'polymarket'] as const
+const keyFor = (ex: string, i = 0) => (ex === 'lighter' ? WALLET.toLowerCase() + ':11' : ex === 'hyperliquid' || ex === 'polymarket' ? '0x' + String(i + 1).repeat(40) : `AbCdEf12345${i}`)
 const connRow = (ex: string, i = 0) => ({ id: `c-${ex}`, exchange: ex, label: null, api_key: keyFor(ex, i), last_sync_at: new Date().toISOString(), cursor_at: new Date().toISOString(), last_error: null, created_at: `2026-11-0${i + 1}T00:00:00Z` })
 
 for (const ex of TRADE_EXCHANGES)
@@ -682,4 +678,76 @@ test('«Мозг»: при «уменьшить движение» кадры т
   await page.mouse.move(box.x + 30, box.y + 30)
   await expect.poll(frames).toBeGreaterThan(asleep)
   await expect(spiral).toHaveAttribute('data-brain-sleep', '')
+})
+
+test('Lighter: адрес L1, выбор субаккаунта и синхронизация без токена', async ({ page, db }) => {
+  db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
+  await fakeSupabase(page, db)
+  const paths: string[] = []
+  const start = Date.UTC(2026, 0, 3)
+  const fill = { account_index: 12, market_id: 1, market_symbol: 'BTC', market_kind: 'perps', size: '0.1', fee: '0.1' }
+  await page.route(PROXY_URL, async (route) => {
+    const body = route.request().postDataJSON()
+    paths.push(body.path)
+    expect(body).not.toHaveProperty('secret')
+    if (body.path === 'accountsByL1Address') {
+      expect(body.address).toBe(WALLET.toLowerCase())
+      return route.fulfill({ json: { code: 200, accounts: [{ index: 11, main: true }, { index: 12, main: false }] } })
+    }
+    expect(body.connectionId).toBeTruthy()
+    if (body.path === 'positionFunding') return route.fulfill({ json: { code: 200, position_fundings: [] } })
+    return route.fulfill({ json: { code: 200, trades: [
+      { ...fill, is_ask: false, first_trade_id: '91', first_timestamp: start, last_timestamp: start, position_size_before: '0', average_price: '60000' },
+      { ...fill, is_ask: true, first_trade_id: '92', first_timestamp: start + 1000, last_timestamp: start + 1000, position_size_before: '0.1', average_price: '60100', pnl: '10' },
+    ] } })
+  })
+  await page.goto('import')
+  await page.locator('[data-exchanges] [data-exchange="lighter"]').click()
+  await page.getByLabel('Адрес кошелька').fill(WALLET)
+  await page.getByRole('button', { name: 'Найти счета' }).click()
+  const account = page.getByLabel('Счёт Lighter')
+  await expect(account).toHaveValue('11')
+  await account.selectOption('12')
+  await page.getByRole('button', { name: 'Подключить', exact: true }).click()
+  // «Подключена» появляется уже при сохранении счёта. Дожидаемся завершения первой загрузки.
+  await expect.poll(() => db.inserted.filter((x) => x.table === 'trades').length).toBe(1)
+  await expect(page.getByText('Lighter подключена — дальше сделки будут подтягиваться сами.')).toBeVisible()
+  expect(db.connCalls?.find((c) => c.fn === 'add_exchange_connection')?.body).toMatchObject({
+    p_exchange: 'lighter', p_api_key: WALLET.toLowerCase() + ':12', p_secret: null,
+  })
+  expect(paths).toEqual(['accountsByL1Address', 'aggregatedTrades', 'positionFunding'])
+  expect(db.inserted.find((x) => x.table === 'trades')?.body).toMatchObject([
+    { exchange: 'lighter', external_id: 'lt:12:1:91:long', pnl: 9.8, fee: 0.2, symbol: 'BTCUSDC' },
+  ])
+})
+
+test('Lighter: тёмная тема, файл и сброс запасного токена при смене счёта', async ({ page, db }) => {
+  const mobile = (page.viewportSize()?.width ?? 0) < 640
+  await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1920, height: 1080 })
+  db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
+  await fakeSupabase(page, db)
+  await page.route(PROXY_URL, (route) => route.fulfill({ json: {
+    code: 200, accounts: [{ index: 11, main: true }, { index: 12, main: false }],
+  } }))
+  await page.goto('settings#appearance')
+  await page.getByRole('radio', { name: 'Тёмная' }).click()
+  await page.goto('import')
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'light')
+  await page.locator('[data-exchanges] [data-exchange="lighter"]').click()
+  const panel = page.getByRole('dialog', { name: 'Lighter' })
+  await panel.getByRole('tab', { name: 'Файлом' }).click()
+  await expect(panel.locator('[data-panel-file]')).toContainText('Export CSV')
+  await panel.getByRole('tab', { name: 'По адресу' }).click()
+  await panel.getByLabel('Адрес кошелька').fill(WALLET)
+  await panel.getByRole('button', { name: 'Найти счета' }).click()
+  await panel.getByText('Добавить токен только для чтения', { exact: false }).click()
+  const token = panel.getByLabel('Токен только для чтения', { exact: true })
+  await expect(token).toHaveAttribute('type', 'password')
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await token.fill('fixture-only')
+  await panel.getByLabel('Счёт Lighter').selectOption('12')
+  await expect(token).toHaveValue('')
+  await panel.getByLabel('Адрес кошелька').fill('')
+  await expect(panel.getByLabel('Счёт Lighter')).toHaveCount(0)
+  expect(db.connCalls?.some((c) => c.fn === 'add_exchange_connection') ?? false).toBe(false)
 })
