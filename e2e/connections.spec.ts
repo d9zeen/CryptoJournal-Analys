@@ -720,6 +720,8 @@ test('Lighter: адрес L1, выбор субаккаунта и синхро�
 })
 
 test('Lighter: тёмная тема, файл и сброс запасного токена при смене счёта', async ({ page, db }) => {
+  const mobile = (page.viewportSize()?.width ?? 0) < 640
+  await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1920, height: 1080 })
   db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
   await fakeSupabase(page, db)
   await page.route(PROXY_URL, (route) => route.fulfill({ json: {
@@ -739,6 +741,7 @@ test('Lighter: тёмная тема, файл и сброс запасного 
   await panel.getByText('Добавить токен только для чтения', { exact: false }).click()
   const token = panel.getByLabel('Токен только для чтения', { exact: true })
   await expect(token).toHaveAttribute('type', 'password')
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
   await token.fill('fixture-only')
   await panel.getByLabel('Счёт Lighter').selectOption('12')
   await expect(token).toHaveValue('')

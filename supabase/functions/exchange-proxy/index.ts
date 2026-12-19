@@ -73,6 +73,14 @@ Deno.serve(async (req) => {
     }
     if (body?.path === 'accountsByL1Address' && typeof body.address === 'string') {
       if (!/^0x[0-9a-f]{40}$/i.test(body.address)) return json({ error: 'BAD_WALLET' }, 400)
+      // Здесь ещё нет подключения для проверки через connection_active.
+      if (who.user.is_anonymous) return json({ error: 'GUEST_FORBIDDEN' }, 403)
+      const [{ data: mfa }, { data: plan }] = await Promise.all([
+        asUser.rpc('mfa_ok'),
+        admin.rpc('effective_plan', { uid: who.user.id }),
+      ])
+      if (mfa !== true) return json({ error: 'MFA_REQUIRED' }, 403)
+      if (plan !== 'pro' && plan !== 'pro_plus') return json({ error: 'PLAN_REQUIRED' }, 403)
       return json(await callLighter(body.address, body.path, { cursor: body.cursor }, reserve))
     }
 

@@ -135,6 +135,8 @@ create table public.lighter_queue (
 insert into public.lighter_queue values (true, clock_timestamp());
 alter table public.lighter_queue enable row level security;
 revoke all on public.lighter_queue from public, anon, authenticated;
+create policy lighter_queue_mfa on public.lighter_queue
+  as restrictive for all to authenticated using ((select public.mfa_ok())) with check ((select public.mfa_ok()));
 create policy lighter_queue_server_only on public.lighter_queue
   as restrictive for all to authenticated using (false) with check (false);
 

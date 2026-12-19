@@ -135,3 +135,18 @@ describe('Импорт из карточек бирж', () => {
     expect(planImport(partial.rows, new Set(), null).toInsert).toEqual([])
   })
 })
+
+it('Lighter: CSV с разворотом, ликвидацией и временем UTC в обратном порядке', () => {
+  const csv = [
+    files.lighter[0],
+    'SOL,Close Short,2026-01-03 02:00:00 UTC,105,1,105,5,0.1,Taker,Liquidation',
+    'SOL,Long > Short,2026-01-03 01:00:00 UTC,220,2,110,10,0.2,Taker,Trade',
+    'SOL,Open Long,2026-01-03 00:00:00 UTC,100,1,100,-,0.1,Taker,Trade',
+  ].join('\n')
+  const { rows } = prepareImport(parseCsv(csv), parserFor('lighter')!, { utcOffsetMinutes: 60 })
+  const plan = planImport(rows, new Set(), null)
+  expect(plan.toInsert.map((t) => [t.side, t.pnl, t.exit_at])).toEqual([
+    ['long', 9.8, '2026-01-03T01:00:00.000Z'],
+    ['short', 4.8, '2026-01-03T02:00:00.000Z'],
+  ])
+})
