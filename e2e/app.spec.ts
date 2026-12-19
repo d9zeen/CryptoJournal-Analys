@@ -571,13 +571,64 @@ test.describe('админка', () => {
     plan: 'free', plan_until: null, plan_trial: false, effective_plan: 'free', trades_month: 30, trades_total: 120, is_admin: false, ...over,
   })
 
-  test('обычному пользователю пункт не виден, страница закрыта', async ({ page, db }) => {
-    await fakeSupabase(page, db)
-    await page.goto('dashboard')
-    await expect(page.getByRole('link', { name: 'Статистика' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Админка' })).toHaveCount(0)
+  test('без сессии прямой вход в админку ведёт на страницу входа', async ({ page, db }) => {
+    await fakeSupabase(page, db, { signedIn: false })
     await page.goto('admin')
-    await expect(page.getByText('Нет доступа')).toBeVisible()
+    await expect(page).toHaveURL(/\/login$/)
+    expect(db.adminRequests ?? []).toEqual([])
+  })
+
+  test('обычный пользователь не видит щит, прямой вход возвращает в статистику без admin-RPC', async ({ page, db }) => {
+    await fakeSupabase(page, db)
+    const checked = page.waitForResponse((res) => res.url().includes('/rpc/is_admin') && res.request().method() === 'POST')
+    await page.goto('settings')
+    await checked
+    await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible()
+    // Проверяем и скрытое на телефоне верхнее меню, и ссылку внутри настроек.
+    await expect(page.locator('a[href$="/admin"]')).toHaveCount(0)
+    await page.goto('admin')
+    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(page.getByRole('link', { name: 'Статистика' })).toBeVisible()
+    await expect(page.locator('a[href$="/admin"], [data-admin-pay]')).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Админка' })).toHaveCount(0)
+    expect(db.adminRequests ?? []).toEqual([])
+  })
+
+  test('админ видит щит на компьютере, ссылку на телефоне и может открыть прямой адрес', async ({ page, db }) => {
+    db.isAdmin = true
+    db.adminUsers = [user({})]
+    await fakeSupabase(page, db)
+    await page.goto('admin')
+    await expect(page.getByRole('heading', { name: 'Админка', exact: true })).toBeVisible()
+    await expect(page.getByText('friend@example.com')).toBeVisible()
+    if ((page.viewportSize()?.width ?? 0) < 768) {
+      await page.goto('settings')
+      await expect(page.getByRole('link', { name: 'Админка' })).toBeVisible()
+    } else {
+      await expect(page.locator('[data-shot="nav-capsule"] a[href$="/admin"] svg')).toBeVisible()
+    }
+  })
+
+  test('при отзыве доступа старый ответ для меню не открывает админку', async ({ page, db }) => {
+    db.isAdmin = true
+    await fakeSupabase(page, db)
+    await page.goto('settings')
+    const link = page.getByRole('link', { name: 'Админка' }).filter({ visible: true }).first()
+    await expect(link).toBeVisible()
+    db.isAdmin = false
+    await link.click()
+    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(link).toHaveCount(0)
+    expect(db.adminRequests ?? []).toEqual([])
+  })
+
+  test('ошибка проверки прав оставляет админку закрытой', async ({ page, db }) => {
+    await fakeSupabase(page, db)
+    await page.route('**/rpc/is_admin*', (route) => route.fulfill({ status: 503, json: { message: 'unavailable' } }))
+    await page.goto('admin')
+    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(page.locator('a[href$="/admin"]')).toHaveCount(0)
+    expect(db.adminRequests ?? []).toEqual([])
   })
 
   test('админ видит пользователей и выдаёт Pro', async ({ page, db }) => {

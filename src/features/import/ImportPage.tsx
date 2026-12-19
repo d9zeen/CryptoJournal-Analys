@@ -18,7 +18,7 @@ import { planImport, prepareImport, type RowStatus } from '@/lib/import/plan'
 import type { ColumnMapping } from '@/lib/import/mapping'
 import type { MarketChoice, RowWarning } from '@/lib/import/types'
 import { parseCsv, type CsvTable } from '@/lib/import/csv'
-import { detectExchange } from '@/lib/import/detect'
+import { detectExchange, exchangeFromColumns } from '@/lib/import/detect'
 import { stableHash } from '@/lib/import/values'
 import { fetchExistingIds, fetchTwinIds, useDeleteImport, useImports, useRunImport, type RunImportResult } from './api'
 import { ConnectionsCard } from '@/features/connections/ConnectionsCard'
@@ -44,7 +44,7 @@ const offsetLabel = (m: number) => {
   return `UTC${sign}${Math.floor(abs / 60)}${abs % 60 ? `:${String(abs % 60).padStart(2, '0')}` : ''}`
 }
 
-type LoadedFile = { name: string; source: string | CsvTable }
+type LoadedFile = { name: string; table: CsvTable }
 
 export function ImportPage() {
   const t = useT()
@@ -62,7 +62,7 @@ export function ImportPage() {
   // запись в базу идёт пачками — после каждой обновляем полосу прогресса
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  // биржа, выбранная в панели («Файлом» → «Выбрать файл»): подставим её вместо автоопределения
+  // биржа, выбранная в панели («Файлом» → «Выбрать файл»): для файлов без однозначных колонок
   const presetExchange = useRef<string | null>(null)
   // загруженные сделки — для итога «В календарь» (анимация E)
   const [landedTrades, setLandedTrades] = useState<ImportedTrade[]>([])
@@ -75,7 +75,7 @@ export function ImportPage() {
     if (hash === '#connections') document.getElementById('connections')?.scrollIntoView({ block: 'start' })
   }, [hash])
 
-  const table = useMemo(() => (file ? (typeof file.source === 'string' ? parseCsv(file.source) : file.source) : null), [file])
+  const table = file?.table
   const detected = useMemo(() => (table && file ? detectExchange(table.headers, file.name) : 'other'), [table, file])
   const exchange = exchangeChoice || detected
   const parser = parserFor(exchange)!
@@ -128,7 +128,7 @@ export function ImportPage() {
     setFileError(null)
     setMappingOverride(null)
     setOffsetOverride(null)
-    setExchangeChoice(presetExchange.current ?? '')
+    const preset = presetExchange.current
     presetExchange.current = null
     if (f.size > MAX_BYTES) {
       setFile(null)
@@ -138,7 +138,10 @@ export function ImportPage() {
     try {
       // Excel читаем отдельным модулем — он грузится, только когда нужен
       const { readTableFile } = await import('@/lib/import/xlsx')
-      setFile({ name: f.name, source: await readTableFile(f) })
+      const source = await readTableFile(f)
+      const table = typeof source === 'string' ? parseCsv(source) : source
+      setExchangeChoice(preset ? exchangeFromColumns(table.headers) ?? preset : '')
+      setFile({ name: f.name, table })
       setShowMapping(false)
     } catch {
       setFile(null)

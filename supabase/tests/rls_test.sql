@@ -359,18 +359,37 @@ select pg_temp.expect_error($$select delete_my_account()$$, 'NOT_AUTHENTICATED')
 select pg_temp.check(true, 'без входа delete_my_account ничего не удаляет');
 reset role;
 
--- Админка (0005)
+-- Админка (0005, 0014, 0016, 0029)
 reset role;
+-- Ловим именно отказ базы. Успешный вызов, другая ошибка или пустой ответ провалят тест.
+create function pg_temp.check_admin_denied() returns void language plpgsql as $$
+declare
+  q text;
+begin
+  if public.is_admin() is not false then raise exception 'Ожидался отказ is_admin'; end if;
+  foreach q in array array[
+    'select * from public.admin_list_users()',
+    'select public.admin_set_plan(auth.uid(), ''pro'', null)',
+    'select public.admin_reset_usage(auth.uid())',
+    'select public.admin_set_admin(auth.uid(), true)',
+    'select public.admin_list_payments()',
+    'select public.admin_set_payment_settings(null, null, false)',
+    'select public.admin_attach_transfer(null, null)'
+  ] loop
+    begin
+      execute q;
+      raise exception 'Разрешён вызов %', q;
+    exception when insufficient_privilege then
+      if sqlerrm <> 'NOT_ADMIN' then raise; end if;
+    end;
+  end loop;
+end $$;
+
 insert into admins (user_id) values ('aaaaaaaa-0000-0000-0000-000000000001');
 set role authenticated;
 set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
-select pg_temp.check(not is_admin(), 'B — не админ');
-select pg_temp.expect_error($$select * from admin_list_users()$$, 'NOT_ADMIN');
-select pg_temp.check(true, 'не-админ не видит список пользователей');
-select pg_temp.expect_error($$select admin_set_plan('bbbbbbbb-0000-0000-0000-000000000002', 'pro', null)$$, 'NOT_ADMIN');
-select pg_temp.check(true, 'не-админ не может выдать себе Pro через админку');
-select pg_temp.expect_error($$select admin_reset_usage('bbbbbbbb-0000-0000-0000-000000000002')$$, 'NOT_ADMIN');
-select pg_temp.check(true, 'не-админ не может сбросить лимит');
+select pg_temp.check_admin_denied();
+select pg_temp.check(true, 'обычному пользователю закрыты все семь admin-функций');
 select pg_temp.expect_error($$insert into admins (user_id) values ('bbbbbbbb-0000-0000-0000-000000000002')$$, 'permission denied');
 select pg_temp.check(true, 'добавить себя в админы из браузера нельзя');
 select pg_temp.check((select count(*) from admins) = 0, 'B не видит список админов');
@@ -440,9 +459,8 @@ reset role;
 insert into auth.mfa_factors (user_id, status) values ('aaaaaaaa-0000-0000-0000-000000000001', 'verified');
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
-select pg_temp.check(not is_admin(), 'админ с 2FA без кода — не админ');
-select pg_temp.expect_error($$select * from admin_list_users()$$, 'NOT_ADMIN');
-select pg_temp.check(true, 'без кода 2FA список пользователей закрыт');
+select pg_temp.check_admin_denied();
+select pg_temp.check(true, 'до подтверждения 2FA закрыты все семь admin-функций');
 set request.jwt.claims = '{"aal":"aal2"}';
 select pg_temp.check(is_admin(), 'после кода 2FA — снова админ');
 reset request.jwt.claims;
@@ -822,6 +840,21 @@ insert into auth.users (id, email) values ('99999999-0000-0000-0000-000000000009
 update profiles set plan = 'pro_plus', plan_until = null, plan_trial = false where id = '99999999-0000-0000-0000-000000000009';
 set role authenticated;
 set request.jwt.claim.sub = '99999999-0000-0000-0000-000000000009';
+-- Lighter. Два счёта у одного кошелька, один с тестовым токеном.
+select add_exchange_connection('lighter', '0x' || repeat('A', 40) || ':11') as lt_main \gset
+select add_exchange_connection('lighter', '0x' || repeat('A', 40) || ':12', 'ro:12:single:4102444800:deadbeef') as lt_sub \gset
+select pg_temp.check((select api_key from exchange_connections where id = :'lt_sub') = '0x' || repeat('a', 40) || ':12', 'Lighter: токен не попал в адрес');
+select pg_temp.expect_error($$select add_exchange_connection('lighter', '0x' || repeat('b', 40) || ':12')$$, 'CONNECTION_EXISTS');
+select pg_temp.expect_error($$select add_exchange_connection('lighter', '0x' || repeat('a', 40) || ':13', 'ro:12:single:4102444800:deadbeef')$$, 'LIGHTER_TOKEN');
+select pg_temp.expect_error($$select add_exchange_connection('lighter', '0x' || repeat('a', 40) || ':13', 'ro:13:single:1000000000:deadbeef')$$, 'LIGHTER_TOKEN');
+select pg_temp.expect_error($$select reserve_lighter_request()$$, 'permission denied');
+reset role;
+select pg_temp.check(get_connection_secret(:'lt_main') is null and get_connection_secret(:'lt_sub') = 'ro:12:single:4102444800:deadbeef', 'Lighter: только сервер читает токен');
+select pg_temp.check(reserve_lighter_request() = 0, 'Lighter: первый запрос сразу');
+select pg_temp.check(reserve_lighter_request() > 0, 'Lighter: второй запрос ждёт');
+set role authenticated;
+select delete_exchange_connection(:'lt_main');
+select delete_exchange_connection(:'lt_sub');
 select pg_temp.check(add_exchange_connection('evm', '0xAbCdEf0000000000000000000000000000000001') is not null, 'кошелёк EVM подключается по адресу');
 select pg_temp.check((select api_key from exchange_connections where exchange = 'evm') = '0xabcdef0000000000000000000000000000000001', 'адрес EVM — в нижнем регистре');
 select pg_temp.check(add_exchange_connection('solana', 'DRpbCBMxVnDK7maPM5tGv6MvB3v1sRMC86PZ8okm21hy') is not null, 'кошелёк Solana подключается по адресу');
