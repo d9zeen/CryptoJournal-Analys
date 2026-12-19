@@ -709,7 +709,9 @@ test('Lighter: адрес L1, выбор субаккаунта и синхро�
   await expect(account).toHaveValue('11')
   await account.selectOption('12')
   await page.getByRole('button', { name: 'Подключить', exact: true }).click()
-  await expect(page.getByText('Lighter подключена')).toBeVisible()
+  // «Подключена» появляется уже при сохранении счёта. Дожидаемся завершения первой загрузки.
+  await expect.poll(() => db.inserted.filter((x) => x.table === 'trades').length).toBe(1)
+  await expect(page.getByText('Lighter подключена — дальше сделки будут подтягиваться сами.')).toBeVisible()
   expect(db.connCalls?.find((c) => c.fn === 'add_exchange_connection')?.body).toMatchObject({
     p_exchange: 'lighter', p_api_key: WALLET.toLowerCase() + ':12', p_secret: null,
   })
