@@ -25,6 +25,31 @@ import { exchangeName } from '@/lib/exchanges'
 
 export { SyncError, errorCodeOf, shortKey, type SyncResult } from '@/lib/sync/run'
 
+/** Bybit по API (до 20.12.2026): фьючерсные сделки, у которых вход = выход — время открытия не знали (lib/sync/run.ts дописывает) */
+async function fetchSameTimeTrades(exchange: string, sinceIso: string) {
+  const { data, error } = await supabase
+    .from('trades')
+    .select('external_id, entry_at, exit_at')
+    .eq('exchange', exchange)
+    .in('market_type', ['linear', 'inverse'])
+    .like('external_id', 'o:%')
+    .gte('exit_at', sinceIso)
+    .limit(1000)
+  if (error) throw error
+  return (data as { external_id: string; entry_at: string; exit_at: string | null }[]).filter((r) => r.exit_at && Date.parse(r.entry_at) === Date.parse(r.exit_at)) as {
+    external_id: string
+    exit_at: string
+  }[]
+}
+
+/** Дописать время входа: только если вход всё ещё = выход (правку руками не трогаем) */
+async function fixEntryTimes(exchange: string, items: { external_id: string; entry_at: string; was: string }[]) {
+  for (const it of items) {
+    const { error } = await supabase.from('trades').update({ entry_at: it.entry_at }).eq('exchange', exchange).eq('external_id', it.external_id).eq('entry_at', it.was)
+    if (error) throw error
+  }
+}
+
 export type Connection = {
   id: string
   exchange: string
@@ -218,6 +243,8 @@ export function syncConnection(conn: Connection, remaining: () => Promise<number
     setAccountUid: async (uid) => {
       await supabase.rpc('set_connection_account', { p_id: conn.id, p_uid: uid })
     },
+    sameTimeTrades: fetchSameTimeTrades,
+    fixEntryTimes,
   })
     .then(
       (r) => {

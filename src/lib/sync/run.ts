@@ -6,7 +6,7 @@
 import type { TwinCandidate } from '@/lib/import/twins'
 import { planImport } from '@/lib/import/plan'
 import type { ImportedTrade, ParsedRow } from '@/lib/import/types'
-import { BYBIT_HISTORY_DAYS, BybitError, DAY, OPTION_LOOKBACK_DAYS, checkBybitKey, fetchBybitOptions, fetchBybitTrades, type BybitCall } from './bybit'
+import { BYBIT_HISTORY_DAYS, BybitError, DAY, OPTION_LOOKBACK_DAYS, checkBybitKey, fetchBybitOptions, fetchBybitTrades, fillBybitEntryTimes, type BybitCall } from './bybit'
 import { fetchLighterTrades } from './lighter'
 import { fetchHlFills, hlFillsToTrades } from './hyperliquid'
 import { fetchPmClosed, pmDirectGet, pmPositionToTrade, type PmGet } from './polymarket'
@@ -26,6 +26,9 @@ export type SyncConnection = {
   api_key: string
   cursor_at: string | null
 }
+
+/** Сколько дней назад дописывать время входа уже записанным сделкам Bybit */
+export const ENTRY_FIX_DAYS = 30
 
 export type SyncResult = { found: number; inserted: number; overLimit: number }
 
@@ -49,6 +52,10 @@ export type SyncDeps = {
   setKeyExpiry?: (iso: string | null) => Promise<void>
   /** номер аккаунта на бирже (0025: один аккаунт — одно подключение); ошибки здесь синхронизацию не ломают */
   setAccountUid?: (uid: string) => Promise<void>
+  /** Bybit (20.12.2026): уже записанные сделки, у которых вход = выход (время открытия не знали), с exit_at не раньше since */
+  sameTimeTrades?: (exchange: string, sinceIso: string) => Promise<{ external_id: string; exit_at: string }[]>
+  /** дописать им время входа; менять только если вход всё ещё = выход (was) — правку руками не трогаем */
+  fixEntryTimes?: (exchange: string, items: { external_id: string; entry_at: string; was: string }[]) => Promise<void>
   now?: () => number
 }
 
@@ -101,9 +108,26 @@ export async function runSync(conn: SyncConnection, deps: SyncDeps): Promise<Syn
       await deps.setKeyExpiry?.(info.expiresAt)
       if (info.uid) await deps.setAccountUid?.(info.uid).catch(() => undefined)
       // с запасом в 2 дня: Bybit может отдать закрытие чуть позже, дубли всё равно отсеются
-      const from = conn.cursor_at ? Date.parse(conn.cursor_at) - 2 * DAY : now - BYBIT_HISTORY_DAYS * DAY
-      trades = await fetchBybitTrades(call, Math.max(from, now - BYBIT_HISTORY_DAYS * DAY), now)
+      const cursorFrom = conn.cursor_at ? Date.parse(conn.cursor_at) - 2 * DAY : now - BYBIT_HISTORY_DAYS * DAY
+      // уже записанные сделки без времени входа (до 20.12.2026) за последние ENTRY_FIX_DAYS — перечитать их окно и дописать вход
+      let stale: { external_id: string; exit_at: string }[] = []
+      try {
+        stale = (await deps.sameTimeTrades?.(conn.exchange, new Date(now - ENTRY_FIX_DAYS * DAY).toISOString())) ?? []
+      } catch {
+        /* не вышло — только новые */
+      }
+      const from = Math.max(now - BYBIT_HISTORY_DAYS * DAY, Math.min(cursorFrom, ...stale.map((x) => Date.parse(x.exit_at) - DAY)))
+      trades = await fetchBybitTrades(call, from, now)
       nextCursor = now
+      // время входа — по исполнениям; биржа не ответила — сделки всё равно запишутся (вход = выход, как раньше)
+      try {
+        await fillBybitEntryTimes(call, trades, from, now)
+        const was = new Map(stale.map((x) => [x.external_id, x.exit_at]))
+        const fixes = trades.flatMap((t) => (was.has(t.external_id) && t.entry_at !== t.exit_at ? [{ external_id: t.external_id, entry_at: t.entry_at, was: was.get(t.external_id)! }] : []))
+        if (fixes.length) await deps.fixEntryTimes?.(conn.exchange, fixes)
+      } catch {
+        /* в следующий раз */
+      }
       // опционы (09.12.2026): позиции из исполнений — смотрим минимум 30 дней назад; открытая позиция держит курсор на своём начале.
       // Сбой опционов (биржа не дала, функция ещё старая) не роняет фьючерсы — загрузятся в следующий раз
       try {

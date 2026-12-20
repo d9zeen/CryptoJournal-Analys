@@ -155,6 +155,29 @@ Deno.serve(async (req) => {
           }
           return findTwins(list, rows as never)
         },
+        // Bybit (20.12.2026): сделки без времени входа (вход = выход) — дописать его по исполнениям
+        sameTimeTrades: async (exchange, sinceIso) => {
+          const { data, error } = await admin
+            .from('trades')
+            .select('external_id, entry_at, exit_at')
+            .eq('user_id', userId)
+            .eq('exchange', exchange)
+            .in('market_type', ['linear', 'inverse'])
+            .like('external_id', 'o:%')
+            .gte('exit_at', sinceIso)
+            .limit(1000)
+          if (error) throw error
+          return ((data ?? []) as { external_id: string; entry_at: string; exit_at: string | null }[])
+            .filter((r) => r.exit_at && Date.parse(r.entry_at) === Date.parse(r.exit_at))
+            .map((r) => ({ external_id: r.external_id, exit_at: r.exit_at as string }))
+        },
+        // только если вход всё ещё = выход: правку руками не трогаем
+        fixEntryTimes: async (exchange, items) => {
+          for (const it of items) {
+            const { error } = await admin.from('trades').update({ entry_at: it.entry_at }).eq('user_id', userId).eq('exchange', exchange).eq('external_id', it.external_id).eq('entry_at', it.was)
+            if (error) throw error
+          }
+        },
         remaining: async () => null, // Pro Plus — без лимита (лимит всё равно проверяет триггер в базе)
         insert: async ({ exchange, filename, trades }) => {
           const { data: rec, error: recErr } = await admin
