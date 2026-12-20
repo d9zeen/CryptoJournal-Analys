@@ -17,7 +17,7 @@ export type FakeDb = {
   usage: { plan: string; trades_created: number; trade_limit: number | null }
   /** «Итоги месяца» открываются сами 1–10 числа — в тестах по умолчанию выключено (иначе окно закроет страницу); true — как у людей */
   recapAuto?: boolean
-  /** подсказка у пилюли тарифа раз в 30 секунд (PlanNudge) — в тестах по умолчанию скрыта; true — как у людей */
+  /** подсказка у пилюли тарифа при открытии, раз в 10 часов (PlanNudge) — в тестах по умолчанию выключена (cj-plan-nudge-off); true — как у людей */
   planNudge?: boolean
   /** названия сетапов / эмоций / тегов (по умолчанию — один «Пробой уровня») */
   listNames?: string[]
@@ -461,7 +461,7 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
   if (!db.planNudge)
     await page.addInitScript(() => {
       try {
-        localStorage.setItem('cj-plan-nudge', '99999999999999')
+        localStorage.setItem('cj-plan-nudge-off', '1')
       } catch {
         /* iframe-песочница: хранилища нет */
       }

@@ -468,7 +468,7 @@ export const en: Dict = {
       title: 'Let trades log themselves',
       text: 'Connect an exchange with a read-only key — no manual entry. From {price} a month.',
       cta: 'Choose a plan',
-      close: 'Hide until tomorrow',
+      close: 'Close',
     },
     picker: {
       label: 'Plan',
@@ -707,6 +707,8 @@ export const en: Dict = {
       variant: 'Shade',
       variantLabel: '{mode}, shade {n}',
       palette: 'Profit and loss colors',
+      nudgeTitle: 'Plan tip',
+      nudgeHint: 'The “Let trades log themselves” card next to the plan pill — when you open the site, at most once every 10 hours.',
       paletteLocked: '5 more palettes on Pro',
       palettes: {
         classic: 'Classic',

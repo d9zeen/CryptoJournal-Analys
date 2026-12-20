@@ -1,22 +1,25 @@
 /**
- * Подсказка у пилюли тарифа (владелец 20.12.2026: «подсказка, что тут переходить на оплату — всплывает раз в 30 секунд на какое-то время и уходит»;
- * выбран вариант C — маленькая карточка, текст со второго снимка — всем).
+ * Подсказка у пилюли тарифа (владелец 20.12.2026: вариант C — маленькая карточка, текст «Пусть сделки пишутся сами» — всем).
  * Кому: Basic, пробный период и тариф, который кончается через 7 дней и меньше (+ админ — чтобы видеть). Гостю демо — нет.
- * Как: 30 секунд на открытой вкладке — карточка на 6 секунд (под мышкой не уходит), потом снова 30 секунд.
- * «✕» или «Выбрать тариф» — до завтра не показываем (localStorage cj-plan-nudge — до какого времени скрыта).
+ * Когда (владелец 20.12.2026, вторая версия): при открытии приложения и не чаще раза в 10 часов —
+ * открыл сайт, прошло 10 часов с прошлого показа → через 1,5 с карточка на 6 секунд (под мышкой не уходит);
+ * сайт открыт дольше 10 часов — показ ещё раз. Когда показали — localStorage cj-plan-nudge (время показа).
+ * Отключить совсем — «Настройки → Оформление» (cj-plan-nudge-off, usePlanNudgeOff / setPlanNudgeOff).
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
 import { fmt, useT } from '@/i18n'
 import { PLANS, periodMonthly } from '@/lib/plans'
 import { formatPlanPrice } from '@/lib/format'
 
 export const NUDGE_KEY = 'cj-plan-nudge'
-/** пауза между показами и сколько висит */
-export const NUDGE_EVERY_MS = 30_000
+export const NUDGE_OFF_KEY = 'cj-plan-nudge-off'
+/** не чаще раза в 10 часов; через сколько после открытия показать и сколько висит */
+export const NUDGE_EVERY_MS = 10 * 60 * 60 * 1000
+export const NUDGE_DELAY_MS = 1_500
 export const NUDGE_SHOW_MS = 6_000
 
-function hiddenUntil(): number {
+function lastShown(): number {
   try {
     return Number(localStorage.getItem(NUDGE_KEY)) || 0
   } catch {
@@ -24,38 +27,69 @@ function hiddenUntil(): number {
   }
 }
 
-/** скрыть до следующей полуночи по местному времени */
-function hideTillTomorrow() {
-  const d = new Date()
-  d.setHours(24, 0, 0, 0)
+function markShown() {
   try {
-    localStorage.setItem(NUDGE_KEY, String(d.getTime()))
+    localStorage.setItem(NUDGE_KEY, String(Date.now()))
   } catch {
-    /* хранилища нет — просто закроем */
+    /* хранилища нет — покажем при следующем открытии снова */
   }
+}
+
+// выключатель в «Оформлении» — общий для всех вкладок этой страницы (как «Скрыть суммы» в lib/privacy.ts)
+function readOff(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(NUDGE_OFF_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+let off = readOff()
+const listeners = new Set<() => void>()
+const getOff = () => off
+const subscribe = (f: () => void) => {
+  listeners.add(f)
+  return () => listeners.delete(f)
+}
+
+export function setPlanNudgeOff(v: boolean): void {
+  if (v === off) return
+  off = v
+  try {
+    globalThis.localStorage?.setItem(NUDGE_OFF_KEY, v ? '1' : '0')
+  } catch {
+    /* нет хранилища — просто не запомнится */
+  }
+  listeners.forEach((f) => f())
+}
+
+export function usePlanNudgeOff(): boolean {
+  return useSyncExternalStore(subscribe, getOff, getOff)
 }
 
 export function PlanNudge({ enabled }: { enabled: boolean }) {
   const t = useT()
   const n = t.plans.nudge
+  const disabled = usePlanNudgeOff()
   const [shown, setShown] = useState(false)
   const [hover, setHover] = useState(false)
-  const [off, setOff] = useState(() => hiddenUntil() > Date.now())
 
-  // ждём 30 секунд (только пока вкладка открыта) → показываем
+  // открыли приложение — 10 часов с прошлого показа прошло? Через 1,5 с показываем; иначе ждём, сколько осталось
   useEffect(() => {
-    if (!enabled || off || shown) return
+    if (!enabled || disabled || shown) return
     let id = 0
     const wait = (ms: number) => {
       id = window.setTimeout(() => {
-        if (document.hidden) return wait(NUDGE_EVERY_MS)
-        if (hiddenUntil() > Date.now()) return setOff(true)
+        if (document.hidden) return wait(60_000)
+        const left = lastShown() + NUDGE_EVERY_MS - Date.now()
+        if (left > 0) return wait(Math.min(left, NUDGE_EVERY_MS))
+        markShown()
         setShown(true)
       }, ms)
     }
-    wait(NUDGE_EVERY_MS)
+    const left = lastShown() + NUDGE_EVERY_MS - Date.now()
+    wait(left > 0 ? Math.min(left, NUDGE_EVERY_MS) : NUDGE_DELAY_MS)
     return () => window.clearTimeout(id)
-  }, [enabled, off, shown])
+  }, [enabled, disabled, shown])
 
   // висит 6 секунд; под мышкой — не уходит
   useEffect(() => {
@@ -64,11 +98,10 @@ export function PlanNudge({ enabled }: { enabled: boolean }) {
     return () => window.clearTimeout(id)
   }, [shown, hover])
 
-  if (!enabled || off || !shown) return null
+  if (!enabled || disabled || !shown) return null
   const close = () => {
-    hideTillTomorrow()
-    setOff(true)
     setShown(false)
+    setHover(false)
   }
   const price = formatPlanPrice(periodMonthly(PLANS[1], 12))
   return (
