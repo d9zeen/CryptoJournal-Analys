@@ -17,6 +17,8 @@ export type FakeDb = {
   usage: { plan: string; trades_created: number; trade_limit: number | null }
   /** «Итоги месяца» открываются сами 1–10 числа — в тестах по умолчанию выключено (иначе окно закроет страницу); true — как у людей */
   recapAuto?: boolean
+  /** подсказка у пилюли тарифа раз в 30 секунд (PlanNudge) — в тестах по умолчанию скрыта; true — как у людей */
+  planNudge?: boolean
   /** названия сетапов / эмоций / тегов (по умолчанию — один «Пробой уровня») */
   listNames?: string[]
   /** админка: пользователь — админ; список пользователей; вызванные действия */
@@ -456,6 +458,14 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
   })
   if (signedIn) await page.addInitScript((s) => localStorage.setItem('sb-fake-auth-token', JSON.stringify(s)), session(db))
   // итоги прошлого месяца «уже видел» (пояс профиля — Москва), чтобы окно не открывалось само поверх других тестов
+  if (!db.planNudge)
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('cj-plan-nudge', '99999999999999')
+      } catch {
+        /* iframe-песочница: хранилища нет */
+      }
+    })
   if (!db.recapAuto)
     await page.addInitScript(() => {
       const [y, m] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit' }).format(new Date()).split('-').map(Number)

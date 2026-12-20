@@ -464,6 +464,12 @@ export const en: Dict = {
     },
     compare: 'Compare plans',
     /** plan popover next to the logo (PlanMenu) */
+    nudge: {
+      title: 'Let trades log themselves',
+      text: 'Connect an exchange with a read-only key — no manual entry. From {price} a month.',
+      cta: 'Choose a plan',
+      close: 'Hide until tomorrow',
+    },
     picker: {
       label: 'Plan',
       choose: 'choose',
