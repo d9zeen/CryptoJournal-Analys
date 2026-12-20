@@ -70,7 +70,7 @@ export function bybitClosedToTrade(item: BybitClosedPnl, category: BybitCategory
     market_type: market,
     symbol,
     side,
-    entry_at: at, // время открытия Bybit в closed-pnl не отдаёт
+    entry_at: at, // время открытия Bybit в closed-pnl не отдаёт — fillBybitEntryTimes восстанавливает его по исполнениям
     exit_at: at,
     entry_price: entry,
     exit_price: exit,
@@ -128,6 +128,84 @@ export async function fetchBybitTrades(call: BybitCall, from: number, to: number
     )
   }
   return out
+}
+
+/**
+ * Время открытия позиции (владелец 20.12.2026: «не везде показывает, сколько в сделке»): closed-pnl его не отдаёт,
+ * поэтому восстанавливаем из исполнений /v5/execution/list. У исполнения есть closedSize — сколько позиции оно закрыло,
+ * остальное открывает. Лонг и шорт считаем отдельно (подходит и для одностороннего режима, и для хеджа):
+ * позиция выросла с нуля — запомнили время, закрывающий ордер получает это время как вход.
+ * Ответ: номер закрывающего ордера → время входа (мс). Позиция открылась раньше окна — номера в ответе нет (вход останется = выход).
+ */
+export function bybitEntryTimes(execs: BybitExecution[]): Map<string, number> {
+  const out = new Map<string, number>()
+  const bySymbol = new Map<string, BybitExecution[]>()
+  for (const e of execs) {
+    // фандинг, расчёты, экспирации — не сделки
+    if (e.execType && !/Trade$/.test(e.execType)) continue
+    const list = bySymbol.get(e.symbol) ?? []
+    list.push(e)
+    bySymbol.set(e.symbol, list)
+  }
+  for (const list of bySymbol.values()) {
+    list.sort((a, b) => Number(a.execTime) - Number(b.execTime) || a.execId.localeCompare(b.execId))
+    const pos = { long: { size: 0, start: null as number | null }, short: { size: 0, start: null as number | null } }
+    for (const e of list) {
+      const qty = num(e.execQty) ?? 0
+      const t = Number(e.execTime)
+      if (!(qty > 0) || !Number.isFinite(t)) continue
+      const closed = Math.min(qty, Math.max(0, num(e.closedSize) ?? 0))
+      const eps = qty * 1e-9
+      // Buy закрывает шорт и открывает лонг, Sell — наоборот
+      const [closing, opening] = e.side === 'Buy' ? [pos.short, pos.long] : [pos.long, pos.short]
+      if (closed > eps) {
+        if (e.orderId && closing.start !== null && !out.has(e.orderId)) out.set(e.orderId, closing.start)
+        closing.size -= closed
+        if (closing.size <= eps) {
+          closing.size = 0
+          closing.start = null
+        }
+      }
+      const open = qty - closed
+      if (open > eps) {
+        if (opening.size <= eps) opening.start = t
+        opening.size += open
+      }
+    }
+  }
+  return out
+}
+
+/** Сделки closed-pnl (linear / inverse): вход = начало позиции по исполнениям с from − 7 дней по to; без ответа биржи — как было */
+export async function fillBybitEntryTimes(call: BybitCall, trades: ImportedTrade[], from: number, to: number): Promise<number> {
+  const cats = [...new Set(trades.filter((t) => t.external_id.startsWith('o:') && t.entry_at === t.exit_at).map((t) => t.market_type))].filter(
+    (c): c is BybitCategory => c === 'linear' || c === 'inverse',
+  )
+  if (!cats.length) return 0
+  const windows: [number, number][] = []
+  for (let s = from - WINDOW; s < to; s += WINDOW) windows.push([s, Math.min(s + WINDOW - 1, to)])
+  const execs: BybitExecution[] = []
+  const jobs = cats.flatMap((category) => windows.map((w) => ({ category, w })))
+  const PARALLEL = 4
+  for (let i = 0; i < jobs.length; i += PARALLEL) {
+    const parts = await Promise.all(
+      jobs.slice(i, i + PARALLEL).map(({ category, w }) => pagedList<BybitExecution>(call, '/v5/execution/list', { category, startTime: w[0], endTime: w[1], limit: 100 })),
+    )
+    for (const p of parts) execs.push(...p)
+  }
+  // на стыке окон одно исполнение может прийти дважды
+  const uniq = [...new Map(execs.map((e) => [e.execId, e])).values()]
+  const starts = bybitEntryTimes(uniq)
+  let filled = 0
+  for (const t of trades) {
+    if (!t.external_id.startsWith('o:') || t.entry_at !== t.exit_at) continue
+    const start = starts.get(t.external_id.slice(2))
+    if (start !== undefined && start < Date.parse(t.exit_at)) {
+      t.entry_at = new Date(start).toISOString()
+      filled++
+    }
+  }
+  return filled
 }
 
 /** Опционы: сколько дней назад смотреть исполнения при каждой синхронизации (позиции дольше держит курсор) */

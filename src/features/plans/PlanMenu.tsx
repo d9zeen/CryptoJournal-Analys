@@ -2,6 +2,7 @@
  * Тариф в панели: пилюля с названием («Pro Plus») у логотипа. По нажатию открывается окошко: текущий тариф со сроком
  * и лимитом сделок, три тарифа на выбор (текущий отмечен, остальные — в «Настройки → Подписка», там «Купить»),
  * внизу «Подписка и оплата →» туда же (владелец 12.12.2026: вкладки «Подписка» в меню больше нет). Закрывается по Esc, по клику мимо и при переходе на другую страницу.
+ * Рядом раз в 30 секунд на 6 секунд всплывает подсказка «Пусть сделки пишутся сами» (PlanNudge, 20.12.2026).
  * align — с какой стороны пилюли раскрывать (в верхней полосе — left: пилюля слева у логотипа).
  */
 import { useEffect, useId, useRef, useState } from 'react'
@@ -12,6 +13,9 @@ import { PLANS, planTerm } from '@/lib/plans'
 import { formatPlanPrice } from '@/lib/format'
 import { formatDateShort } from '@/lib/format'
 import type { Plan } from '@/types/db'
+import { useAuth } from '@/features/auth/AuthProvider'
+import { useIsAdmin } from '@/features/admin/api'
+import { PlanNudge } from './PlanNudge'
 
 export function PlanMenu({ align = 'left' }: { align?: 'left' | 'right' }) {
   const t = useT()
@@ -23,6 +27,8 @@ export function PlanMenu({ align = 'left' }: { align?: 'left' | 'right' }) {
   const button = useRef<HTMLButtonElement>(null)
   const id = useId()
   const { pathname } = useLocation()
+  const { isGuest } = useAuth()
+  const { data: isAdmin } = useIsAdmin()
 
   // переход на другую страницу — окошко закрывается
   useEffect(() => setOpen(false), [pathname])
@@ -50,6 +56,8 @@ export function PlanMenu({ align = 'left' }: { align?: 'left' | 'right' }) {
   const current: Plan = usage.plan
   const paid = current !== 'free'
   const term = planTerm(profile, current)
+  // подсказка «Пусть сделки пишутся сами»: Basic, пробный, тариф кончается через ≤ 7 дней; админу — тоже (проверить вид); гостю демо — нет
+  const nudge = !isGuest && (!paid || term?.kind === 'trial' || (term !== null && term.daysLeft <= 7) || isAdmin === true)
   const termText = term
     ? term.kind === 'trial'
       ? fmt(p.term.trial, { days: plural(term.daysLeft, p.daysN) })
@@ -80,6 +88,8 @@ export function PlanMenu({ align = 'left' }: { align?: 'left' | 'right' }) {
       >
         {p.names[current]}
       </button>
+
+      <PlanNudge enabled={nudge && !open} />
 
       {open && (
         <div

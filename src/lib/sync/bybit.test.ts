@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { bybitClosedToTrade, checkBybitKey, fetchBybitTrades, type BybitCall, type BybitClosedPnl } from './bybit'
+import { bybitClosedToTrade, bybitEntryTimes, checkBybitKey, fetchBybitTrades, fillBybitEntryTimes, type BybitCall, type BybitClosedPnl } from './bybit'
+import type { BybitExecution } from './bybitOptions'
 
 const base: BybitClosedPnl = {
   symbol: 'BTCUSDT',
@@ -74,5 +75,66 @@ describe('checkBybitKey', () => {
   it('ключ с правом торговли', async () => {
     const call: BybitCall = async () => ({ retCode: 0, retMsg: 'OK', result: { readOnly: 0 } })
     expect((await checkBybitKey(call)).readOnly).toBe(false)
+  })
+})
+
+describe('bybitEntryTimes: время открытия позиции по исполнениям (20.12.2026)', () => {
+  let n = 0
+  const ex = (time: number, side: 'Buy' | 'Sell', qty: string, closed: string, orderId: string, over: Partial<BybitExecution> = {}): BybitExecution => ({
+    symbol: 'BTCUSDT', side, execPrice: '100', execQty: qty, execTime: String(time), execId: `e${++n}`, orderId, closedSize: closed, execType: 'Trade', ...over,
+  })
+
+  it('лонг двумя покупками, закрыт одной продажей — вход = первая покупка', () => {
+    const m = bybitEntryTimes([ex(1000, 'Buy', '1', '0', 'a'), ex(2000, 'Buy', '1', '0', 'b'), ex(5000, 'Sell', '2', '2', 'c')])
+    expect(m.get('c')).toBe(1000)
+  })
+
+  it('частичные закрытия — у каждого вход позиции; после нуля новая позиция — свой вход', () => {
+    const m = bybitEntryTimes([
+      ex(1000, 'Buy', '2', '0', 'a'),
+      ex(3000, 'Sell', '1', '1', 'p1'),
+      ex(4000, 'Sell', '1', '1', 'p2'),
+      ex(6000, 'Buy', '1', '0', 'b'),
+      ex(9000, 'Sell', '1', '1', 'p3'),
+    ])
+    expect([m.get('p1'), m.get('p2'), m.get('p3')]).toEqual([1000, 1000, 6000])
+  })
+
+  it('разворот одним ордером: закрыл лонг и открыл шорт — шорт начался в этот момент', () => {
+    const m = bybitEntryTimes([ex(1000, 'Buy', '1', '0', 'a'), ex(2000, 'Sell', '3', '1', 'flip'), ex(7000, 'Buy', '2', '2', 'cover')])
+    expect(m.get('flip')).toBe(1000)
+    expect(m.get('cover')).toBe(2000)
+  })
+
+  it('хедж: лонг и шорт одновременно — входы не путаются; фандинг не сделка', () => {
+    const m = bybitEntryTimes([
+      ex(1000, 'Buy', '1', '0', 'L'),
+      ex(1500, 'Sell', '1', '0', 'S'),
+      ex(1800, 'Sell', '1', '0', 'fund', { execType: 'Funding' }),
+      ex(4000, 'Buy', '1', '1', 'closeS'),
+      ex(5000, 'Sell', '1', '1', 'closeL'),
+    ])
+    expect(m.get('closeS')).toBe(1500)
+    expect(m.get('closeL')).toBe(1000)
+  })
+
+  it('позиция открыта раньше окна — входа не знаем, номера в ответе нет', () => {
+    const m = bybitEntryTimes([ex(5000, 'Sell', '1', '1', 'x')])
+    expect(m.has('x')).toBe(false)
+  })
+
+  it('fillBybitEntryTimes: сделка closed-pnl получает вход из исполнений, вход раньше выхода', async () => {
+    const close = 1730000000000
+    const trade = bybitClosedToTrade(
+      { symbol: 'BTCUSDT', orderId: 'ord1', side: 'Sell', closedSize: '1', cumEntryValue: '100', avgEntryPrice: '100', cumExitValue: '110', avgExitPrice: '110', closedPnl: '10', leverage: '1', createdTime: String(close), updatedTime: String(close) },
+      'linear',
+    )!
+    const call: BybitCall = async (path, params) => {
+      const hit = path === '/v5/execution/list' && params.category === 'linear' && Number(params.startTime) <= close - 3_600_000 && Number(params.endTime) >= close
+      return { retCode: 0, retMsg: 'OK', result: { list: hit ? [ex(close - 3_600_000, 'Buy', '1', '0', 'open1'), ex(close, 'Sell', '1', '1', 'ord1')] : [], nextPageCursor: '' } }
+    }
+    expect(await fillBybitEntryTimes(call, [trade], close - 86_400_000, close + 1000)).toBe(1)
+    expect(trade.entry_at).toBe(new Date(close - 3_600_000).toISOString())
+    expect(trade.exit_at).toBe(new Date(close).toISOString())
   })
 })

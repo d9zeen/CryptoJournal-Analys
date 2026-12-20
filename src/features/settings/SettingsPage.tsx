@@ -25,6 +25,7 @@ import { SettingsOverview } from './SettingsOverview'
 import { TradingCard } from './TradingCard'
 import { SubscriptionPanel } from '@/features/plans/SubscriptionPanel'
 import { Switch } from '@/components/ui/Switch'
+import { setPlanNudgeOff, usePlanNudgeOff } from '@/features/plans/PlanNudge'
 import { setAmountsHidden, useAmountsHidden } from '@/lib/privacy'
 
 /** Вкладки настроек — порядок, ключи в адресе (/settings#security) и в словаре settings.tabs; без # — «Обзор» (плитки разделов) */
@@ -190,6 +191,7 @@ function AppearanceCard() {
         <PaletteStrip />
       </div>
       <HideAmountsRow />
+      <PlanNudgeRow />
     </Card>
   )
 }
@@ -205,6 +207,21 @@ function HideAmountsRow() {
         <p className="mt-0.5 max-w-[70ch] text-xs text-muted">{o.hideHint}</p>
       </div>
       <Switch checked={hidden} onChange={setAmountsHidden} label={<span className="sr-only">{o.hideTitle}</span>} />
+    </div>
+  )
+}
+
+/** подсказка у пилюли тарифа (features/plans/PlanNudge) — показывать или нет */
+function PlanNudgeRow() {
+  const a = useT().settings.appearance
+  const off = usePlanNudgeOff()
+  return (
+    <div data-nudge-setting className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
+      <div className="min-w-0">
+        <div className="text-sm font-medium">{a.nudgeTitle}</div>
+        <p className="mt-0.5 max-w-[70ch] text-xs text-muted">{a.nudgeHint}</p>
+      </div>
+      <Switch checked={!off} onChange={(v) => setPlanNudgeOff(!v)} label={<span className="sr-only">{a.nudgeTitle}</span>} />
     </div>
   )
 }
