@@ -135,7 +135,8 @@ export async function fetchBybitTrades(call: BybitCall, from: number, to: number
  * поэтому восстанавливаем из исполнений /v5/execution/list. У исполнения есть closedSize — сколько позиции оно закрыло,
  * остальное открывает. Лонг и шорт считаем отдельно (подходит и для одностороннего режима, и для хеджа):
  * позиция выросла с нуля — запомнили время, закрывающий ордер получает это время как вход.
- * Ответ: номер закрывающего ордера → время входа (мс). Позиция открылась раньше окна — номера в ответе нет (вход останется = выход).
+ * Ответ: номер закрывающего ордера → время входа (мс). Позиция открылась раньше окна — номера в ответе нет (вход останется = выход):
+ * и когда открытия не видно совсем, и когда видно только докупку (закрыли больше, чем набрали на наших глазах).
  */
 export function bybitEntryTimes(execs: BybitExecution[]): Map<string, number> {
   const out = new Map<string, number>()
@@ -149,26 +150,36 @@ export function bybitEntryTimes(execs: BybitExecution[]): Map<string, number> {
   }
   for (const list of bySymbol.values()) {
     list.sort((a, b) => Number(a.execTime) - Number(b.execTime) || a.execId.localeCompare(b.execId))
-    const pos = { long: { size: 0, start: null as number | null }, short: { size: 0, start: null as number | null } }
+    // orders — ордера, которые закрывали нынешнюю позицию
+    const side = () => ({ size: 0, start: null as number | null, orders: [] as string[] })
+    const pos = { long: side(), short: side() }
     for (const e of list) {
       const qty = num(e.execQty) ?? 0
       const t = Number(e.execTime)
       if (!(qty > 0) || !Number.isFinite(t)) continue
-      const closed = Math.min(qty, Math.max(0, num(e.closedSize) ?? 0))
-      const eps = qty * 1e-9
+      // ликвидация и ADL только закрывают — даже если биржа не написала closedSize
+      const forced = e.execType === 'BustTrade' || e.execType === 'AdlTrade'
+      const closed = forced ? qty : Math.min(qty, Math.max(0, num(e.closedSize) ?? 0))
       // Buy закрывает шорт и открывает лонг, Sell — наоборот
       const [closing, opening] = e.side === 'Buy' ? [pos.short, pos.long] : [pos.long, pos.short]
+      const eps = Math.max(qty, closing.size) * 1e-9
       if (closed > eps) {
-        if (e.orderId && closing.start !== null && !out.has(e.orderId)) out.set(e.orderId, closing.start)
+        if (e.orderId && closing.start !== null && !out.has(e.orderId)) {
+          out.set(e.orderId, closing.start)
+          closing.orders.push(e.orderId)
+        }
         closing.size -= closed
+        // закрыли больше, чем набрали: позиция старше окна, найденное время — только докупка
+        if (closing.size < -eps) for (const id of closing.orders) out.delete(id)
         if (closing.size <= eps) {
           closing.size = 0
           closing.start = null
+          closing.orders = []
         }
       }
       const open = qty - closed
-      if (open > eps) {
-        if (opening.size <= eps) opening.start = t
+      if (open > qty * 1e-9) {
+        if (opening.start === null) opening.start = t
         opening.size += open
       }
     }
@@ -206,6 +217,54 @@ export async function fillBybitEntryTimes(call: BybitCall, trades: ImportedTrade
     }
   }
   return filled
+}
+
+/** Долгие позиции: на сколько дней назад от закрытия искать вход (владелец 21.12.2026: «искать до полугода») */
+export const ENTRY_SEARCH_DAYS = 180
+/** не больше стольких пар за один раз — чтобы синхронизация не затянулась */
+export const ENTRY_SEARCH_SYMBOLS = 10
+
+export type EntryQuery = { external_id: string; symbol: string; market_type: string; exit_at: string }
+
+/**
+ * Вход долгих позиций: по каждой паре листаем исполнения назад от закрытия окнами по 7 дней, пока не найдём открытие
+ * (или не дойдём до ENTRY_SEARCH_DAYS). Ответ: external_id → время входа (мс); не нашли — в ответе нет.
+ */
+export async function findBybitEntryTimes(call: BybitCall, items: EntryQuery[], now: number): Promise<Map<string, number>> {
+  const found = new Map<string, number>()
+  const groups = new Map<string, EntryQuery[]>()
+  for (const it of items) {
+    if (!it.external_id.startsWith('o:') || (it.market_type !== 'linear' && it.market_type !== 'inverse')) continue
+    const key = `${it.market_type} ${it.symbol}`
+    groups.set(key, [...(groups.get(key) ?? []), it])
+  }
+  const last = (g: EntryQuery[]) => Math.max(...g.map((x) => Date.parse(x.exit_at)))
+  const PARALLEL = 4
+  for (const group of [...groups.values()].sort((a, b) => last(b) - last(a)).slice(0, ENTRY_SEARCH_SYMBOLS)) {
+    const { symbol, market_type: category } = group[0]
+    // Bybit хранит 2 года — раньше не спрашиваем
+    const floor = Math.max(now - (BYBIT_HISTORY_DAYS - 1) * DAY, Math.min(...group.map((x) => Date.parse(x.exit_at))) - ENTRY_SEARCH_DAYS * DAY)
+    const execs = new Map<string, BybitExecution>()
+    let end = Math.min(now, last(group) + 60_000)
+    try {
+      while (end > floor && group.some((x) => !found.has(x.external_id))) {
+        const windows: [number, number][] = []
+        for (; end > floor && windows.length < PARALLEL; end -= WINDOW) windows.push([Math.max(floor, end - WINDOW + 1), end])
+        const parts = await Promise.all(
+          windows.map(([s, e]) => pagedList<BybitExecution>(call, '/v5/execution/list', { category, symbol, startTime: s, endTime: e, limit: 100 })),
+        )
+        for (const e of parts.flat()) execs.set(e.execId, e)
+        const starts = bybitEntryTimes([...execs.values()])
+        for (const x of group) {
+          const start = starts.get(x.external_id.slice(2))
+          if (start !== undefined && start < Date.parse(x.exit_at)) found.set(x.external_id, start)
+        }
+      }
+    } catch {
+      /* биржа не ответила по этой паре — остальные всё равно ищем, эту в следующий раз */
+    }
+  }
+  return found
 }
 
 /** Опционы: сколько дней назад смотреть исполнения при каждой синхронизации (позиции дольше держит курсор) */

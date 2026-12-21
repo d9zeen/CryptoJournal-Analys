@@ -55,37 +55,58 @@ describe('runSync', () => {
     expect(log.inserted).toEqual([['o:o3']])
   })
 
-  it('Bybit: вход по исполнениям — новым сделкам сразу, старым без входа (вход = выход) дописываем', async () => {
+  describe('Bybit: время входа по исполнениям', () => {
     const T = 1730000000000
-    const fixes: unknown[] = []
-    let execFrom = Infinity
-    const { d, log } = deps({
-      cexCall: async (path, params) => {
-        if (path === '/v5/user/query-api') return { retCode: 0, retMsg: 'OK', result: { readOnly: 1, expiredAt: null } }
-        const inWin = Number(params.startTime) <= T && Number(params.endTime) >= T + 3
-        if (path === '/v5/execution/list') {
-          if (params.category === 'linear') execFrom = Math.min(execFrom, Number(params.startTime))
-          const list =
-            params.category === 'linear' && inWin
-              ? ['o1', 'o2', 'o3'].flatMap((o, i) => [
-                  { symbol: `S${o}`, side: 'Buy', execPrice: '1', execQty: '1', execTime: String(T - 60_000 * (i + 1)), execId: `in${o}`, orderId: `i${o}`, closedSize: '0', execType: 'Trade' },
-                  { symbol: `S${o}`, side: 'Sell', execPrice: '1', execQty: '1', execTime: String(T + i + 1), execId: `out${o}`, orderId: o, closedSize: '1', execType: 'Trade' },
-                ])
-              : []
+    const D = 86_400_000
+    /** o1 открыта 40 дней назад, o2 / o3 — за минуты до закрытия */
+    const opened: Record<string, number> = { o1: T - 40 * D, o2: T - 120_000, o3: T - 180_000 }
+    const setup = (known: string[]) => {
+      const fixes: unknown[] = []
+      const rows: { external_id: string; entry_at: string }[] = []
+      const searches: number[] = []
+      const execs = ['o1', 'o2', 'o3'].flatMap((o, i) => [
+        { symbol: `S${o}`.toUpperCase(), side: 'Buy', execPrice: '1', execQty: '1', execTime: String(opened[o]), execId: `in${o}`, orderId: `i${o}`, closedSize: '0', execType: 'Trade' },
+        { symbol: `S${o}`.toUpperCase(), side: 'Sell', execPrice: '1', execQty: '1', execTime: String(T + i + 1), execId: `out${o}`, orderId: o, closedSize: '1', execType: 'Trade' },
+      ])
+      const { d } = deps({
+        cexCall: async (path, params) => {
+          if (path === '/v5/user/query-api') return { retCode: 0, retMsg: 'OK', result: { readOnly: 1, expiredAt: null } }
+          const [from, to] = [Number(params.startTime), Number(params.endTime)]
+          let list: unknown[] = []
+          if (path === '/v5/execution/list') {
+            if (params.symbol) searches.push(from)
+            if (params.category === 'linear') list = execs.filter((e) => (!params.symbol || e.symbol === params.symbol) && Number(e.execTime) >= from && Number(e.execTime) <= to)
+          } else if (params.category === 'linear' && from <= T && to >= T + 3) list = ['o1', 'o2', 'o3'].map((o) => ({ ...item(o), symbol: `S${o}`.toUpperCase() }))
           return { retCode: 0, retMsg: 'OK', result: { list, nextPageCursor: '' } }
-        }
-        const first = params.category === 'linear' && Number(params.endTime) >= T
-        return { retCode: 0, retMsg: 'OK', result: { list: first ? [item('o1'), item('o2'), item('o3')] : [], nextPageCursor: '' } }
-      },
-      // o:o1 уже записана без входа
-      sameTimeTrades: async () => [{ external_id: 'o:o1', exit_at: new Date(T + 1).toISOString() }],
-      fixEntryTimes: async (_ex, items) => void fixes.push(...items),
+        },
+        existingIds: async () => new Set(known),
+        insert: async ({ trades }) => {
+          rows.push(...trades.map(({ external_id, entry_at }) => ({ external_id, entry_at })))
+          return { inserted: trades.length, error: null }
+        },
+        sameTimeTrades: async () => [{ external_id: 'o:o1', symbol: 'SO1', market_type: 'linear', exit_at: new Date(T + 1).toISOString() }],
+        fixEntryTimes: async (_ex, items) => void fixes.push(...items),
+      })
+      return { d, fixes, rows, searches }
+    }
+    const at = (o: string) => new Date(opened[o]).toISOString()
+    const cursor_at = new Date(T + 2 * D).toISOString()
+
+    it('новая сделка из долгой позиции — вход найден за окном, сразу при записи', async () => {
+      const { d, rows } = setup([])
+      await runSync({ ...conn, cursor_at, last_sync_at: new Date(d.now!()).toISOString() }, d)
+      expect(rows).toEqual(['o1', 'o2', 'o3'].map((o) => ({ external_id: `o:${o}`, entry_at: at(o) })))
     })
-    await runSync({ ...conn, cursor_at: new Date(T + 2 * 86_400_000).toISOString() }, d)
-    // курсор «вчера», но старая сделка без входа — окно расширено до её закрытия (минус сутки), исполнения ещё на 7 дней раньше
-    expect(execFrom).toBe(T + 1 - 86_400_000 - 7 * 86_400_000)
-    expect(fixes).toEqual([{ external_id: 'o:o1', entry_at: new Date(T - 60_000).toISOString(), was: new Date(T + 1).toISOString() }])
-    expect(log.inserted).toEqual([['o:o2', 'o:o3']])
+
+    it('уже записанная без входа — дописываем; второй раз за сутки биржу не гоняем', async () => {
+      const first = setup(['o:o1', 'o:o2', 'o:o3'])
+      await runSync({ ...conn, cursor_at, last_sync_at: new Date(first.d.now!() - D).toISOString() }, first.d)
+      expect(first.fixes).toEqual([{ external_id: 'o:o1', entry_at: at('o1'), was: new Date(T + 1).toISOString() }])
+      const again = setup(['o:o1', 'o:o2', 'o:o3'])
+      await runSync({ ...conn, cursor_at, last_sync_at: new Date(again.d.now!()).toISOString() }, again.d)
+      expect(again.fixes).toEqual([])
+      expect(again.searches).toEqual([])
+    })
   })
 
   it('лимит Free: лишнее не пишем и курсор не двигаем', async () => {

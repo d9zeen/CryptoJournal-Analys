@@ -1196,7 +1196,8 @@ async function fetchBybitTrades(call, from, to, onProgress) {
 * поэтому восстанавливаем из исполнений /v5/execution/list. У исполнения есть closedSize — сколько позиции оно закрыло,
 * остальное открывает. Лонг и шорт считаем отдельно (подходит и для одностороннего режима, и для хеджа):
 * позиция выросла с нуля — запомнили время, закрывающий ордер получает это время как вход.
-* Ответ: номер закрывающего ордера → время входа (мс). Позиция открылась раньше окна — номера в ответе нет (вход останется = выход).
+* Ответ: номер закрывающего ордера → время входа (мс). Позиция открылась раньше окна — номера в ответе нет (вход останется = выход):
+* и когда открытия не видно совсем, и когда видно только докупку (закрыли больше, чем набрали на наших глазах).
 */
 function bybitEntryTimes(execs) {
 	const out = /* @__PURE__ */ new Map();
@@ -1209,34 +1210,38 @@ function bybitEntryTimes(execs) {
 	}
 	for (const list of bySymbol.values()) {
 		list.sort((a, b) => Number(a.execTime) - Number(b.execTime) || a.execId.localeCompare(b.execId));
+		const side = () => ({
+			size: 0,
+			start: null,
+			orders: []
+		});
 		const pos = {
-			long: {
-				size: 0,
-				start: null
-			},
-			short: {
-				size: 0,
-				start: null
-			}
+			long: side(),
+			short: side()
 		};
 		for (const e of list) {
 			const qty = num$1(e.execQty) ?? 0;
 			const t = Number(e.execTime);
 			if (!(qty > 0) || !Number.isFinite(t)) continue;
-			const closed = Math.min(qty, Math.max(0, num$1(e.closedSize) ?? 0));
-			const eps = qty * 1e-9;
+			const closed = e.execType === "BustTrade" || e.execType === "AdlTrade" ? qty : Math.min(qty, Math.max(0, num$1(e.closedSize) ?? 0));
 			const [closing, opening] = e.side === "Buy" ? [pos.short, pos.long] : [pos.long, pos.short];
+			const eps = Math.max(qty, closing.size) * 1e-9;
 			if (closed > eps) {
-				if (e.orderId && closing.start !== null && !out.has(e.orderId)) out.set(e.orderId, closing.start);
+				if (e.orderId && closing.start !== null && !out.has(e.orderId)) {
+					out.set(e.orderId, closing.start);
+					closing.orders.push(e.orderId);
+				}
 				closing.size -= closed;
+				if (closing.size < -eps) for (const id of closing.orders) out.delete(id);
 				if (closing.size <= eps) {
 					closing.size = 0;
 					closing.start = null;
+					closing.orders = [];
 				}
 			}
 			const open = qty - closed;
-			if (open > eps) {
-				if (opening.size <= eps) opening.start = t;
+			if (open > qty * 1e-9) {
+				if (opening.start === null) opening.start = t;
 				opening.size += open;
 			}
 		}
@@ -1275,6 +1280,51 @@ async function fillBybitEntryTimes(call, trades, from, to) {
 		}
 	}
 	return filled;
+}
+/** Долгие позиции: на сколько дней назад от закрытия искать вход (владелец 21.12.2026: «искать до полугода») */
+const ENTRY_SEARCH_DAYS = 180;
+/** не больше стольких пар за один раз — чтобы синхронизация не затянулась */
+const ENTRY_SEARCH_SYMBOLS = 10;
+/**
+* Вход долгих позиций: по каждой паре листаем исполнения назад от закрытия окнами по 7 дней, пока не найдём открытие
+* (или не дойдём до ENTRY_SEARCH_DAYS). Ответ: external_id → время входа (мс); не нашли — в ответе нет.
+*/
+async function findBybitEntryTimes(call, items, now) {
+	const found = /* @__PURE__ */ new Map();
+	const groups = /* @__PURE__ */ new Map();
+	for (const it of items) {
+		if (!it.external_id.startsWith("o:") || it.market_type !== "linear" && it.market_type !== "inverse") continue;
+		const key = `${it.market_type} ${it.symbol}`;
+		groups.set(key, [...groups.get(key) ?? [], it]);
+	}
+	const last = (g) => Math.max(...g.map((x) => Date.parse(x.exit_at)));
+	const PARALLEL = 4;
+	for (const group of [...groups.values()].sort((a, b) => last(b) - last(a)).slice(0, 10)) {
+		const { symbol, market_type: category } = group[0];
+		const floor = Math.max(now - 729 * DAY, Math.min(...group.map((x) => Date.parse(x.exit_at))) - 180 * DAY);
+		const execs = /* @__PURE__ */ new Map();
+		let end = Math.min(now, last(group) + 6e4);
+		try {
+			while (end > floor && group.some((x) => !found.has(x.external_id))) {
+				const windows = [];
+				for (; end > floor && windows.length < PARALLEL; end -= WINDOW$1) windows.push([Math.max(floor, end - WINDOW$1 + 1), end]);
+				const parts = await Promise.all(windows.map(([s, e]) => pagedList(call, "/v5/execution/list", {
+					category,
+					symbol,
+					startTime: s,
+					endTime: e,
+					limit: 100
+				})));
+				for (const e of parts.flat()) execs.set(e.execId, e);
+				const starts = bybitEntryTimes([...execs.values()]);
+				for (const x of group) {
+					const start = starts.get(x.external_id.slice(2));
+					if (start !== void 0 && start < Date.parse(x.exit_at)) found.set(x.external_id, start);
+				}
+			}
+		} catch {}
+	}
+	return found;
 }
 /** Записи страницами по курсору (окно from…to), не больше 50 страниц */
 async function pagedList(call, path, params) {
@@ -3008,8 +3058,8 @@ const CEX_MODULES = {
 	bitget: bitgetModule,
 	binance: binanceModule
 };
-/** Сколько дней назад дописывать время входа уже записанным сделкам Bybit */
-const ENTRY_FIX_DAYS = 30;
+/** Закрытым не раньше скольких дней назад сделкам Bybit дописывать время входа */
+const ENTRY_FIX_DAYS = 365;
 /** Ошибка подключения / синхронизации — код для текста в i18n (connections.errors) */
 var SyncError = class extends Error {
 	code;
@@ -3043,6 +3093,21 @@ function toSyncError(e) {
 }
 /** 0x1234…abcd / ключ: первые и последние символы */
 const shortKey = (key) => key.length > 12 ? `${key.slice(0, 6)}…${key.slice(-4)}` : key;
+/** Bybit: уже записанные сделки без времени входа — ищем вход раз в сутки (не нашли — не гоняем биржу при каждом обновлении). Сбой не страшен */
+async function fixOldEntries(conn, deps, now) {
+	const day = (ms) => Math.floor(ms / DAY);
+	if (!deps.sameTimeTrades || !deps.fixEntryTimes || !conn.last_sync_at || day(Date.parse(conn.last_sync_at)) === day(now)) return;
+	try {
+		const old = await deps.sameTimeTrades(conn.exchange, (/* @__PURE__ */ new Date(now - 365 * DAY)).toISOString());
+		const starts = await findBybitEntryTimes(deps.cexCall, old, now);
+		const fixes = old.flatMap((x) => starts.has(x.external_id) ? [{
+			external_id: x.external_id,
+			entry_at: new Date(starts.get(x.external_id)).toISOString(),
+			was: x.exit_at
+		}] : []);
+		if (fixes.length) await deps.fixEntryTimes(conn.exchange, fixes);
+	} catch {}
+}
 /** Скачать новые сделки подключения и записать их (дубли и лимит — как при импорте файла) */
 async function runSync(conn, deps) {
 	const now = (deps.now ?? Date.now)();
@@ -3056,22 +3121,11 @@ async function runSync(conn, deps) {
 			await deps.setKeyExpiry?.(info.expiresAt);
 			if (info.uid) await deps.setAccountUid?.(info.uid).catch(() => void 0);
 			const cursorFrom = conn.cursor_at ? Date.parse(conn.cursor_at) - 2 * DAY : now - 730 * DAY;
-			let stale = [];
-			try {
-				stale = await deps.sameTimeTrades?.(conn.exchange, (/* @__PURE__ */ new Date(now - 30 * 864e5)).toISOString()) ?? [];
-			} catch {}
-			const from = Math.max(now - 730 * DAY, Math.min(cursorFrom, ...stale.map((x) => Date.parse(x.exit_at) - DAY)));
+			const from = Math.max(now - 730 * DAY, cursorFrom);
 			trades = await fetchBybitTrades(call, from, now);
 			nextCursor = now;
 			try {
 				await fillBybitEntryTimes(call, trades, from, now);
-				const was = new Map(stale.map((x) => [x.external_id, x.exit_at]));
-				const fixes = trades.flatMap((t) => was.has(t.external_id) && t.entry_at !== t.exit_at ? [{
-					external_id: t.external_id,
-					entry_at: t.entry_at,
-					was: was.get(t.external_id)
-				}] : []);
-				if (fixes.length) await deps.fixEntryTimes?.(conn.exchange, fixes);
 			} catch {}
 			try {
 				const optFrom = Math.max(now - 730 * DAY, Math.min(from, now - 30 * DAY));
@@ -3119,6 +3173,11 @@ async function runSync(conn, deps) {
 			warnings: []
 		}));
 		const plan = planImport(rows, existing, await deps.remaining());
+		if (conn.exchange === "bybit" && conn.cursor_at) {
+			const long = plan.toInsert.filter((t) => t.entry_at === t.exit_at);
+			const starts = await findBybitEntryTimes(deps.cexCall, long, now);
+			for (const t of long) if (starts.has(t.external_id)) t.entry_at = new Date(starts.get(t.external_id)).toISOString();
+		}
 		let inserted = 0;
 		if (plan.toInsert.length) {
 			const res = await deps.insert({
@@ -3129,6 +3188,7 @@ async function runSync(conn, deps) {
 			inserted = res.inserted;
 			if (res.error) throw res.error;
 		}
+		if (conn.exchange === "bybit") await fixOldEntries(conn, deps, now);
 		const cursor = plan.counts.overLimit > 0 || nextCursor === null ? null : new Date(nextCursor).toISOString();
 		await deps.touch(cursor, null);
 		return {

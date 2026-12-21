@@ -6,7 +6,7 @@
 import type { TwinCandidate } from '@/lib/import/twins'
 import { planImport } from '@/lib/import/plan'
 import type { ImportedTrade, ParsedRow } from '@/lib/import/types'
-import { BYBIT_HISTORY_DAYS, BybitError, DAY, OPTION_LOOKBACK_DAYS, checkBybitKey, fetchBybitOptions, fetchBybitTrades, fillBybitEntryTimes, type BybitCall } from './bybit'
+import { BYBIT_HISTORY_DAYS, BybitError, DAY, OPTION_LOOKBACK_DAYS, checkBybitKey, fetchBybitOptions, fetchBybitTrades, fillBybitEntryTimes, findBybitEntryTimes, type BybitCall, type EntryQuery } from './bybit'
 import { fetchLighterTrades } from './lighter'
 import { fetchHlFills, hlFillsToTrades } from './hyperliquid'
 import { fetchPmClosed, pmDirectGet, pmPositionToTrade, type PmGet } from './polymarket'
@@ -25,10 +25,12 @@ export type SyncConnection = {
   label: string | null
   api_key: string
   cursor_at: string | null
+  /** прошлая синхронизация — поиск входа у старых сделок идёт только в первую за сутки (UTC) */
+  last_sync_at?: string | null
 }
 
-/** Сколько дней назад дописывать время входа уже записанным сделкам Bybit */
-export const ENTRY_FIX_DAYS = 30
+/** Закрытым не раньше скольких дней назад сделкам Bybit дописывать время входа */
+export const ENTRY_FIX_DAYS = 365
 
 export type SyncResult = { found: number; inserted: number; overLimit: number }
 
@@ -53,7 +55,7 @@ export type SyncDeps = {
   /** номер аккаунта на бирже (0025: один аккаунт — одно подключение); ошибки здесь синхронизацию не ломают */
   setAccountUid?: (uid: string) => Promise<void>
   /** Bybit (20.12.2026): уже записанные сделки, у которых вход = выход (время открытия не знали), с exit_at не раньше since */
-  sameTimeTrades?: (exchange: string, sinceIso: string) => Promise<{ external_id: string; exit_at: string }[]>
+  sameTimeTrades?: (exchange: string, sinceIso: string) => Promise<EntryQuery[]>
   /** дописать им время входа; менять только если вход всё ещё = выход (was) — правку руками не трогаем */
   fixEntryTimes?: (exchange: string, items: { external_id: string; entry_at: string; was: string }[]) => Promise<void>
   now?: () => number
@@ -94,6 +96,20 @@ export const errorCodeOf = (lastError: string | null) => (lastError ? lastError.
 /** 0x1234…abcd / ключ: первые и последние символы */
 export const shortKey = (key: string) => (key.length > 12 ? `${key.slice(0, 6)}…${key.slice(-4)}` : key)
 
+/** Bybit: уже записанные сделки без времени входа — ищем вход раз в сутки (не нашли — не гоняем биржу при каждом обновлении). Сбой не страшен */
+async function fixOldEntries(conn: SyncConnection, deps: SyncDeps, now: number) {
+  const day = (ms: number) => Math.floor(ms / DAY)
+  if (!deps.sameTimeTrades || !deps.fixEntryTimes || !conn.last_sync_at || day(Date.parse(conn.last_sync_at)) === day(now)) return
+  try {
+    const old = await deps.sameTimeTrades(conn.exchange, new Date(now - ENTRY_FIX_DAYS * DAY).toISOString())
+    const starts = await findBybitEntryTimes(deps.cexCall as BybitCall, old, now)
+    const fixes = old.flatMap((x) => (starts.has(x.external_id) ? [{ external_id: x.external_id, entry_at: new Date(starts.get(x.external_id)!).toISOString(), was: x.exit_at }] : []))
+    if (fixes.length) await deps.fixEntryTimes(conn.exchange, fixes)
+  } catch {
+    /* в следующий раз */
+  }
+}
+
 /** Скачать новые сделки подключения и записать их (дубли и лимит — как при импорте файла) */
 export async function runSync(conn: SyncConnection, deps: SyncDeps): Promise<SyncResult> {
   const now = (deps.now ?? Date.now)()
@@ -109,22 +125,12 @@ export async function runSync(conn: SyncConnection, deps: SyncDeps): Promise<Syn
       if (info.uid) await deps.setAccountUid?.(info.uid).catch(() => undefined)
       // с запасом в 2 дня: Bybit может отдать закрытие чуть позже, дубли всё равно отсеются
       const cursorFrom = conn.cursor_at ? Date.parse(conn.cursor_at) - 2 * DAY : now - BYBIT_HISTORY_DAYS * DAY
-      // уже записанные сделки без времени входа (до 20.12.2026) за последние ENTRY_FIX_DAYS — перечитать их окно и дописать вход
-      let stale: { external_id: string; exit_at: string }[] = []
-      try {
-        stale = (await deps.sameTimeTrades?.(conn.exchange, new Date(now - ENTRY_FIX_DAYS * DAY).toISOString())) ?? []
-      } catch {
-        /* не вышло — только новые */
-      }
-      const from = Math.max(now - BYBIT_HISTORY_DAYS * DAY, Math.min(cursorFrom, ...stale.map((x) => Date.parse(x.exit_at) - DAY)))
+      const from = Math.max(now - BYBIT_HISTORY_DAYS * DAY, cursorFrom)
       trades = await fetchBybitTrades(call, from, now)
       nextCursor = now
       // время входа — по исполнениям; биржа не ответила — сделки всё равно запишутся (вход = выход, как раньше)
       try {
         await fillBybitEntryTimes(call, trades, from, now)
-        const was = new Map(stale.map((x) => [x.external_id, x.exit_at]))
-        const fixes = trades.flatMap((t) => (was.has(t.external_id) && t.entry_at !== t.exit_at ? [{ external_id: t.external_id, entry_at: t.entry_at, was: was.get(t.external_id)! }] : []))
-        if (fixes.length) await deps.fixEntryTimes?.(conn.exchange, fixes)
       } catch {
         /* в следующий раз */
       }
@@ -181,12 +187,19 @@ export async function runSync(conn: SyncConnection, deps: SyncDeps): Promise<Syn
     if (deps.twins) for (const id of await deps.twins(conn.exchange, trades.filter((t) => !existing.has(t.external_id)))) existing.add(id)
     const rows: ParsedRow[] = trades.map((trade, i) => ({ line: i + 2, trade, error: null, warnings: [] }))
     const plan = planImport(rows, existing, await deps.remaining())
+    // Bybit: новая сделка из долгой позиции — вход ищем дальше назад (первая загрузка и так читает всю историю)
+    if (conn.exchange === 'bybit' && conn.cursor_at) {
+      const long = plan.toInsert.filter((t) => t.entry_at === t.exit_at) as (ImportedTrade & { exit_at: string })[]
+      const starts = await findBybitEntryTimes(deps.cexCall as BybitCall, long, now)
+      for (const t of long) if (starts.has(t.external_id)) t.entry_at = new Date(starts.get(t.external_id)!).toISOString()
+    }
     let inserted = 0
     if (plan.toInsert.length) {
       const res = await deps.insert({ exchange: conn.exchange, filename: `API · ${conn.label ?? shortKey(conn.api_key)}`, trades: plan.toInsert })
       inserted = res.inserted
       if (res.error) throw res.error
     }
+    if (conn.exchange === 'bybit') await fixOldEntries(conn, deps, now)
     // не всё влезло в лимит Free — курсор не двигаем: остальное подтянется в следующем месяце
     const cursor = plan.counts.overLimit > 0 || nextCursor === null ? null : new Date(nextCursor).toISOString()
     await deps.touch(cursor, null)

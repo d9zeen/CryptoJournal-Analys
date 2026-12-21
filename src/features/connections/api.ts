@@ -11,7 +11,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FunctionRegion } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { checkBybitKey, type BybitCall } from '@/lib/sync/bybit'
+import { checkBybitKey, type BybitCall, type EntryQuery } from '@/lib/sync/bybit'
 import type { CexCall } from '@/lib/sync/cex'
 import { pmPositionToTrade, type PmGet } from '@/lib/sync/polymarket'
 import { CEX_MODULES, SyncError, errorCodeOf, runSync, toSyncError, type SyncResult } from '@/lib/sync/run'
@@ -29,17 +29,15 @@ export { SyncError, errorCodeOf, shortKey, type SyncResult } from '@/lib/sync/ru
 async function fetchSameTimeTrades(exchange: string, sinceIso: string) {
   const { data, error } = await supabase
     .from('trades')
-    .select('external_id, entry_at, exit_at')
+    .select('external_id, symbol, market_type, entry_at, exit_at')
     .eq('exchange', exchange)
     .in('market_type', ['linear', 'inverse'])
     .like('external_id', 'o:%')
     .gte('exit_at', sinceIso)
+    .order('exit_at', { ascending: false })
     .limit(1000)
   if (error) throw error
-  return (data as { external_id: string; entry_at: string; exit_at: string | null }[]).filter((r) => r.exit_at && Date.parse(r.entry_at) === Date.parse(r.exit_at)) as {
-    external_id: string
-    exit_at: string
-  }[]
+  return (data as (EntryQuery & { entry_at: string })[]).filter((r) => Date.parse(r.entry_at) === Date.parse(r.exit_at))
 }
 
 /** Дописать время входа: только если вход всё ещё = выход (правку руками не трогаем) */
