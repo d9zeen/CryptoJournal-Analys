@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
 
   const { data: conn } = await admin
     .from('exchange_connections')
-    .select('id, user_id, exchange, label, api_key, cursor_at')
+    .select('id, user_id, exchange, label, api_key, cursor_at, last_sync_at')
     .eq('id', connectionId)
     .maybeSingle()
   if (!conn) return json({ error: 'NOT_FOUND' }, 404)
@@ -121,7 +121,7 @@ Deno.serve(async (req) => {
 
   try {
     const result = await runSync(
-      { id: conn.id as string, exchange: conn.exchange as string, label: conn.label as string | null, api_key: conn.api_key as string, cursor_at: conn.cursor_at as string | null },
+      { id: conn.id as string, exchange: conn.exchange as string, label: conn.label as string | null, api_key: conn.api_key as string, cursor_at: conn.cursor_at as string | null, last_sync_at: conn.last_sync_at as string | null },
       {
         cexCall,
         // какие сделки уже есть у пользователя на этой бирже
@@ -159,17 +159,16 @@ Deno.serve(async (req) => {
         sameTimeTrades: async (exchange, sinceIso) => {
           const { data, error } = await admin
             .from('trades')
-            .select('external_id, entry_at, exit_at')
+            .select('external_id, symbol, market_type, entry_at, exit_at')
             .eq('user_id', userId)
             .eq('exchange', exchange)
             .in('market_type', ['linear', 'inverse'])
             .like('external_id', 'o:%')
             .gte('exit_at', sinceIso)
+            .order('exit_at', { ascending: false })
             .limit(1000)
           if (error) throw error
-          return ((data ?? []) as { external_id: string; entry_at: string; exit_at: string | null }[])
-            .filter((r) => r.exit_at && Date.parse(r.entry_at) === Date.parse(r.exit_at))
-            .map((r) => ({ external_id: r.external_id, exit_at: r.exit_at as string }))
+          return ((data ?? []) as { external_id: string; symbol: string; market_type: string; entry_at: string; exit_at: string }[]).filter((r) => Date.parse(r.entry_at) === Date.parse(r.exit_at))
         },
         // только если вход всё ещё = выход: правку руками не трогаем
         fixEntryTimes: async (exchange, items) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bybitClosedToTrade, bybitEntryTimes, checkBybitKey, fetchBybitTrades, fillBybitEntryTimes, type BybitCall, type BybitClosedPnl } from './bybit'
+import { bybitClosedToTrade, bybitEntryTimes, checkBybitKey, fetchBybitTrades, fillBybitEntryTimes, findBybitEntryTimes, type BybitCall, type BybitClosedPnl } from './bybit'
 import type { BybitExecution } from './bybitOptions'
 
 const base: BybitClosedPnl = {
@@ -121,6 +121,63 @@ describe('bybitEntryTimes: время открытия позиции по ис�
   it('позиция открыта раньше окна — входа не знаем, номера в ответе нет', () => {
     const m = bybitEntryTimes([ex(5000, 'Sell', '1', '1', 'x')])
     expect(m.has('x')).toBe(false)
+  })
+
+  it('видно только докупку (закрыли больше, чем набрали) — это не вход: номеров нет ни у одного закрытия', () => {
+    const m = bybitEntryTimes([ex(1000, 'Buy', '1', '0', 'add'), ex(2000, 'Sell', '1', '1', 'p1'), ex(3000, 'Buy', '1', '0', 'add2'), ex(4000, 'Sell', '5', '5', 'p2')])
+    // p1 закрыл ровно докупку — на вид обычная позиция; p2 закрыл 5 при видимой 1
+    expect(m.has('p2')).toBe(false)
+    const part = bybitEntryTimes([ex(1000, 'Buy', '2', '0', 'add'), ex(2000, 'Sell', '1', '1', 'x1'), ex(3000, 'Sell', '4', '4', 'x2')])
+    expect([part.has('x1'), part.has('x2')]).toEqual([false, false])
+  })
+
+  it('ликвидация без closedSize — закрытие, а не новая позиция', () => {
+    const m = bybitEntryTimes([ex(1000, 'Buy', '3', '0', 'a'), ex(9000, 'Sell', '3', '', 'liq', { execType: 'BustTrade' })])
+    expect(m.get('liq')).toBe(1000)
+  })
+
+  describe('findBybitEntryTimes: долгие позиции, поиск до полугода назад (21.12.2026)', () => {
+    const D = 86_400_000
+    const exit = 1_790_000_000_000
+    const now = exit + 30 * D
+    const q = (id: string, symbol: string, at = exit) => ({ external_id: `o:${id}`, symbol, market_type: 'linear', exit_at: new Date(at).toISOString() })
+    const api = (list: BybitExecution[], bad?: string) => {
+      const asked: { symbol: string; from: number; to: number }[] = []
+      const call: BybitCall = async (_path, p) => {
+        const [symbol, from, to] = [String(p.symbol), Number(p.startTime), Number(p.endTime)]
+        asked.push({ symbol, from, to })
+        if (symbol === bad) return { retCode: 10001, retMsg: 'symbol invalid', result: {} }
+        return { retCode: 0, retMsg: 'OK', result: { list: list.filter((e) => e.symbol === symbol && Number(e.execTime) >= from && Number(e.execTime) <= to), nextPageCursor: '' } }
+      }
+      return { call, asked }
+    }
+
+    it('вход 60 дней назад, по дороге докупка — берём первый вход; нашли — дальше не листаем', async () => {
+      const { call, asked } = api([
+        ex(exit - 60 * D, 'Buy', '2', '0', 'open', { symbol: 'VVVUSDT' }),
+        ex(exit - 10 * D, 'Buy', '1', '0', 'add', { symbol: 'VVVUSDT' }),
+        ex(exit, 'Sell', '3', '3', 'v', { symbol: 'VVVUSDT' }),
+      ])
+      const m = await findBybitEntryTimes(call, [q('v', 'VVVUSDT')], now)
+      expect(m.get('o:v')).toBe(exit - 60 * D)
+      expect(asked.every((a) => a.to - a.from < 7 * D)).toBe(true)
+      expect(Math.min(...asked.map((a) => a.from))).toBeGreaterThan(exit - 90 * D)
+    })
+
+    it('вход старше полугода — не находим и дальше полугода не спрашиваем; ошибка по одной паре другим не мешает', async () => {
+      const { call, asked } = api(
+        [
+          ex(exit - 200 * D, 'Buy', '1', '0', 'o', { symbol: 'OLDUSDT' }),
+          ex(exit, 'Sell', '1', '1', 'old', { symbol: 'OLDUSDT' }),
+          ex(exit - 40 * D, 'Sell', '1', '0', 'o2', { symbol: 'ZROUSDT' }),
+          ex(exit - D, 'Buy', '1', '1', 'z', { symbol: 'ZROUSDT' }),
+        ],
+        'BADUSDT',
+      )
+      const m = await findBybitEntryTimes(call, [q('bad', 'BADUSDT', exit + D), q('old', 'OLDUSDT'), q('z', 'ZROUSDT', exit - D)], now)
+      expect([...m]).toEqual([['o:z', exit - 40 * D]])
+      expect(Math.min(...asked.filter((a) => a.symbol === 'OLDUSDT').map((a) => a.from))).toBe(exit - 180 * D)
+    })
   })
 
   it('fillBybitEntryTimes: сделка closed-pnl получает вход из исполнений, вход раньше выхода', async () => {
