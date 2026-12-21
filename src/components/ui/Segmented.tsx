@@ -29,7 +29,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, d
               tabIndex={active ? 0 : -1}
               disabled={disabled}
               onClick={() => onChange(o.value)}
-              className={`flex-1 rounded-md px-3 ${size === 'lg' ? 'py-2.5' : 'py-1.5'} text-sm font-medium transition-colors disabled:cursor-not-allowed ${active ? 'bg-surface text-text' : 'text-muted hover:text-text'}`}
+              className={`flex-1 rounded-md px-3 ${size === 'lg' ? 'py-2 sm:py-2.5' : 'py-1.5'} text-sm font-medium transition-colors disabled:cursor-not-allowed ${active ? 'bg-surface text-text' : 'text-muted hover:text-text'}`}
             >
               {o.label}
             </button>

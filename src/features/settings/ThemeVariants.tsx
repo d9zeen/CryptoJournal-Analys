@@ -35,7 +35,7 @@ export function ThemeVariants() {
               }`}
             >
               {/* превью: цвета оттенка (класс .tv-*), рамка выбора — цветами сайта (на кнопке снаружи) */}
-              <span className={`tv-${theme}-${v} flex h-16 w-24 items-end gap-2 rounded-md bg-bg p-2`}>
+              <span className={`tv-${theme}-${v} flex h-14 w-24 items-end sm:h-16 gap-2 rounded-md bg-bg p-2`}>
                 <span className="flex h-full flex-1 flex-col justify-center gap-1 rounded border border-border bg-surface px-1.5">
                   <span className="block h-2 w-full rounded-full bg-text" />
                   <span className="block h-2 w-2/3 rounded-full bg-muted" />
