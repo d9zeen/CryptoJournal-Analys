@@ -95,7 +95,7 @@ function SettingsTabs({ tab, onSelect }: { tab: SettingsTab; onSelect: (k: Setti
             aria-controls="settings-panel"
             tabIndex={on ? 0 : -1}
             onClick={() => onSelect(k)}
-            className={`relative shrink-0 rounded-full px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:px-6 sm:text-base ${on ? 'bg-surface-2 text-text' : 'text-muted hover:text-text'}`}
+            className={`relative shrink-0 rounded-full px-2 py-2 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary min-[380px]:px-3 sm:px-6 sm:text-base ${on ? 'bg-surface-2 text-text' : 'text-muted hover:text-text'}`}
           >
             {on && <span className="absolute -top-1 left-1/2 h-1 w-6 -translate-x-1/2 rounded-full bg-primary" aria-hidden />}
             {t.settings.tabs[k]}
