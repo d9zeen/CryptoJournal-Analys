@@ -590,7 +590,7 @@ export function Allocation({ rows, amounts = true }: { rows: PortfolioRow[]; amo
                     data-on={hover === key(s) ? '' : undefined}
                     onPointerEnter={hoverIn(key(s))}
                     onPointerLeave={hoverOut}
-                    className="alloc-seg ring-chip pointer-events-auto absolute flex items-center gap-1.5 rounded-md border border-transparent bg-surface-2 py-0.5 pr-2 pl-0.5 text-xs font-semibold whitespace-nowrap data-[on]:border-primary"
+                    className="alloc-seg ring-chip pointer-events-auto absolute flex items-center gap-1.5 rounded-md border border-transparent bg-surface-2 py-0.5 pr-2 pl-0.5 text-[0.75rem] leading-4 font-semibold whitespace-nowrap data-[on]:border-primary"
                     style={{
                       left: `${x}%`,
                       top: `${y}%`,

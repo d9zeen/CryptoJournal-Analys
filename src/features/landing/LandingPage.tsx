@@ -141,7 +141,7 @@ export function LandingPage() {
           </div>
         </div>
         {/* телефон и узкое окно (до 768px): пункты меню — второй строкой, иначе «Поддержки» не видно (владелец 12.12.2026); без прокрутки вбок — окошко поддержки не обрезается */}
-        <nav data-mobile-nav className={`${wrap} flex h-10 items-center justify-between gap-2 border-t border-border text-xs whitespace-nowrap text-muted min-[400px]:gap-3 min-[400px]:text-sm md:hidden`}>
+        <nav data-mobile-nav className={`${wrap} flex h-10 items-center justify-between gap-2 border-t border-border text-[0.75rem] whitespace-nowrap text-muted min-[400px]:gap-3 min-[400px]:text-sm md:hidden`}>
           <a href="#features" className="hover:text-text">
             {l.nav.features}
           </a>

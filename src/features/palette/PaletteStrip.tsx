@@ -37,16 +37,17 @@ export function PaletteStrip({ inline = false }: { inline?: boolean }) {
 
   if (!usage) return null
   return (
-    <div data-shot="palette" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-      <div className={`flex gap-1 ${inline ? 'flex-wrap items-baseline gap-x-3' : 'flex-col'}`}>
-        <span className="text-muted">{a.palette}</span>
+    <div data-shot="palette" className={`flex flex-wrap gap-x-4 ${inline ? 'items-center gap-y-2 text-xs' : 'flex-col gap-y-2 text-sm'}`}>
+      {/* в настройках (не inline) — крупнее: заголовок как у «Темы» и «Оттенка», плашки больше (владелец 21.12.2026) */}
+      <div className="flex flex-wrap items-baseline gap-1 gap-x-3">
+        <span className={inline ? 'text-muted' : 'text-base font-semibold'}>{a.palette}</span>
         {anyLocked && (
           <Link to="/settings#plan" className="flex items-center gap-1 font-semibold text-primary hover:underline">
             {a.paletteLocked}
           </Link>
         )}
       </div>
-      <div role="radiogroup" aria-label={a.palette} onKeyDown={radioKeys} className="flex flex-wrap gap-1.5">
+      <div role="radiogroup" aria-label={a.palette} onKeyDown={radioKeys} className={`flex flex-wrap ${inline ? 'gap-1.5' : 'gap-2'}`}>
         {PALETTES.map((p) => {
           const active = p === current
           const locked = !canUsePalette(p, plan)
@@ -73,8 +74,8 @@ export function PaletteStrip({ inline = false }: { inline?: boolean }) {
                 </svg>
               )}
               <span className={`flex gap-1 ${locked ? 'opacity-45' : ''}`}>
-                <span className="num flex size-6 items-center justify-center rounded bg-profit/15 text-xs font-bold text-profit">W</span>
-                <span className="num flex size-6 items-center justify-center rounded bg-loss/15 text-xs font-bold text-loss">L</span>
+                <span className={`num flex items-center justify-center rounded bg-profit/15 font-bold text-profit ${inline ? 'size-6 text-xs' : 'size-8 text-sm'}`}>W</span>
+                <span className={`num flex items-center justify-center rounded bg-loss/15 font-bold text-loss ${inline ? 'size-6 text-xs' : 'size-8 text-sm'}`}>L</span>
               </span>
             </button>
           )
