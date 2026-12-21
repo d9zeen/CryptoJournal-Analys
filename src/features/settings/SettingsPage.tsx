@@ -170,10 +170,11 @@ function AppearanceCard() {
   const lang = useLang()
   return (
     <Card>
-      <h2 className="mb-1 font-medium">{a.title}</h2>
-      <p className="mb-4 text-sm text-muted">{a.hint}</p>
+      <h2 className="mb-1 text-lg font-semibold">{a.title}</h2>
+      <p className="mb-5 text-sm text-muted">{a.hint}</p>
       <div className="grid gap-5 md:grid-cols-2">
         <Segmented<Theme>
+          size="lg"
           label={a.theme}
           value={theme}
           onChange={setTheme}
@@ -182,7 +183,7 @@ function AppearanceCard() {
             { value: 'dark', label: a.dark },
           ]}
         />
-        <Segmented<Lang> label={t.lang.label} value={lang} onChange={setLang} options={LANGS.map((l) => ({ value: l, label: t.lang.names[l] }))} />
+        <Segmented<Lang> size="lg" label={t.lang.label} value={lang} onChange={setLang} options={LANGS.map((l) => ({ value: l, label: t.lang.names[l] }))} />
       </div>
       <div className="mt-5">
         <ThemeVariants />
@@ -203,8 +204,8 @@ function HideAmountsRow() {
   return (
     <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
       <div className="min-w-0">
-        <div className="text-sm font-medium">{o.hideTitle}</div>
-        <p className="mt-0.5 max-w-[70ch] text-xs text-muted">{o.hideHint}</p>
+        <div className="text-base font-semibold">{o.hideTitle}</div>
+        <p className="mt-1 max-w-[70ch] text-sm text-muted">{o.hideHint}</p>
       </div>
       <Switch checked={hidden} onChange={setAmountsHidden} label={<span className="sr-only">{o.hideTitle}</span>} />
     </div>
@@ -218,8 +219,8 @@ function PlanNudgeRow() {
   return (
     <div data-nudge-setting className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
       <div className="min-w-0">
-        <div className="text-sm font-medium">{a.nudgeTitle}</div>
-        <p className="mt-0.5 max-w-[70ch] text-xs text-muted">{a.nudgeHint}</p>
+        <div className="text-base font-semibold">{a.nudgeTitle}</div>
+        <p className="mt-1 max-w-[70ch] text-sm text-muted">{a.nudgeHint}</p>
       </div>
       <Switch checked={!off} onChange={(v) => setPlanNudgeOff(!v)} label={<span className="sr-only">{a.nudgeTitle}</span>} />
     </div>

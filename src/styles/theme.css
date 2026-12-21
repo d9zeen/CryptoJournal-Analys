@@ -18,6 +18,11 @@
 
 @theme static {
   /* Шрифты: font-sans — текст и цифры (класс num), font-display — только логотип, font-mono — символы живого глаза в логотипе (components/EyeMark) */
+  /* Размер текста (владелец 21.12.2026, вариант B: «читать невозможно»): весь мелкий текст на 1px крупнее — подписи 13px, обычный 15px */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.35;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.45;
   --font-sans: 'Manrope Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   /* Unbounded — только логотип; заголовки страниц — обычный Manrope (широкий «крипто»-шрифт везде выглядел шаблонно) */
   --font-display: 'Unbounded Variable', 'Manrope Variable', ui-sans-serif, system-ui, sans-serif;
@@ -32,7 +37,7 @@
   /* Текст */
   /* тёмная тема: основной текст мягкий светлый, не чисто белый — не «режет» на графите (07.11.2026) */
   --color-text: #e8e6e1;
-  --color-muted: #c0bdb6;   /* подписи: тёплый светло-серый, контраст ≥ 8:1 на всех поверхностях */
+  --color-muted: #d6d4ce;   /* подписи: было #c0bdb6, темнее / светлее к тексту (владелец 21.12.2026: «серый читать невозможно») */
 
   /* Акценты */
   --color-primary: #8d78ff;       /* фиолетовый: кнопки, ссылки */
@@ -216,7 +221,7 @@
   --color-surface-2: #e6dfcf;
   --color-border: #d9d1bf;
   --color-text: #1f1b14;
-  --color-muted: #5a5346;         /* подписи: контраст ≥ 5.7:1 на всех поверхностях (WCAG AA) */
+  --color-muted: #3a342a;   /* подписи: было #5a5346, темнее / светлее к тексту (владелец 21.12.2026: «серый читать невозможно») */
   --color-primary: #5b45e6;       /* тот же фиолетовый, на тон темнее — текст-ссылки ≥ 4.5:1 на светлом фоне */
   --color-primary-hover: #4c36d6;
   --color-on-primary: #ffffff;
@@ -289,7 +294,7 @@
   --color-surface-2: #27292e;
   --color-border: #33353b;
   --color-text: #e8e6e1;
-  --color-muted: #c0bdb6;
+  --color-muted: #d6d4ce;   /* было #c0bdb6 (21.12.2026) */
   --color-primary: #8d78ff;
   --color-on-primary: #ffffff;
 }
@@ -301,7 +306,7 @@
   --color-surface-2: #eceff5;
   --color-border: #dfe3ec;
   --color-text: #121826;
-  --color-muted: #525d70;
+  --color-muted: #2f3747;   /* было #525d70 (21.12.2026) */
   --color-primary: #5b45e6;
   --color-primary-hover: #4c36d6;
   --color-on-primary: #ffffff;
@@ -319,7 +324,7 @@
   --color-surface-2: #dde2d8;
   --color-border: #cfd6c8;
   --color-text: #161b14;
-  --color-muted: #4d5648;
+  --color-muted: #2f362b;   /* было #4d5648 (21.12.2026) */
   --color-primary: #5b45e6;
   --color-primary-hover: #4c36d6;
   --color-on-primary: #ffffff;
@@ -337,7 +342,7 @@
   --color-surface-2: #1d2130;
   --color-border: #272c3d;
   --color-text: #e7e9f0;
-  --color-muted: #a6acbd;
+  --color-muted: #caced9;   /* было #a6acbd (21.12.2026) */
   --color-primary: #9585ff;
   --color-primary-hover: #a89bff;
   --color-on-primary: #0e1016;
@@ -353,7 +358,7 @@
   --color-surface-2: #151518;
   --color-border: #232327;
   --color-text: #ededef;
-  --color-muted: #a1a1a8;
+  --color-muted: #cbcbcf;   /* было #a1a1a8 (21.12.2026) */
   --color-primary: #8d78ff;
   --color-primary-hover: #a291ff;
   --color-on-primary: #000000;
@@ -906,6 +911,10 @@
   /* Переносы (аудит 18.11.2026): последнее слово абзаца не остаётся одно на строке, заголовки — ровными строками */
   p {
     text-wrap: pretty;
+  }
+  /* Серые подписи — полужирные (владелец 21.12.2026, вариант B): тонкий серый плохо читается. В base — поэтому font-semibold / font-bold у элемента всё равно главнее */
+  .text-muted {
+    font-weight: 500;
   }
   h1,
   h2,
