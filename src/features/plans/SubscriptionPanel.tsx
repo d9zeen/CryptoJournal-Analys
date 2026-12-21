@@ -22,7 +22,7 @@ export function SubscriptionPanel() {
   const { data: payments = [] } = usePayments()
   const [order, setOrder] = useState<{ plan: PlanInfo; months: Months } | null>(null)
   // ?pay=pro_plus (плашка «тариф заканчивается») — сразу окно «Купить» с этим тарифом
-  // (адрес чистим, вкладку #plan оставляем — иначе настройки откроют «Обзор» и окно пропадёт)
+  // (адрес чистим, #plan оставляем — иначе откроется «Торговля» и окно пропадёт)
   const { search } = useLocation()
   const navigate = useNavigate()
   const asked = new URLSearchParams(search).get('pay')
@@ -37,7 +37,7 @@ export function SubscriptionPanel() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h2 className="text-lg font-semibold">{t.settings.tabs.plan}</h2>
+      <h2 className="text-lg font-semibold">{t.settings.planTitle}</h2>
 
       <PlanCards app={{ current: plan, term, onBuy: (pl, months) => setOrder({ plan: pl, months }) }} />
 

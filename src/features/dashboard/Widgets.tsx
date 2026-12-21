@@ -485,7 +485,7 @@ function signedPercent(fraction: number): string {
 const FORM_N = 10
 
 /** Последние 10 сделок буквами W / L, как форма команды (выбор владельца 07.11.2026): победа — цветом «плюса» (--color-up), поражение — «минуса» (--color-down) */
-function FormPanel({ trades }: { trades: { pnl: number }[] }) {
+function FormPanel({ trades }: { trades: { pnl: number; even?: boolean }[] }) {
   const t = useT()
   const f = t.dashboard.kpi.form
   const form = useMemo(() => recentForm(trades, FORM_N), [trades])

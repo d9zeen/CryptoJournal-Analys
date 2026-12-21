@@ -61,6 +61,10 @@ test.describe('страница не шире окна', () => {
       await page.goto('settings#lists')
       await expect(page.locator('[data-lists]')).toBeVisible()
       await fits(page, `Списки ${width}`)
+      // редактор списка — тоже
+      const edit = page.getByRole('button', { name: /^Изменить/ })
+      while (await edit.count()) await edit.first().click() // нажатая становится «Готово»
+      await fits(page, `Списки, редактор ${width}`)
     }
   })
 

@@ -7,6 +7,7 @@ import { RollNumber } from '@/components/RollNumber'
 import { TradesSkeleton } from '@/components/Skeleton'
 import { useArrivals } from '@/lib/arrivals'
 import { UpgradeLine } from '@/components/UpgradeLine'
+import { RuleBadge } from './RuleBadge'
 import { useBulkDelete, useBulkSetSetup, useTrades } from './api'
 import { applyFilters, durationMs, EMPTY_FILTERS, fromParams, hasActiveFilters, hiddenFiltersCount, marketTabOf, sortTrades, toParams, type MarketTab, type Sort, type SortKey, type TradeFilters } from './filters'
 import { MarketTabs } from './MarketTabs'
@@ -19,7 +20,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Alert } from '@/components/ui/Alert'
 import { EXCHANGES, exchangeName } from '@/lib/exchanges'
-import { formatDateTime, formatDuration, formatPnl, formatPrice, formatR, formatUsd, pnlClass } from '@/lib/format'
+import { formatDateTime, formatDuration, formatPnl, formatPrice, formatR, formatUsd, pnlClass, tradePnlClass } from '@/lib/format'
 import { dbErrorMessage } from '@/lib/errors'
 import type { TradeWithTags } from '@/types/db'
 import { useMediaQuery } from '@/lib/useMediaQuery'
@@ -347,6 +348,7 @@ export function TradesPage() {
                             {tr.title ? <span className="line-clamp-2 max-w-80 font-sans">{tr.title}</span> : <CoinChip symbol={tr.symbol} className="font-sans" />}
                           </Link>
                           <ShotsBadge trade={tr} />
+                          <span className="ml-1.5"><RuleBadge trade={tr} /></span>
                         </Grow>
                       </td>
                       {multiExchange && (
@@ -376,7 +378,7 @@ export function TradesPage() {
                           <span className="block truncate whitespace-nowrap">{tr.setup_id ? setupName.get(tr.setup_id) : '—'}</span>
                         </Grow>
                       </td>
-                      <td data-pnl className={`num whitespace-nowrap px-4 py-3 text-right font-semibold ${pnlClass(tr.pnl)}`}>
+                      <td data-pnl className={`num whitespace-nowrap px-4 py-3 text-right font-semibold ${tradePnlClass(tr)}`}>
                         <Grow open={fresh.has(tr.id)}>{formatPnl(tr.pnl)}</Grow>
                       </td>
                       <td className={`num whitespace-nowrap px-4 py-3 text-right ${pnlClass(tr.r_multiple)}`}>
@@ -632,10 +634,12 @@ function TradeCard({
               <ShotsBadge trade={tr} />
               {tr.exit_at === null && <OpenBadge />}
             </div>
-            <span className={`num shrink-0 font-semibold ${pnlClass(tr.pnl)}`}>{formatPnl(tr.pnl)}</span>
+            <span className={`num shrink-0 font-semibold ${tradePnlClass(tr)}`}>{formatPnl(tr.pnl)}</span>
           </div>
           <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted">
-            <span>{caption}</span>
+            <span className="min-w-0">
+              {caption} <RuleBadge trade={tr} />
+            </span>
             <span className={`num ${pnlClass(tr.r_multiple)}`}>{formatR(tr.r_multiple)}</span>
           </div>
         </Link>

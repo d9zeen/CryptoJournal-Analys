@@ -6,6 +6,7 @@
  */
 import type { TradeWithTags } from '@/types/db'
 import type { MarketType, Side } from '@/lib/calc/trade'
+import { outcomeOf } from '@/lib/calc/stats'
 
 /** Вкладки рынка над списком (владелец 09.12.2026: «фьючи, опционы, спот»): фьючерсы = USDT-фьючерсы + Coin-M */
 export type MarketTab = '' | 'futures' | 'option' | 'spot' | 'prediction'
@@ -37,7 +38,7 @@ export function applyFilters(trades: TradeWithTags[], f: TradeFilters): TradeWit
       (!f.market || marketTabOf(tr.market_type) === f.market) &&
       (!f.exchange || tr.exchange === f.exchange) &&
       (!f.side || tr.side === f.side) &&
-      (!f.result || (pnl !== null && (f.result === 'win' ? pnl > 0 : pnl < 0))) &&
+      (!f.result || (pnl !== null && outcomeOf({ pnl, even: tr.even }) === f.result)) &&
       (!f.status || (f.status === 'open' ? tr.exit_at === null : tr.exit_at !== null)) &&
       (!f.setupId || tr.setup_id === f.setupId) &&
       (!f.tagId || tr.trade_mistakes.some((m) => m.tag_id === f.tagId)) &&

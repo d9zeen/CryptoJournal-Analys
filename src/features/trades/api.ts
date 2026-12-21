@@ -1,11 +1,11 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/features/auth/AuthProvider'
 import type { TradeInput, TradeScreenshot, TradeWithTags } from '@/types/db'
 import { deleteScreenshots, uploadScreenshot } from './screenshot'
 import { useProfile } from '@/features/settings/api'
-import { riskPerTradeUsd, withAssumedR } from '@/lib/calc/tradingSettings'
+import { riskPerTradeUsd, riskRules, withAssumedR, withEven, type RiskRules } from '@/lib/calc/tradingSettings'
 
 const SELECT = '*, trade_mistakes(tag_id), trade_screenshots(id, trade_id, path, sort_order, created_at)'
 
@@ -46,11 +46,23 @@ export function useRiskPerTrade(): number | null {
   return profile ? riskPerTradeUsd(profile) : null
 }
 
+/** Правила риска из «Настройки → Торговля» (0039): что считать нарушением */
+export function useRiskRules(): RiskRules {
+  const { data: profile } = useProfile()
+  return useMemo(() => riskRules(profile), [profile])
+}
+
+/** Порог безубытка из «Настройки → Торговля» (0039), $: такие сделки — ни плюс, ни минус (even) */
+function useBreakeven(): number | null {
+  return useProfile().data?.breakeven_usd ?? null
+}
+
 /** Сделки за период (по дате входа). Остальные фильтры — на клиенте. */
 export function useTrades(range: DateRange, enabled = true) {
   const { user } = useAuth()
   const risk = useRiskPerTrade()
-  const select = useCallback((rows: TradeWithTags[]) => withAssumedR(rows, risk), [risk])
+  const be = useBreakeven()
+  const select = useCallback((rows: TradeWithTags[]) => withEven(withAssumedR(rows, risk), be), [risk, be])
   return useQuery({
     queryKey: ['trades', user?.id, range.from, range.to],
     enabled: Boolean(user) && enabled,
@@ -65,7 +77,8 @@ export function useTrades(range: DateRange, enabled = true) {
 export function useTrade(id: string | undefined) {
   const { user } = useAuth()
   const risk = useRiskPerTrade()
-  const select = useCallback((row: TradeWithTags | null) => (row ? withAssumedR([row], risk)[0] : row), [risk])
+  const be = useBreakeven()
+  const select = useCallback((row: TradeWithTags | null) => (row ? withEven(withAssumedR([row], risk), be)[0] : row), [risk, be])
   return useQuery({
     select,
     queryKey: ['trade', id],

@@ -16,6 +16,7 @@ import {
   avgMistakeLoss,
   type StatTrade,
 } from './stats'
+import { recentForm } from './stats'
 import { zonedParts } from '@/lib/tz'
 
 let seq = 0
@@ -296,5 +297,25 @@ describe('«Разбор»: время суток, плечо, итого, со�
     expect(sortGroups(g, 'winrate').map((x) => x.key)).toEqual([21, 3, 12])
     expect(sortGroups(g, 'count').map((x) => x.key)).toEqual([3, 12, 21])
     expect(sortGroups(g, 'loss').map((x) => x.key)).toEqual([3, 12, 21])
+  })
+})
+
+describe('безубыток (0039): even — ни плюс, ни минус', () => {
+  const closed = closedTrades([tr({ pnl: 100, setup_id: 's' }), tr({ pnl: 4, even: true, setup_id: 's' }), tr({ pnl: -3, even: true, setup_id: 's' }), tr({ pnl: -50, setup_id: 's' })])
+  it('винрейт и Profit Factor — без них в плюсах и минусах, итог — сумма всех сделок', () => {
+    const s = summarize(closed)
+    expect(s.wins).toBe(1)
+    expect(s.losses).toBe(1)
+    expect(s.totalPnl).toBeCloseTo(51)
+    expect(s.profitFactor).toBe(2)
+    expect(s.avgWin).toBe(100)
+    expect(s.avgLoss === null ? null : Math.abs(s.avgLoss)).toBe(50)
+  })
+  it('таблицы «Разбора» и форма последних сделок', () => {
+    const g = groupTotal(closed)
+    expect(g.wins).toBe(1)
+    expect(g.lossSum).toBe(-50)
+    expect(g.pnl).toBeCloseTo(51)
+    expect(recentForm([{ pnl: 100 }, { pnl: 4, even: true }, { pnl: -50 }], 10).items).toEqual(['win', 'even', 'loss'])
   })
 })

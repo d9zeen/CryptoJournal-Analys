@@ -972,6 +972,13 @@
   }
 }
 
+/* «Настройки» на большом мониторе (2560px): блоки, поля и текст крупнее — иначе страница мельчит (владелец 21.12.2026) */
+@media (min-width: 2200px) {
+  .settings-body {
+    zoom: 1.22;
+  }
+}
+
 /* кривая превью на главной (landing/LandingEquity, SVG без Recharts): точка итога щёлкает, подпись проявляется — как у EquityChart */
 .eq-draw .eq-end circle {
   transform-box: fill-box;

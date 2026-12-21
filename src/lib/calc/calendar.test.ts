@@ -140,7 +140,8 @@ describe('monthPairs', () => {
     expect(r.current).toEqual({ n: 2, win: false })
     expect(r.bestWin).toBe(3)
     expect(r.worstLoss).toBe(2)
-    expect(r.recent).toEqual([1, 2, 3, -1, 0, -2, -3])
+    expect(r.recent.map((x) => x.pnl)).toEqual([1, 2, 3, -1, 0, -2, -3])
+    expect(r.recent.map((x) => x.outcome)).toEqual(['win', 'win', 'win', 'loss', 'even', 'loss', 'loss'])
   })
   it('последние N сделок, пустой месяц', () => {
     const many = Array.from({ length: 14 }, (_, i) => tr(String(i + 1).padStart(2, '0'), i % 2 ? 1 : -1))

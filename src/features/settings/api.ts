@@ -21,6 +21,7 @@ export type ProfilePatch = Partial<
     Profile,
     | 'display_name' | 'timezone' | 'starting_balance' | 'palette'
     | 'risk_unit' | 'risk_per_trade' | 'daily_loss_limit' | 'fee_maker' | 'fee_taker' | 'fee_entry' | 'fee_exit' | 'default_exchange' | 'default_leverage'
+    | 'breakeven_usd' | 'max_loss_per_trade' | 'max_leverage' | 'default_stop_pct' | 'default_take_pct'
   >
 >
 
@@ -33,6 +34,23 @@ export function useUpdateProfile() {
       if (error) throw error
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['profile'] }),
+  })
+}
+
+/** Комиссия из настроек к старым сделкам, где её нет (0039); dry = true — только посчитать. Возвращает число сделок */
+export function useApplyDefaultFees() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (dry: boolean) => {
+      const { data, error } = await supabase.rpc('apply_default_fees', { p_dry: dry })
+      if (error) throw error
+      return Number(data)
+    },
+    onSuccess: (_n, dry) => {
+      if (dry) return
+      void qc.invalidateQueries({ queryKey: ['trades'] })
+      void qc.invalidateQueries({ queryKey: ['trade'] })
+    },
   })
 }
 

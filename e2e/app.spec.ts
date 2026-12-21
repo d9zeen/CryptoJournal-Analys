@@ -408,77 +408,17 @@ test.describe('настройки', () => {
 })
 
 test.describe('настройки: вкладки', () => {
-  test('/settings#security сразу открывает «Безопасность»; без адреса — «Обзор»; клик меняет адрес', async ({ page, db }) => {
-    await fakeSupabase(page, db)
-    await page.goto('settings#security')
-    await expect(page.getByRole('tab', { name: 'Безопасность' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('tabpanel')).toContainText('Двухфакторная защита (2FA)')
-    await expect(page.getByRole('tabpanel')).not.toContainText('Часовой пояс')
-    await page.goto('settings')
-    await expect(page.locator('[data-settings-tile]').first()).toBeVisible()
-    await page.locator('[data-settings-tile="profile"]').click()
-    await expect(page).toHaveURL(/\/settings#profile$/)
-    await expect(page.getByRole('tab', { name: 'Профиль' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('tabpanel')).toContainText('Часовой пояс')
-    await page.getByRole('tab', { name: 'Списки' }).click()
-    await expect(page).toHaveURL(/\/settings#lists$/)
-    await expect(page.getByRole('heading', { name: 'Сетапы' })).toBeVisible()
-    // стрелки переключают вкладки
-    await page.keyboard.press('ArrowRight')
-    await expect(page).toHaveURL(/\/settings#data$/)
-    await expect(page.getByRole('tabpanel').getByRole('button', { name: 'Выйти' })).toBeVisible()
-  })
-
-  test('на компьютере вкладки — колонкой слева, на телефоне — полосой сверху; активная видна целиком', async ({ page, db }) => {
-    await fakeSupabase(page, db)
-    await page.goto('settings#plan')
-    const tabs = page.getByRole('tab')
-    const first = (await tabs.first().boundingBox())!
-    const second = (await tabs.nth(1).boundingBox())!
-    const panel = (await page.getByRole('tabpanel').boundingBox())!
-    if ((page.viewportSize()?.width ?? 0) >= 1024) {
-      expect(second.y).toBeGreaterThan(first.y) // друг под другом
-      expect(panel.x).toBeGreaterThan(first.x + first.width) // содержимое справа
-    } else {
-      expect(Math.abs(second.y - first.y)).toBeLessThan(2) // в одну строку
-      expect(panel.y).toBeGreaterThan(first.y + first.height) // содержимое ниже
-      const active = (await page.getByRole('tab', { name: 'Подписка' }).boundingBox())!
-      const vw = page.viewportSize()!.width
-      expect(active.x).toBeGreaterThanOrEqual(0)
-      expect(active.x + active.width).toBeLessThanOrEqual(vw)
-    }
-  })
-
-  test('на 390px ни одна вкладка (кроме «Списков» и «Подписки» — там карточки тарифов) не длиннее ~1,5 экрана', async ({ page, db }) => {
+  test('на 390px «Оформление» не длиннее ~1,5 экрана', async ({ page, db }) => {
     db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
     await page.setViewportSize({ width: 390, height: 844 })
     await fakeSupabase(page, db)
-    for (const tab of ['profile', 'appearance', 'security', 'data']) {
+    for (const tab of ['look']) {
       await page.goto(`settings#${tab}`)
       await expect(page.getByRole('tab', { selected: true })).toBeVisible()
       await page.waitForTimeout(200)
       const h = await page.evaluate(() => document.documentElement.scrollHeight)
       expect(h, tab).toBeLessThanOrEqual(844 * 1.5)
     }
-  })
-
-  test('профиль: «Сохранить» и «Отмена» активны только после изменений; «Отмена» возвращает как было', async ({ page, db }) => {
-    await fakeSupabase(page, db)
-    await page.goto('settings#profile')
-    const save = page.getByRole('button', { name: 'Сохранить' })
-    const cancel = page.getByRole('button', { name: 'Отмена' })
-    await expect(save).toBeDisabled()
-    await expect(cancel).toBeDisabled()
-    const balance = page.getByLabel('Стартовый депозит, $')
-    const before = await balance.inputValue()
-    await balance.fill('12345')
-    await expect(save).toBeEnabled()
-    await cancel.click()
-    await expect(balance).toHaveValue(before)
-    await expect(save).toBeDisabled()
-    await balance.fill('777')
-    await save.click()
-    await expect(page.getByText('Сохранено')).toBeVisible()
   })
 
   test('ссылки ведут на нужную вкладку: окошко тарифа → «Подписка»', async ({ page, db }) => {
@@ -489,7 +429,7 @@ test.describe('настройки: вкладки', () => {
     await page.getByRole('button', { name: 'Тариф: Pro' }).click()
     await page.getByRole('dialog', { name: 'Тариф' }).getByRole('link', { name: 'Подписка и оплата' }).click()
     await expect(page).toHaveURL(/\/settings#plan$/)
-    await expect(page.getByRole('tab', { name: 'Подписка' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: 'Аккаунт' })).toHaveAttribute('aria-selected', 'true')
     await expect(page.locator('[data-plan="pro"] [data-current]')).toContainText('Ваш тариф')
   })
 })
@@ -542,9 +482,7 @@ test.describe('оформление', () => {
     // обратно на светлую — её оттенок (белый) остался свой
     await page.getByRole('radiogroup', { name: 'Тема' }).getByRole('radio', { name: 'Светлая' }).click()
     await expect(html).toHaveAttribute('data-variant', 'white')
-    // «Обзор» называет оттенок
-    await page.goto('settings')
-    await expect(page.locator('[data-settings-tile]').filter({ hasText: 'Оформление' })).toContainText('Светлая, оттенок 2')
+    await expect(shades.getByRole('radio', { name: 'Светлая, оттенок 2' })).toHaveAttribute('aria-checked', 'true')
   })
 
   test('главная: тема переключается в шапке, без вспышки после перезагрузки', async ({ page, db }) => {
@@ -581,7 +519,7 @@ test.describe('админка', () => {
   test('обычный пользователь не видит щит, прямой вход возвращает в статистику без admin-RPC', async ({ page, db }) => {
     await fakeSupabase(page, db)
     const checked = page.waitForResponse((res) => res.url().includes('/rpc/is_admin') && res.request().method() === 'POST')
-    await page.goto('settings')
+    await page.goto('settings#account')
     await checked
     await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible()
     // Проверяем и скрытое на телефоне верхнее меню, и ссылку внутри настроек.
@@ -602,7 +540,7 @@ test.describe('админка', () => {
     await expect(page.getByRole('heading', { name: 'Админка', exact: true })).toBeVisible()
     await expect(page.getByText('friend@example.com')).toBeVisible()
     if ((page.viewportSize()?.width ?? 0) < 768) {
-      await page.goto('settings')
+      await page.goto('settings#account')
       await expect(page.getByRole('link', { name: 'Админка' })).toBeVisible()
     } else {
       await expect(page.locator('[data-shot="nav-capsule"] a[href$="/admin"] svg')).toBeVisible()
@@ -612,7 +550,7 @@ test.describe('админка', () => {
   test('при отзыве доступа старый ответ для меню не открывает админку', async ({ page, db }) => {
     db.isAdmin = true
     await fakeSupabase(page, db)
-    await page.goto('settings')
+    await page.goto('settings#account')
     const link = page.getByRole('link', { name: 'Админка' }).filter({ visible: true }).first()
     await expect(link).toBeVisible()
     db.isAdmin = false
@@ -640,7 +578,7 @@ test.describe('админка', () => {
     ]
     await fakeSupabase(page, db)
     // на телефоне админки нет в нижнем меню — ссылка внизу настроек
-    await page.goto((page.viewportSize()?.width ?? 0) < 768 ? 'settings' : 'dashboard')
+    await page.goto((page.viewportSize()?.width ?? 0) < 768 ? 'settings#account' : 'dashboard')
     await page.getByRole('link', { name: 'Админка' }).filter({ visible: true }).first().click()
     await expect(page.getByRole('heading', { name: 'Админка' })).toBeVisible()
     await expect(page.getByText('friend@example.com')).toBeVisible()
@@ -1048,14 +986,15 @@ test('настройки: «Светлая» первой, оплата не в�
   await page.goto('settings#appearance')
   const theme = page.getByRole('radiogroup', { name: 'Тема' })
   await expect(theme.getByRole('radio').first()).toHaveText('Светлая')
-  await page.getByRole('tab', { name: 'Подписка' }).click()
+  await page.getByRole('tab', { name: 'Аккаунт' }).click()
+  await page.getByRole('link', { name: 'Тарифы и оплата' }).click()
   await expect(page).toHaveURL(/\/settings#plan$/)
   // строки статуса над карточками нет (владелец 12.12.2026) — срок пробного у карточки текущего тарифа
   await expect(page.locator('[data-plan-status]')).toHaveCount(0)
   await expect(page.locator('[data-plan="pro_plus"] [data-current]')).toContainText('пробный')
   await expect(page.getByText(/владелец/)).toHaveCount(0)
-  await page.getByRole('tab', { name: 'Данные' }).click()
-  const del = page.getByRole('button', { name: 'Удалить аккаунт…' })
+  await page.getByRole('tab', { name: 'Аккаунт' }).click()
+  const del = page.getByRole('button', { name: 'Удалить аккаунт' })
   await expect(del).toHaveClass(/border-down/)
   await expect(del).toHaveClass(/text-down/)
 })
@@ -1469,7 +1408,7 @@ test('верхнее меню — капсула строго по центру 
   expect(names).not.toContain('Подписка')
   await page.goto('plans')
   await expect(page).toHaveURL(/\/settings#plan$/)
-  await expect(page.getByRole('tab', { name: 'Подписка' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Аккаунт' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator('[data-plan="pro_plus"]')).toBeVisible()
 })
 

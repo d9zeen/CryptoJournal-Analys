@@ -85,6 +85,56 @@ select pg_temp.check((select risk_per_trade from profiles where id = 'bbbbbbbb-0
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
 update profiles set risk_unit = 'pct', risk_per_trade = null, daily_loss_limit = null, fee_maker = null, fee_taker = null, fee_entry = 'taker', fee_exit = 'taker', default_exchange = null, default_leverage = null;
+-- 0039: правила риска, безубыток, стоп и тейк — свои менять можно, мусор — нет
+update profiles set breakeven_usd = 5, max_loss_per_trade = 2, max_leverage = 10, default_stop_pct = 2, default_take_pct = 4;
+select pg_temp.check((select breakeven_usd = 5 and max_loss_per_trade = 2 and max_leverage = 10 and default_stop_pct = 2 and default_take_pct = 4 from profiles), '0039: A сохраняет правила риска и стоп / тейк');
+select pg_temp.expect_error($$update profiles set max_loss_per_trade = 150$$, 'profiles_max_loss_pct_range');
+select pg_temp.expect_error($$update profiles set breakeven_usd = -1$$, 'check constraint');
+select pg_temp.expect_error($$update profiles set max_leverage = 0$$, 'check constraint');
+select pg_temp.expect_error($$update profiles set default_stop_pct = 100$$, 'check constraint');
+select pg_temp.expect_error($$update profiles set default_take_pct = 0$$, 'check constraint');
+select pg_temp.check(true, '0039: неверные значения отклоняются');
+update profiles set breakeven_usd = 9 where id = 'bbbbbbbb-0000-0000-0000-000000000002';
+reset role;
+select pg_temp.check((select breakeven_usd from profiles where id = 'bbbbbbbb-0000-0000-0000-000000000002') is null, '0039: A не меняет правила B');
+set role authenticated;
+update profiles set breakeven_usd = null, max_loss_per_trade = null, max_leverage = null, default_stop_pct = null, default_take_pct = null;
+
+-- 0039: комиссия к старым сделкам — всё в savepoint, данные теста не меняются
+begin;
+select pg_temp.check((select apply_default_fees(false)) = 0, '0039: ставки не заданы — ничего не меняем');
+update profiles set fee_maker = 0.02, fee_taker = 0.05, fee_entry = 'taker', fee_exit = 'taker';
+reset role;
+insert into trades (id, user_id, exchange, symbol, side, entry_at, exit_at, entry_price, exit_price, size_usd, fee, pnl, pnl_manual, stop_loss, r_multiple, source, market_type) values
+  -- лонг 100 → 110 на 1000 $: +100 $, стоп 95 (риск 50 $)
+  ('cccccccc-0039-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'AUSDT', 'long',  now() - interval '1 day', now(), 100, 110, 1000, 0, 100, false, 95, 2, 'manual', 'linear'),
+  -- шорт 100 → 90 из файла: +100 $
+  ('cccccccc-0039-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'BUSDT', 'short', now() - interval '1 day', now(), 100, 90, 1000, 0, 100, false, null, null, 'import', 'linear'),
+  -- комиссия уже есть
+  ('cccccccc-0039-0000-0000-000000000003', 'aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'CUSDT', 'long',  now() - interval '1 day', now(), 100, 110, 1000, 2, 98, false, null, null, 'manual', 'linear'),
+  -- комиссия уже вычтена из PnL (в файле колонки комиссии не было)
+  ('cccccccc-0039-0000-0000-000000000004', 'aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'DUSDT', 'long',  now() - interval '1 day', now(), 100, 110, 1000, 0, 98.9, false, null, null, 'import', 'linear'),
+  -- PnL поправлен руками
+  ('cccccccc-0039-0000-0000-000000000005', 'aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'EUSDT', 'long',  now() - interval '1 day', now(), 100, 110, 1000, 0, 100, true, null, null, 'manual', 'linear'),
+  -- открытая
+  ('cccccccc-0039-0000-0000-000000000006', 'aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'FUSDT', 'long',  now() - interval '1 day', null, 100, null, 1000, 0, null, false, null, null, 'manual', 'linear'),
+  -- чужая
+  ('cccccccc-0039-0000-0000-000000000007', 'bbbbbbbb-0000-0000-0000-000000000002', 'okx', 'GUSDT', 'long',  now() - interval '1 day', now(), 100, 110, 1000, 0, 100, false, null, null, 'manual', 'linear');
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+select apply_default_fees(true) as dry_n \gset
+select pg_temp.check((select fee = 0 and pnl = 100 from trades where id = 'cccccccc-0039-0000-0000-000000000001'), '0039: подсчёт ничего не меняет');
+select pg_temp.check((select apply_default_fees(false)) = :dry_n and :dry_n >= 2, '0039: меняем ровно столько, сколько посчитали');
+select pg_temp.check((select fee = 1 and pnl = 99 and r_multiple = 1.98 from trades where id = 'cccccccc-0039-0000-0000-000000000001'), '0039: комиссия, PnL и R пересчитаны');
+select pg_temp.check((select fee = 1 and pnl = 99 and r_multiple is null from trades where id = 'cccccccc-0039-0000-0000-000000000002'), '0039: шорт из файла — тоже');
+select pg_temp.check((select bool_and((fee, pnl) in ((2, 98), (0, 98.9), (0, 100))) from trades where id in
+  ('cccccccc-0039-0000-0000-000000000003', 'cccccccc-0039-0000-0000-000000000004', 'cccccccc-0039-0000-0000-000000000005')), '0039: где комиссия есть, уже вычтена или PnL руками — не трогаем');
+select pg_temp.check((select apply_default_fees(false)) = 0, '0039: второй раз комиссия не вычитается');
+reset role;
+select pg_temp.check((select fee = 0 and pnl = 100 from trades where id = 'cccccccc-0039-0000-0000-000000000007'), '0039: чужая сделка не изменилась');
+rollback;
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
 -- Палитра (0015): на Basic — три бесплатные, остальные под замком
 select pg_temp.expect_error($$update profiles set palette = 'cyan_wine'$$, 'PALETTE_NEEDS_PRO');
 select pg_temp.check(true, 'на Basic платную палитру выбрать нельзя');

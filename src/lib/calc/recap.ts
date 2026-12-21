@@ -4,7 +4,7 @@
  * Показывается только на сайте; Basic видит итог и одну ошибку, остальное — Pro / Pro Plus.
  */
 import type { Side } from './trade'
-import { bySetup, bySide, bySymbol, byEmotion, pnlByDay, summarize, topMistakes, type ClosedTrade, type DayPnl, type Group, type Summary } from './stats'
+import { bySetup, bySide, bySymbol, byEmotion, outcomeOf, pnlByDay, summarize, topMistakes, type ClosedTrade, type DayPnl, type Group, type Summary } from './stats'
 import { zonedParts } from '@/lib/tz'
 
 /** Сделка выжимки: закрытая + был ли стоп (сделки без стопа считаем отдельно) */
@@ -33,11 +33,11 @@ export function lastFullMonth(today: string): string {
 export type Streak = { len: number; pnl: number }
 
 /** Самая длинная серия подряд в плюс (sign 1) или в минус (−1) по порядку закрытия; при равной длине — дороже / прибыльнее */
-export function longestStreak(closed: { pnl: number }[], sign: 1 | -1): Streak | null {
+export function longestStreak(closed: { pnl: number; even?: boolean }[], sign: 1 | -1): Streak | null {
   let best: Streak | null = null
   let cur: Streak = { len: 0, pnl: 0 }
   for (const t of closed) {
-    if (Math.sign(t.pnl) === sign) {
+    if (outcomeOf(t) === (sign === 1 ? 'win' : 'loss')) {
       cur = { len: cur.len + 1, pnl: cur.pnl + t.pnl }
       if (!best || cur.len > best.len || (cur.len === best.len && Math.abs(cur.pnl) > Math.abs(best.pnl))) best = cur
     } else cur = { len: 0, pnl: 0 }
@@ -82,7 +82,7 @@ export type MonthRecap = {
   insight: RecapInsight | null
 }
 
-const lossOf = (list: { pnl: number }[]) => list.reduce((s, t) => s + Math.min(0, t.pnl), 0)
+const lossOf = (list: { pnl: number; even?: boolean }[]) => list.reduce((s, t) => s + (outcomeOf(t) === 'loss' ? t.pnl : 0), 0)
 
 /**
  * Итоги месяца. trades — все закрытые сделки (порядок не важен); берём месяц month и прошлый для сравнения.

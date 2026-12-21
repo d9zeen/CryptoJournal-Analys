@@ -29,6 +29,7 @@ import { Skeleton } from '@/components/Skeleton'
 import type { BrainTrade } from '@/components/fx/TradeBrain3D'
 import { useTrades } from '@/features/trades/api'
 import { useProfile } from '@/features/settings/api'
+import { outcomeOf } from '@/lib/calc/stats'
 import { coinIconUrl } from '@/features/portfolio/api'
 import { useCoinLooks } from '@/features/portfolio/coinIcons'
 import { diaryTrades } from '@/features/landing/diary/data'
@@ -155,6 +156,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
           symbol: tr.title || tr.symbol,
           side: tr.side === 'short' ? t.side.short : t.side.long,
           pnl: Number(tr.pnl),
+          even: tr.even,
           when: `${dayLabel(day)}, ${formatTimeIn(tr.exit_at!, tz)}`,
         }
       }),
@@ -167,7 +169,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
     const mine = spiral.filter((tr) => tr.label === coin)
     if (!mine.length) return null
     const pnl = mine.reduce((s, tr) => s + tr.pnl, 0)
-    return { n: mine.length, pnl, win: mine.filter((tr) => tr.pnl > 0).length / mine.length, icon: mine.find((tr) => tr.icon)?.icon ?? null }
+    return { n: mine.length, pnl, win: mine.filter((tr) => outcomeOf(tr) === 'win').length / mine.length, icon: mine.find((tr) => tr.icon)?.icon ?? null }
   }, [coin, spiral])
   const activeCoin = coinStats ? coin : null
 

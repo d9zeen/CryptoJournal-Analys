@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { fmt, useT } from '@/i18n'
 import { useList, useListMutations } from './api'
-import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Alert } from '@/components/ui/Alert'
 import { controlClass } from '@/components/ui/Field'
@@ -9,7 +8,7 @@ import { dbErrorMessage } from '@/lib/errors'
 import type { ListItem, ListKind } from '@/types/db'
 import { useConfirm } from '@/components/ui/useConfirm'
 
-/** Редактор личного списка: сетапы, теги ошибок, эмоции */
+/** Редактор личного списка: сетапы, теги ошибок, эмоции (внутри блока вкладки «Теги» — заголовок и рамка у блока) */
 export function ListEditor({ kind }: { kind: ListKind }) {
   const [confirmDialog, ask] = useConfirm()
   const t = useT()
@@ -28,12 +27,8 @@ export function ListEditor({ kind }: { kind: ListKind }) {
   }
 
   return (
-    <Card className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3">
       {confirmDialog}
-      <div>
-        <h2 className="font-medium">{t.settings.lists[kind]}</h2>
-        <p className="text-sm text-muted">{t.settings.lists[`${kind}Hint`]}</p>
-      </div>
       {error && <Alert tone="error">{error}</Alert>}
       {isLoading ? (
         <p className="text-sm text-muted">{t.common.loading}</p>
@@ -68,7 +63,7 @@ export function ListEditor({ kind }: { kind: ListKind }) {
           {t.common.add}
         </Button>
       </form>
-    </Card>
+    </div>
   )
 }
 
