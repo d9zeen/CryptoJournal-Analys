@@ -929,6 +929,8 @@ export const en: Dict = {
       tradeN: 'Trade #{n}',
       start: 'Start',
       daily: 'PnL by day',
+      dailyPeriod: 'Daily PnL chart period',
+      dailyEmpty: 'No closed trades in this period',
       weekly: 'PnL by week',
       monthly: 'PnL by month',
       weekOf: 'Week of {d}',

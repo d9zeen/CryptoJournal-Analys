@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { lazy, Suspense, useMemo, useRef, useState } from 'react'
 import { DashboardSkeleton, Skeleton } from '@/components/Skeleton'
 import { zonedParts } from '@/lib/tz'
 import { useNavigate, useSearchParams } from 'react-router'
@@ -11,10 +11,10 @@ import { Button } from '@/components/ui/Button'
 import { Alert } from '@/components/ui/Alert'
 import { useTimeZone } from '@/lib/useTimeZone'
 import { previousRange, rangeFor, type CustomRange, type PeriodPreset } from '@/lib/period'
-import { formatPnl, formatUsd, pnlClass } from '@/lib/format'
+import { formatUsd } from '@/lib/format'
 import { compareKpis, kpiSnapshot } from '@/lib/calc/compare'
 import { MiniCalendar, RecentTrades } from './Blocks'
-import { barFor, closedTrades, downsampleEquity, drawdownPeriod, equityCurve, pnlBars, pnlByDay, rWinLoss, summarize, type StatTrade } from '@/lib/calc/stats'
+import { closedTrades, downsampleEquity, drawdownPeriod, equityCurve, pnlByDay, rWinLoss, summarize, type StatTrade } from '@/lib/calc/stats'
 import { KeyNumbers, KpiRow } from './Widgets'
 import { traderScore } from '@/lib/calc/score'
 import { EquityTableDialog } from './EquityTableDialog'
@@ -22,18 +22,20 @@ import type { EquityUnit } from './equityTime'
 import { Segmented } from '@/components/ui/Segmented'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Welcome } from './Welcome'
+import { DailyPnlCard, type DailyPeriod } from './DailyPnlCard'
 import { PlanEndingBanner } from '@/features/plans/PlanEndingBanner'
 import { RecapButton } from '@/features/recap/MonthRecap'
 
 // Recharts тяжёлый — грузим графики отдельным файлом
 const EquityChart = lazy(() => import('./charts').then((m) => ({ default: m.EquityChart })))
-const DailyPnlChart = lazy(() => import('./charts').then((m) => ({ default: m.DailyPnlChart })))
 
 export function DashboardPage() {
   const t = useT()
   const navigate = useNavigate()
   const [preset, setPreset] = useState<PeriodPreset>('all')
   const [custom, setCustom] = useState<CustomRange>({ from: '', to: '' })
+  // «PnL по дням» — свой переключатель периода (владелец 22.12.2026); null — как у страницы, смена периода страницы сбрасывает его
+  const [daily, setDaily] = useState<DailyPeriod | null>(null)
   const tz = useTimeZone()
   const range = useMemo(() => rangeFor(preset, custom, new Date(), tz), [preset, custom, tz])
 
@@ -87,10 +89,8 @@ export function DashboardPage() {
   }, [prev, prevTrades, prevPlaceholder, stats.summary, score.dayWinrate, profile?.starting_balance, tz])
   const kv = t.dashboard.kpi.vs
   const vs = !prev ? '' : prev.vs === 'month' ? kv.month[prev.month] : prev.vs === 'week' ? kv.week : kv.custom
-  const bars = useMemo(() => pnlBars(stats.days), [stats.days])
   // №10: наведение на кривую капитала подсвечивает столбик того дня / недели / месяца, где эта сделка
   const [hoverAt, setHoverAt] = useState<string | null>(null)
-  const highlight = hoverAt ? barFor(bars.bars, zonedParts(hoverAt, tz).date) : null
 
   return (
     <div className="flex flex-col gap-4">
@@ -101,7 +101,12 @@ export function DashboardPage() {
           {!isNew && <RecapButton />}
         </div>
         {/* у нового пользователя выбирать период не из чего */}
-        {!isNew && <PeriodFilter preset={preset} custom={custom} onPreset={setPreset} onCustom={setCustom} />}
+        {!isNew && <PeriodFilter preset={preset} custom={custom} onPreset={(p) => {
+              setPreset(p)
+              setDaily(null)
+            }}
+            onCustom={setCustom}
+          />}
       </div>
 
       {error && <Alert tone="error">{t.errors.loadFailed}</Alert>}
@@ -186,36 +191,18 @@ export function DashboardPage() {
             <MiniCalendar timeZone={tz} i={8} />
           </div>
 
-          <ChartCard
-            i={9}
-            title={bars.unit === 'month' ? t.dashboard.charts.monthly : bars.unit === 'week' ? t.dashboard.charts.weekly : t.dashboard.charts.daily}
-            aside={
-              <span data-shot="period-total" className={`num text-sm font-semibold whitespace-nowrap ${pnlClass(s.totalPnl)}`}>
-                {formatPnl(s.totalPnl)}
-              </span>
-            }
-          >
-            <DailyPnlChart days={bars.bars} unit={bars.unit} height={wide ? 300 : 220} highlight={highlight} />
-          </ChartCard>
+          <DailyPnlCard
+            preset={daily?.preset ?? preset}
+            custom={daily?.custom ?? custom}
+            onChange={setDaily}
+            timeZone={tz}
+            height={wide ? 300 : 220}
+            hoverDay={daily === null && hoverAt ? zonedParts(hoverAt, tz).date : null}
+          />
 
           <EquityTableDialog open={tableOpen} onClose={() => setTableOpen(false)} curve={stats.curve} unit={eqUnit} balance={balance} />
         </>
       )}
     </div>
-  )
-}
-
-function ChartCard({ title, hint, aside, i = 0, children }: { title: string; hint?: string; aside?: ReactNode; i?: number; children: ReactNode }) {
-  return (
-    <Card className="rise !p-4" style={{ '--i': i } as CSSProperties}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="font-semibold">{title}</h2>
-        {aside}
-      </div>
-      {hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}
-      <div className="mt-3 -ml-2">
-        <Suspense fallback={<Skeleton className="ml-2 h-[180px]" />}>{children}</Suspense>
-      </div>
-    </Card>
   )
 }

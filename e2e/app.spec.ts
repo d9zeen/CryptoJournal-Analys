@@ -190,7 +190,7 @@ test.describe('дашборд и сделки', () => {
     db.trades = Array.from({ length: 6 }, (_, i) => makeTrade(i))
     await fakeSupabase(page, db)
     await page.goto('dashboard')
-    await page.getByRole('radio', { name: 'Свой диапазон' }).click()
+    await page.getByRole('radio', { name: 'Свой диапазон' }).first().click()
     const picker = page.getByRole('dialog', { name: 'Свой диапазон' })
     await expect(picker).toBeVisible()
     await expect(picker.getByRole('button', { name: 'Применить' })).toBeDisabled()
@@ -1074,22 +1074,53 @@ test.describe('«Статистика»: сравнение с прошлым п
     // «Всё время» — без сравнения
     await expect(page.getByText('Реализованный PnL')).toBeVisible()
     await expect(page.locator('[data-delta]')).toHaveCount(0)
-    await page.getByRole('radio', { name: 'Месяц' }).click()
+    await page.getByRole('radio', { name: 'Месяц' }).first().click()
     const kpi = page.locator('[data-shot="kpi"]')
     await expect(kpi.locator('[data-delta]').first()).toHaveText(/▲\s*\+250\s\$ к октябрю/)
     await expect(kpi.locator('[data-delta]').nth(1)).toHaveText(/▼\s*−16,7 п\.п\. к октябрю/)
     await expect(kpi.locator('[data-delta]').nth(2)).toHaveText(/▲\s*было 0,75/)
     await expect(kpi.locator('[data-delta="up"]').first()).toHaveClass(/text-up/)
     await expect(kpi.locator('[data-delta="down"]').first()).toHaveClass(/text-down/)
-    // итог периода в шапке «PnL по дням»
-    await expect(page.locator('[data-shot="period-total"]')).toHaveText(/\+200,00\s\$/)
+  })
+
+  test('«PnL по дням»: свой период меняет только этот график; период страницы возвращает общий; суммы в шапке нет', async ({ page, db }) => {
+    db.trades = [
+      makeTrade(0, { entry_at: at('2026-11-03'), exit_at: at('2026-11-03'), pnl: 300 }),
+      makeTrade(1, { entry_at: at('2026-11-05'), exit_at: at('2026-11-05'), pnl: -100 }),
+      makeTrade(2, { entry_at: at('2026-10-06'), exit_at: at('2026-10-06'), pnl: 100 }),
+    ]
+    await fakeSupabase(page, db)
+    await page.goto('dashboard')
+    const card = page.locator('[data-daily]').locator('..')
+    const bars = card.locator('.recharts-bar-rectangle')
+    const own = card.getByRole('radiogroup')
+    const top = page.getByRole('radiogroup', { name: 'Период', exact: true })
+    await expect(bars).toHaveCount(3)
+    await expect(card.locator('[data-daily]')).not.toContainText('$')
+    // месяц — только в графике: сверху остаётся «Всё время» и общий итог
+    await own.getByRole('radio', { name: 'Месяц' }).click()
+    await expect(bars).toHaveCount(2)
+    await expect(top.getByRole('radio', { name: 'Всё время' })).toBeChecked()
+    await expect(page.locator('[data-shot="kpi"]')).toContainText('+300,00')
+    // неделя без сделок (с 9 ноября) — строка вместо графика
+    await own.getByRole('radio', { name: 'Неделя' }).click()
+    await expect(card).toContainText('За этот период закрытых сделок нет')
+    // свой диапазон: «30 дней» (14.10 – 12.11) → две ноябрьские сделки
+    await own.getByRole('radio', { name: 'Свой диапазон' }).click()
+    await card.getByRole('button', { name: '30 дней' }).click()
+    await card.getByRole('button', { name: 'Применить' }).click()
+    await expect(bars).toHaveCount(2)
+    await expect(own.getByRole('radio').last()).toBeChecked()
+    // период страницы — снова общий для всех блоков
+    await top.getByRole('radio', { name: 'Месяц' }).click()
+    await expect(own.getByRole('radio', { name: 'Месяц' })).toBeChecked()
   })
 
   test('нет сделок за прошлый период — сравнения нет', async ({ page, db }) => {
     db.trades = [makeTrade(0, { entry_at: at('2026-11-03'), exit_at: at('2026-11-03'), pnl: 300 })]
     await fakeSupabase(page, db)
     await page.goto('dashboard')
-    await page.getByRole('radio', { name: 'Месяц' }).click()
+    await page.getByRole('radio', { name: 'Месяц' }).first().click()
     await expect(page.getByText('+300,00 $').first()).toBeVisible()
     await expect(page.locator('[data-delta]')).toHaveCount(0)
   })

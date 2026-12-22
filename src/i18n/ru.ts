@@ -988,6 +988,8 @@ export const ru = {
       tradeN: 'Сделка №{n}',
       start: 'Старт',
       daily: 'PnL по дням',
+      dailyPeriod: 'Период графика «PnL по дням»',
+      dailyEmpty: 'За этот период закрытых сделок нет',
       weekly: 'PnL по неделям',
       monthly: 'PnL по месяцам',
       weekOf: 'Неделя с {d}',

@@ -4,8 +4,8 @@
  */
 import { useT } from '@/i18n'
 
-export function Skeleton({ className = '' }: { className?: string }) {
-  return <div aria-hidden className={`skeleton ${className}`} />
+export function Skeleton({ className = '', height }: { className?: string; height?: number }) {
+  return <div aria-hidden className={`skeleton ${className}`} style={{ height }} />
 }
 
 /** Обёртка: экранным читалкам — «Загрузка…», глазам — заготовки */
