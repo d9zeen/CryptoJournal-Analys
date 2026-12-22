@@ -5,7 +5,7 @@
  */
 import { round, type Side } from '@/lib/calc/trade'
 import type { ImportedTrade } from '@/lib/import/types'
-import { DAY, ExchangeError, clampLeverage, inBatches, num, plainSymbol, windows, type CexCall, type CexModule, type KeyInfo } from './cex'
+import { DAY, ExchangeError, clampLeverage, inBatches, num, paced, plainSymbol, windows, type CexCall, type CexModule, type FetchedTrades, type KeyInfo } from './cex'
 
 export type BingxPosition = {
   positionId: string
@@ -31,10 +31,12 @@ type BingxReply<T> = { code: number; msg?: string; data?: T }
 function bingxError(r: { code?: number; msg?: string } | null): ExchangeError {
   const code = Number(r?.code ?? -1)
   const detail = `${code}: ${r?.msg ?? ''}`
-  if ([100001, 100412, 100413, 100421].includes(code)) return new ExchangeError('KEY_INVALID', detail)
+  // 100421 — время запроса разошлось с часами биржи: сбой на миг, ключ ни при чём
+  if (code === 100421) return new ExchangeError('EXCHANGE_DOWN', detail)
+  if ([100001, 100412, 100413].includes(code)) return new ExchangeError('KEY_INVALID', detail)
   if (code === 100419) return new ExchangeError('KEY_IP', detail)
   if (code === 100004) return new ExchangeError('KEY_NO_PERMISSION', detail)
-  if (code === 100410 || code === 109400) return new ExchangeError('RATE_LIMIT', detail)
+  if (code === 100410 || code === 109429) return new ExchangeError('RATE_LIMIT', detail)
   return new ExchangeError('EXCHANGE', detail)
 }
 
@@ -95,25 +97,35 @@ const PAGE = 100
 export async function bingxSymbols(call: CexCall, from: number, to: number): Promise<string[]> {
   const found = new Set<string>()
   const jobs = (['USDT', 'USDC'] as const).flatMap((currency) => windows(from, to, INCOME_WINDOW).map((w) => ({ currency, w })))
-  await inBatches(jobs, 3, async ({ currency, w }) => {
-    const rows = await bingxGet<{ symbol?: string }[]>(call, '/openApi/swap/v2/user/income', {
-      currency,
-      incomeType: 'REALIZED_PNL',
-      startTime: w[0],
-      endTime: w[1],
-      limit: 1000,
-    })
-    for (const r of Array.isArray(rows) ? rows : []) if (r.symbol) found.add(r.symbol)
-  })
+  const load = async (currency: string, start: number, end: number): Promise<void> => {
+    const rows = await bingxGet<{ symbol?: string }[]>(call, '/openApi/swap/v2/user/income', { currency, incomeType: 'REALIZED_PNL', startTime: start, endTime: end, limit: 1000 })
+    const list = Array.isArray(rows) ? rows : []
+    for (const r of list) if (r.symbol) found.add(r.symbol)
+    // полная страница — в окне больше 1000 записей: берём его половинами, иначе часть пар потеряется
+    if (list.length >= 1000 && end - start > 60_000) {
+      const mid = start + Math.floor((end - start) / 2)
+      await load(currency, start, mid)
+      await load(currency, mid + 1, end)
+    }
+  }
+  await inBatches(jobs, 3, ({ currency, w }) => load(currency, w[0], w[1]))
   return [...found].sort()
 }
 
-export async function fetchBingxTrades(call: CexCall, from: number, to: number): Promise<ImportedTrade[]> {
+/** BingX: 5 запросов в секунду на аккаунт, за превышение — отказ на 5 минут. Берём с запасом: рядом может идти «Портфель» */
+const PER_SECOND = 4
+
+/**
+ * Закрытые позиции с from по to. Упёрлись в лимит посередине — отдаём, что успели, вместе с ошибкой:
+ * runSync их запишет и покажет ошибку, а курсор останется на месте — следующая попытка дозагрузит остальное.
+ */
+export async function fetchBingxTrades(raw: CexCall, from: number, to: number): Promise<FetchedTrades> {
+  const call = paced(raw, PER_SECOND)
   const symbols = await bingxSymbols(call, from, to)
   const out = new Map<string, ImportedTrade>()
   const seen = new Set<string>()
   const jobs = symbols.flatMap((symbol) => windows(from, to, HISTORY_WINDOW).map((w) => ({ symbol, w })))
-  await inBatches(jobs, 3, async ({ symbol, w }) => {
+  const loadPair = async ({ symbol, w }: (typeof jobs)[number]) => {
     for (let pageIndex = 0; pageIndex < 50; pageIndex++) {
       const d = await bingxGet<{ positionHistory?: BingxPosition[] } | BingxPosition[]>(call, '/openApi/swap/v2/trade/positionHistory', {
         symbol,
@@ -135,13 +147,19 @@ export async function fetchBingxTrades(call: CexCall, from: number, to: number):
       // страница неполная или ничего нового (биржа повторила страницу) — дальше нет
       if (list.length < PAGE || fresh === 0) break
     }
-  })
-  return [...out.values()]
+  }
+  try {
+    await inBatches(jobs, 3, loadPair)
+  } catch (e) {
+    if (e instanceof ExchangeError && (e.kind === 'RATE_LIMIT' || e.kind === 'EXCHANGE_DOWN')) return { trades: [...out.values()], cursor: null, error: e }
+    throw e
+  }
+  return { trades: [...out.values()], cursor: to }
 }
 
 export const bingxModule: CexModule = {
   historyDays: 90,
   overlapMs: 2 * DAY,
   check: checkBingxKey,
-  fetch: async (call, from, to) => ({ trades: await fetchBingxTrades(call, from, to), cursor: to }),
+  fetch: fetchBingxTrades,
 }

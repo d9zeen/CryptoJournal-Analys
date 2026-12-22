@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ImportedTrade } from '../../../src/lib/import/types'
 import type { SyncDeps } from '../../../src/lib/sync/run'
 import { callExchange, isCex, READ_PATHS } from '../exchange-proxy/sign'
@@ -128,8 +128,11 @@ function reply(url: URL, bybitTime: number) {
 }
 
 describe('sync-worker и exchange-proxy', () => {
+  afterEach(() => vi.unstubAllGlobals())
   for (const exchange of ['bybit', 'binance', 'okx', 'bingx', 'bitget']) {
     it(`${exchange}: подписанные запросы, одна закрытая позиция, повтор задания`, async () => {
+      // BingX: паузы между запросами (paced, тест — в cex.test.ts) не ждём
+      vi.stubGlobal('setTimeout', (fn: () => void) => queueMicrotask(fn))
       const urls: URL[] = []
       const time = exchange === 'bybit' ? close - 91 * DAY : close
       // Старый курсор: Bybit отдаёт сделку за 91-й день, остальные ограничены 90 днями.

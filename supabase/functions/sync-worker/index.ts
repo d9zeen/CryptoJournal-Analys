@@ -177,6 +177,28 @@ Deno.serve(async (req) => {
             if (error) throw error
           }
         },
+        // Polymarket (21.12.2026): тот же исход открыли и закрыли ещё раз — обновляем итог записанной сделки
+        storedTrades: async (exchange, ids) => {
+          const rows: Row[] = []
+          for (const part of chunks(ids, ID_CHUNK)) {
+            const { data, error } = await admin
+              .from('trades')
+              .select('external_id, entry_price, exit_price, exit_at, size_usd, pnl, pnl_manual, stop_loss')
+              .eq('user_id', userId)
+              .eq('exchange', exchange)
+              .in('external_id', part)
+            if (error) throw error
+            rows.push(...((data ?? []) as Row[]))
+          }
+          return rows as never
+        },
+        // только если выход всё ещё прежний и PnL не правили руками
+        updateTrades: async (exchange, items) => {
+          for (const it of items) {
+            const { error } = await admin.from('trades').update(it.set).eq('user_id', userId).eq('exchange', exchange).eq('external_id', it.external_id).eq('exit_at', it.was).eq('pnl_manual', false)
+            if (error) throw error
+          }
+        },
         remaining: async () => null, // Pro Plus — без лимита (лимит всё равно проверяет триггер в базе)
         insert: async ({ exchange, filename, trades }) => {
           const { data: rec, error: recErr } = await admin

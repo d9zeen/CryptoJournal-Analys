@@ -88,7 +88,7 @@ export function spotOnlyUnified(list: Balance[]): Balance[] {
  */
 export function isTransient(e: unknown): boolean {
   if (e instanceof BybitError) return e.code === 10006 || e.code === 10018 || e.code === 10016 || e.code === 10000
-  if (e instanceof ExchangeError) return e.kind === 'RATE_LIMIT'
+  if (e instanceof ExchangeError) return e.kind === 'RATE_LIMIT' || e.kind === 'EXCHANGE_DOWN'
   return true
 }
 

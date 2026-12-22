@@ -45,6 +45,8 @@ export const READ_PATHS: Record<CexId, ReadonlySet<string>> = {
   ]),
   binance: new Set([
     '/fapi/v1/income', '/fapi/v1/userTrades', '/sapi/v1/account/apiRestrictions',
+    // какие позиции открыты сейчас: вход с нулевой комиссией в движении средств не виден
+    '/fapi/v3/positionRisk',
     '/api/v3/account', '/sapi/v1/asset/get-funding-asset', '/fapi/v2/balance', '/sapi/v1/simple-earn/flexible/position', '/sapi/v1/simple-earn/locked/position',
     '/api/v3/myTrades',
     '/eapi/v1/userTrades', '/eapi/v1/exerciseRecord',

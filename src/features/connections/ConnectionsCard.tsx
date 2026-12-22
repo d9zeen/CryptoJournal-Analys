@@ -43,6 +43,7 @@ import {
   useAddConnection,
   useConnections,
   useDeleteConnection,
+  useLoadedUntil,
   useSyncConnection,
   useSyncing,
   type ConnectableId,
@@ -96,7 +97,12 @@ export function ConnectionsCard({ onPickFile }: { onPickFile?: (exchange: string
   const onSynced = (r: SyncResult) =>
     setNotice({
       tone: 'success',
-      text: [r.inserted ? fmt(c.syncedNew, { n: r.inserted }) : c.syncedNothing, r.overLimit ? fmt(c.syncedOverLimit, { n: r.overLimit }) : '']
+      text: [
+        r.inserted ? fmt(c.syncedNew, { n: r.inserted }) : c.syncedNothing,
+        r.overLimit ? fmt(c.syncedOverLimit, { n: r.overLimit }) : '',
+        r.until !== undefined ? fmt(c.loadedUntil, { date: dateWithYear().format(new Date(r.until)) }) : '',
+        r.skipped?.length ? fmt(c.syncedSkipped, { pairs: r.skipped.join(', ') }) : '',
+      ]
         .filter(Boolean)
         .join(' '),
     })
@@ -112,7 +118,13 @@ export function ConnectionsCard({ onPickFile }: { onPickFile?: (exchange: string
     const failed = res.find((r): r is PromiseRejectedResult => r.status === 'rejected')
     const done = res.filter((r): r is PromiseFulfilledResult<SyncResult> => r.status === 'fulfilled').map((r) => r.value)
     if (failed && !done.length) return setNotice({ tone: 'error', text: connectionError(failed.reason, t) })
-    onSynced(done.reduce((a, r) => ({ found: a.found + r.found, inserted: a.inserted + r.inserted, overLimit: a.overLimit + r.overLimit }), { found: 0, inserted: 0, overLimit: 0 }))
+    onSynced({
+      found: done.reduce((s, r) => s + r.found, 0),
+      inserted: done.reduce((s, r) => s + r.inserted, 0),
+      overLimit: done.reduce((s, r) => s + r.overLimit, 0),
+      until: done.find((r) => r.until !== undefined)?.until,
+      skipped: done.flatMap((r) => r.skipped ?? []),
+    })
   }
   // что нужно увидеть без нажатий: ключ не работает, ключ скоро истечёт / истёк — строкой под блоком, по нажатию — панель биржи
   const issues = conns
@@ -304,6 +316,7 @@ function connIssue(conn: Connection, now: number, t: Dict): Issue | null {
 }
 /** сервер Pro Plus синхронизирует раз в 3 часа */
 const SERVER_EVERY_MS = 3 * 3_600_000
+const dateWithYear = () => new Intl.DateTimeFormat(intlLocale(), { day: 'numeric', month: 'long', year: 'numeric' })
 const dateOnly = () => new Intl.DateTimeFormat(intlLocale(), { day: 'numeric', month: 'long' })
 
 type Status = 'ok' | 'error' | 'paused' | 'syncing' | 'waiting'
@@ -339,6 +352,7 @@ function ConnectionTile({
   const sync = useSyncConnection()
   const del = useDeleteConnection()
   const syncing = useSyncing(conn.id) || sync.isPending
+  const until = useLoadedUntil(conn.id)
   const [confirming, setConfirming] = useState(false)
   const code = errorCodeOf(conn.last_error)
   const errText = code ? ((c.errors as Record<string, string>)[code] ?? c.errors.UNKNOWN) : null
@@ -380,7 +394,7 @@ function ConnectionTile({
       {status === 'error' && (
         <div className="rounded-lg bg-down/8 px-3 py-2 text-sm">
           <p className="text-loss">{errText}</p>
-          {errDetail && <p className="num mt-1 text-xs break-words text-muted">{fmt(c.errorDetail, { text: errDetail })}</p>}
+          {errDetail && <p className="num mt-1 text-xs break-words text-muted">{fmt(code === 'PARTIAL' ? c.skippedPairs : c.errorDetail, { text: errDetail })}</p>}
         </div>
       )}
       {paused && <UpgradeLine className="!text-xs" text={pausedText(t, conn.exchange, plan)} />}
@@ -393,6 +407,12 @@ function ConnectionTile({
           <span> · {next > 60_000 ? fmt(c.nextIn, { in: formatDuration(next) }) : c.nextSoon}</span>
         )}
       </p>
+
+      {until !== null && (
+        <p data-loaded-until className="text-xs text-muted">
+          {fmt(c.loadedUntil, { date: dateWithYear().format(new Date(until)) })}
+        </p>
+      )}
 
       <div className="mt-auto flex justify-end gap-2">
         <Button variant="ghost" className="!px-3 !py-1.5 text-xs" disabled={del.isPending} onClick={() => setConfirming(true)}>
@@ -472,6 +492,8 @@ export function AddForm({ count, admin, initial, onClose }: { count: number; adm
   const [demo, setDemo] = useState(false)
   const [stage, setStage] = useState<Stage>('form')
   const [inserted, setInserted] = useState(0)
+  const [until, setUntil] = useState<number | null>(null)
+  const [skipped, setSkipped] = useState<string[]>([])
   const [syncError, setSyncError] = useState<string | null>(null)
   const kind = CONNECTABLE.find((x) => x.id === exchange)!.kind
   const needsPassphrase = NEEDS_PASSPHRASE.has(exchange)
@@ -546,6 +568,8 @@ export function AddForm({ count, admin, initial, onClose }: { count: number; adm
         created_at: '',
       })
       setInserted(r.inserted)
+      setUntil(r.until ?? null)
+      setSkipped(r.skipped ?? [])
       setStage('done')
     } catch (err) {
       setSyncError(connectionError(err, t))
@@ -554,7 +578,7 @@ export function AddForm({ count, admin, initial, onClose }: { count: number; adm
   }
 
   if (stage !== 'form')
-    return <Bridge exchange={exchange} kind={kind} stage={stage} inserted={inserted} syncError={syncError} onClose={onClose} />
+    return <Bridge exchange={exchange} kind={kind} stage={stage} inserted={inserted} until={until} skipped={skipped} syncError={syncError} onClose={onClose} />
 
   return (
     <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3">
@@ -677,6 +701,8 @@ function Bridge({
   kind,
   stage,
   inserted,
+  until,
+  skipped,
   syncError,
   onClose,
 }: {
@@ -684,6 +710,10 @@ function Bridge({
   kind: 'cex' | 'wallet'
   stage: Exclude<Stage, 'form'>
   inserted: number
+  /** длинная история догружается частями: до какого времени уже загружена */
+  until: number | null
+  /** пары, где данные биржи не сошлись и позиция пропущена */
+  skipped: string[]
   syncError: string | null
   onClose: () => void
 }) {
@@ -755,6 +785,14 @@ function Bridge({
           </li>
         ))}
       </ol>
+
+      {stage === 'done' && until !== null && (
+        <p data-loaded-until className="text-sm text-muted">
+          {fmt(c.loadedUntil, { date: dateWithYear().format(new Date(until)) })}
+        </p>
+      )}
+
+      {stage === 'done' && skipped.length > 0 && <p className="text-sm text-warning">{fmt(c.syncedSkipped, { pairs: skipped.join(', ') })}</p>}
 
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs text-muted">{stage === 'syncing' ? b.background : ''}</p>

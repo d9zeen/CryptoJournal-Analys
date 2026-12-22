@@ -100,7 +100,7 @@ const feeUsd = (f: BinanceFill) => (USD_COINS.has(f.commissionAsset?.toUpperCase
  * Исполнения → закрытые позиции и время начала ещё открытых.
  * Исполнения, которые закрывают позицию, открытую до начала периода (realizedPnl ≠ 0 «с нуля»), пропускаем.
  */
-export function binanceFillsToTrades(fills: BinanceFill[], funding: BinanceIncome[] = []): { trades: ImportedTrade[]; openStarts: number[] } {
+export function binanceFillsToTrades(fills: BinanceFill[], funding: BinanceIncome[] = []): { trades: ImportedTrade[]; openStarts: number[]; tails: string[] } {
   const groups = new Map<string, BinanceFill[]>()
   for (const f of fills) {
     const key = `${f.symbol}|${f.positionSide ?? 'BOTH'}`
@@ -108,6 +108,7 @@ export function binanceFillsToTrades(fills: BinanceFill[], funding: BinanceIncom
   }
   const trades: ImportedTrade[] = []
   const openStarts: number[] = []
+  const tails = new Set<string>() // пары, где закрывалась позиция, открытая до начала периода
 
   const finish = (o: Open) => {
     if (o.openQty <= EPS || o.closeQty <= EPS) return
@@ -149,7 +150,10 @@ export function binanceFillsToTrades(fills: BinanceFill[], funding: BinanceIncom
       const pnl = num(f.realizedPnl) ?? 0
       if (!cur) {
         // «с нуля» закрывающее исполнение — хвост позиции, открытой до начала периода
-        if (!started && pnl !== 0) continue
+        if (!started && pnl !== 0) {
+          tails.add(f.symbol)
+          continue
+        }
         // режим хеджирования: LONG открывается покупкой, SHORT — продажей
         if (forced && sign !== forced) continue
         started = true
@@ -183,7 +187,7 @@ export function binanceFillsToTrades(fills: BinanceFill[], funding: BinanceIncom
     }
     if (cur) openStarts.push(cur.start)
   }
-  return { trades, openStarts }
+  return { trades, openStarts, tails: [...tails] }
 }
 
 const TRADES_WINDOW = 7 * DAY
@@ -281,15 +285,42 @@ export async function fetchBinanceOptions(call: CexCall, from: number, to: numbe
   }
 }
 
+/**
+ * Пары, где позиция открыта прямо сейчас. Вход с нулевой комиссией (мейкер на парах USDC) в движении средств не виден:
+ * курсор уходил вперёд, а закрытие потом выглядело хвостом старой позиции — сделка пропадала (проверка 21.12.2026).
+ * Биржа не ответила — не беда: хвост всё равно дочитаем назад.
+ */
+async function openSymbols(call: CexCall): Promise<string[]> {
+  try {
+    const rows = await binanceGet<{ symbol?: string; positionAmt?: string }[]>(call, '/fapi/v3/positionRisk', {})
+    return (Array.isArray(rows) ? rows : []).filter((r) => r.symbol && num(r.positionAmt)).map((r) => r.symbol as string)
+  } catch {
+    return []
+  }
+}
+
 export async function fetchBinanceTrades(call: CexCall, from: number, to: number): Promise<{ trades: ImportedTrade[]; cursor: number | null }> {
   const income = await fetchBinanceIncome(call, from, to)
-  // пары с комиссиями (любое исполнение) или PnL — в них есть сделки, в том числе ещё открытые
-  const symbols = [...new Set(income.filter((r) => r.symbol && (r.incomeType === 'COMMISSION' || r.incomeType === 'REALIZED_PNL')).map((r) => r.symbol as string))].sort()
+  // пары с комиссиями (любое исполнение), PnL или фандингом и открытые позиции — в них есть сделки, в том числе ещё не закрытые
+  const known = income.filter((r) => r.symbol && ['COMMISSION', 'REALIZED_PNL', 'FUNDING_FEE'].includes(r.incomeType)).map((r) => r.symbol as string)
+  const symbols = [...new Set([...known, ...(await openSymbols(call))])].sort()
   const fills: BinanceFill[] = []
   await inBatches(symbols, 3, async (symbol) => {
     fills.push(...(await fetchBinanceFills(call, symbol, from, to)))
   })
-  const { trades, openStarts } = binanceFillsToTrades(fills, income)
+  let { trades, openStarts, tails } = binanceFillsToTrades(fills, income)
+  // закрылась позиция, начала которой мы не видели, — дочитываем эти пары назад, сколько хранит биржа
+  const floor = to - binanceModule.historyDays * DAY
+  if (tails.length && from > floor) {
+    const older = await fetchBinanceIncome(call, floor, from - 1)
+    await inBatches(tails, 3, async (symbol) => {
+      fills.push(...(await fetchBinanceFills(call, symbol, floor, from - 1)))
+    })
+    const full = binanceFillsToTrades(fills, [...older, ...income])
+    // закрытые раньше начала периода уже записаны
+    trades = full.trades.filter((t) => Date.parse(t.exit_at!) >= from)
+    openStarts = full.openStarts
+  }
   const lastFill = fills.length ? Math.max(...fills.map((f) => f.time)) + 1 : to
   const cursor = openStarts.length ? Math.min(...openStarts) : Math.min(lastFill, to)
   // опционы: минимум 30 дней назад (повторы отсекает external_id), открытая позиция держит курсор

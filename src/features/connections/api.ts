@@ -13,7 +13,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { checkBybitKey, type BybitCall, type EntryQuery } from '@/lib/sync/bybit'
 import type { CexCall } from '@/lib/sync/cex'
-import { pmPositionToTrade, type PmGet } from '@/lib/sync/polymarket'
+import { pmPositionToTrade, type PmChange, type PmGet, type PmStored } from '@/lib/sync/polymarket'
 import { CEX_MODULES, SyncError, errorCodeOf, runSync, toSyncError, type SyncResult } from '@/lib/sync/run'
 import { fetchExistingIds, fetchTwinIds, runImport } from '@/features/import/api'
 import { useUsage } from '@/features/settings/api'
@@ -44,6 +44,29 @@ async function fetchSameTimeTrades(exchange: string, sinceIso: string) {
 async function fixEntryTimes(exchange: string, items: { external_id: string; entry_at: string; was: string }[]) {
   for (const it of items) {
     const { error } = await supabase.from('trades').update({ entry_at: it.entry_at }).eq('exchange', exchange).eq('external_id', it.external_id).eq('entry_at', it.was)
+    if (error) throw error
+  }
+}
+
+/** Polymarket: как записаны эти сделки (их немного — только закрытые после прошлой синхронизации) */
+async function fetchStoredTrades(exchange: string, ids: string[]): Promise<PmStored[]> {
+  const out: PmStored[] = []
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase
+      .from('trades')
+      .select('external_id, entry_price, exit_price, exit_at, size_usd, pnl, pnl_manual, stop_loss')
+      .eq('exchange', exchange)
+      .in('external_id', ids.slice(i, i + 100))
+    if (error) throw error
+    out.push(...(data as PmStored[]))
+  }
+  return out
+}
+
+/** Новый итог — только если записанный выход всё ещё прежний и PnL не правили руками */
+async function updateTrades(exchange: string, items: PmChange[]) {
+  for (const it of items) {
+    const { error } = await supabase.from('trades').update(it.set).eq('exchange', exchange).eq('external_id', it.external_id).eq('exit_at', it.was).eq('pnl_manual', false)
     if (error) throw error
   }
 }
@@ -209,6 +232,17 @@ const doneAt = new Map<string, number>()
 /** только что подключили — первую загрузку делает окно подключения («Мост»), автосинхронизация её не перехватывает */
 const firstSyncPending = new Set<string>()
 
+/**
+ * Lighter: длинная история грузится частями. Подключения, у которых загружено ещё не всё (id → до какого времени, мс):
+ * автосинхронизация продолжает их сразу, не дожидаясь 15 минут.
+ */
+const unfinished = new Map<string, number>()
+
+/** До какого времени загружена история, если она ещё догружается (null — загружена вся) */
+export function useLoadedUntil(id: string): number | null {
+  return useSyncExternalStore(subscribeSyncing, () => unfinished.get(id) ?? null)
+}
+
 export function syncConnection(conn: Connection, remaining: () => Promise<number | null>, announce = false): Promise<SyncResult> {
   const activityId = `sync:${conn.id}`
   const show = () => announce && startActivity({ id: activityId, kind: 'sync', label: [exchangeName(conn.exchange, ''), conn.label].filter(Boolean).join(' · ') })
@@ -243,13 +277,18 @@ export function syncConnection(conn: Connection, remaining: () => Promise<number
     },
     sameTimeTrades: fetchSameTimeTrades,
     fixEntryTimes,
+    storedTrades: fetchStoredTrades,
+    updateTrades,
   })
     .then(
       (r) => {
+        if (r.until === undefined) unfinished.delete(conn.id)
+        else unfinished.set(conn.id, r.until)
         if (announce) finishActivity(activityId, { inserted: r.inserted })
         return r
       },
       (e) => {
+        unfinished.delete(conn.id) // ошибка — ждём, как обычно
         if (announce) finishActivity(activityId, { error: true })
         throw e
       },
@@ -376,19 +415,22 @@ export function useAutoSync() {
         const code = errorCodeOf(c.last_error)
         if (code && code.startsWith('KEY_')) return false // сломанный ключ — ждём, пока человек поправит
         if (!active.has(c.id)) return false // не по тарифу (Polymarket на Pro, сверх лимита, тариф закончился) — на паузе
+        if (unfinished.has(c.id)) return !inFlight.has(c.id) // длинная история догружается без паузы
         if (firstSyncPending.has(c.id) || inFlight.has(c.id) || Date.now() - (doneAt.get(c.id) ?? 0) < AUTO_SYNC_MS) return false // только что качали в этой вкладке
         return !c.last_sync_at || Date.now() - Date.parse(c.last_sync_at) > AUTO_SYNC_MS
       })
       if (!due.length) return
+      due.sort((a, b) => Number(unfinished.has(a.id)) - Number(unfinished.has(b.id))) // длинная история не держит остальные биржи
       running.current = true
       let changed = false
+      let failed = false
       try {
         for (const c of due) {
           try {
             const r = await syncConnection(c, remainingTrades)
             changed ||= r.inserted > 0
           } catch {
-            /* ошибка сохранена в подключении — покажем на странице импорта */
+            failed = true // ошибка сохранена в подключении — покажем на странице импорта
           }
         }
       } finally {
@@ -397,6 +439,8 @@ export function useAutoSync() {
           markSynced() // №12: новые сделки в списке раздвинут его и вспыхнут
           invalidateAll(qc)
         }
+        // до ошибки часть сделок могла записаться — списки тоже обновляем
+        else if (failed) invalidateAll(qc)
         else qc.invalidateQueries({ queryKey: ['connections'] })
       }
     }

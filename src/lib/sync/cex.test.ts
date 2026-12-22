@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { grossPnl } from '@/lib/calc/trade'
 import type { ImportedTrade } from '@/lib/import/types'
-import type { CexCall } from './cex'
+import { paced, type CexCall } from './cex'
 import { checkOkxKey, fetchOkxTrades, okxInstrumentFor, okxPositionToTrade, okxSymbol, type OkxPosition } from './okx'
 import { bitgetPositionToTrade, checkBitgetKey, fetchBitgetTrades } from './bitget'
-import { bingxPositionToTrade, checkBingxKey, fetchBingxTrades } from './bingx'
+import { bingxPositionToTrade, bingxSymbols, checkBingxKey, fetchBingxTrades } from './bingx'
 import { binanceFillsToTrades, binanceOptionsToTrades, checkBinanceKey, fetchBinanceOptions, fetchBinanceTrades, type BinanceFill, type BinanceOptionFill } from './binance'
 
 /** PnL биржи сходится с формулой дневника: валовый − комиссии + фандинг */
@@ -36,6 +36,9 @@ describe('OKX', () => {
   })
   it('частичное закрытие и незнакомый инструмент — пропуск', () => {
     expect(okxPositionToTrade({ ...p, type: '1' }, inst)).toBeNull()
+    // ADL: 5 — закрыта не до конца (придёт позже целиком), 6 — закрыта полностью
+    expect(okxPositionToTrade({ ...p, type: '5' }, inst)).toBeNull()
+    expect(okxPositionToTrade({ ...p, type: '6' }, inst)).toMatchObject({ pnl: 29.1 })
     expect(okxPositionToTrade(p, undefined)).toBeNull()
   })
   it('страницы от новых к старым, остановка на начале периода', async () => {
@@ -163,14 +166,68 @@ describe('BingX', () => {
       if (path === '/openApi/swap/v2/user/income') return { code: 0, data: params.currency === 'USDT' && params.startTime === 0 ? [{ symbol: 'LTC-USDT' }, { symbol: 'LTC-USDT' }] : [] }
       return { code: 0, data: { positionHistory: [p] } }
     }
-    const trades = await fetchBingxTrades(call, 0, 10 * 86_400_000)
+    const { trades, cursor } = await fetchBingxTrades(call, 0, 10 * 86_400_000)
     expect(trades).toHaveLength(1)
+    expect(cursor).toBe(10 * 86_400_000)
     expect(seen.filter((s) => s.endsWith('positionHistory'))).toHaveLength(1)
   })
   it('права ключа: только «Чтение» (2)', async () => {
     expect(await checkBingxKey(async () => ({ apiKey: 'x', permissions: [2], ipAddresses: [] }))).toMatchObject({ readOnly: true })
     expect(await checkBingxKey(async () => ({ code: 0, data: { permissions: [1, 2] } }))).toMatchObject({ readOnly: false })
     await expect(checkBingxKey(async () => ({ code: 100413, msg: 'Incorrect apiKey' }))).rejects.toMatchObject({ kind: 'KEY_INVALID' })
+  })
+})
+
+describe('BingX: лимит запросов и временные отказы (21.12.2026)', () => {
+  it('не больше N запросов за любую секунду', async () => {
+    let clock = 0
+    const at: number[] = []
+    const call = paced(async () => void at.push(clock), 4, async (ms) => void (clock += ms), () => clock)
+    await Promise.all(Array.from({ length: 10 }, () => call('/x', {})))
+    expect(at).toEqual([0, 0, 0, 0, 1000, 1000, 1000, 1000, 2000, 2000])
+  })
+  it('упёрлись в лимит посередине — загруженное отдаём вместе с ошибкой, курсор на месте', async () => {
+    const pos = (id: string) => ({ positionId: id, symbol: 'A-USDT', positionSide: 'LONG', openTime: 1, updateTime: 2, avgPrice: '100', avgClosePrice: '110', realisedProfit: '10', netProfit: '9' })
+    const call: CexCall = async (path, params) => {
+      if (path.endsWith('income')) return { code: 0, data: params.currency === 'USDT' ? [{ symbol: 'A-USDT' }, { symbol: 'B-USDT' }] : [] }
+      return params.symbol === 'A-USDT' ? { code: 0, data: { positionHistory: [pos('1')] } } : { code: 100410, msg: 'rate limited' }
+    }
+    const r = await fetchBingxTrades(call, 0, 1000)
+    expect(r.trades.map((t) => t.external_id)).toEqual(['bx:1'])
+    expect(r).toMatchObject({ cursor: null, error: { kind: 'RATE_LIMIT' } })
+  })
+  it('расхождение часов (100421) — временная ошибка, а не сломанный ключ; 109400 — не лимит', async () => {
+    await expect(checkBingxKey(async () => ({ code: 100421, msg: 'timestamp' }))).rejects.toMatchObject({ kind: 'EXCHANGE_DOWN' })
+    await expect(checkBingxKey(async () => ({ code: 109400, msg: 'invalid parameters' }))).rejects.toMatchObject({ kind: 'EXCHANGE' })
+  })
+  it('больше 1000 записей в окне — берём половинами, пары не теряются', async () => {
+    const all = Array.from({ length: 1500 }, (_, i) => ({ symbol: i === 0 ? 'OLD-USDT' : 'A-USDT', time: i * 1000 }))
+    const call: CexCall = async (_p, q) => ({ code: 0, data: q.currency === 'USDT' ? all.filter((r) => r.time >= Number(q.startTime) && r.time <= Number(q.endTime)).slice(-1000) : [] })
+    expect(await bingxSymbols(call, 0, 1_500_000)).toEqual(['A-USDT', 'OLD-USDT'])
+  })
+})
+
+describe('Binance: вход с нулевой комиссией (21.12.2026)', () => {
+  const T = Date.UTC(2026, 11, 1)
+  const H = 3_600_000
+  const fill = (id: number, side: string, price: string, realizedPnl: string, time: number) => ({ id, symbol: 'BTCUSDC', side, positionSide: 'BOTH', price, qty: '1', commission: '0', commissionAsset: 'USDC', realizedPnl, time })
+  const fills = [fill(1, 'BUY', '100', '0', T + H), fill(2, 'SELL', '110', '10', T + 3 * H)]
+  const exchange = (now: number, positions: boolean): CexCall => async (path, q) => {
+    const seen = (x: { time: number }) => x.time <= now && x.time >= Number(q.startTime ?? 0) && x.time <= Number(q.endTime ?? now)
+    if (path === '/fapi/v1/income') return [{ symbol: 'BTCUSDC', incomeType: 'REALIZED_PNL', income: '10', time: T + 3 * H, tranId: 1 }].filter(seen)
+    if (path === '/fapi/v1/userTrades') return fills.filter(seen)
+    if (path === '/fapi/v3/positionRisk') return positions ? [{ symbol: 'BTCUSDC', positionAmt: now < T + 3 * H ? '1' : '0' }] : { code: -1121, msg: 'x' }
+    return []
+  }
+  it('открытая позиция держит курсор — закрытие попадает в дневник', async () => {
+    const a = await fetchBinanceTrades(exchange(T + 2 * H, true), T, T + 2 * H)
+    expect(a).toMatchObject({ trades: [], cursor: T + H })
+    const b = await fetchBinanceTrades(exchange(T + 4 * H, true), a.cursor!, T + 4 * H)
+    expect(b.trades).toMatchObject([{ external_id: 'bn:BTCUSDC|BOTH:1', entry_price: 100, exit_price: 110, pnl: 10 }])
+  })
+  it('курсор уже ушёл вперёд — начало позиции дочитываем назад', async () => {
+    const b = await fetchBinanceTrades(exchange(T + 4 * H, false), T + 2 * H, T + 4 * H)
+    expect(b.trades).toMatchObject([{ external_id: 'bn:BTCUSDC|BOTH:1', pnl: 10 }])
   })
 })
 

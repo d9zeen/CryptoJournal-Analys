@@ -42,6 +42,7 @@ describe('прокси бирж: только чтение у всех', () => {
     expect(READ_PATHS.binance.has('/api/v3/account')).toBe(true)
     // история спотовых сделок (средняя цена входа) — да; спотовые ордера — нет
     expect(READ_PATHS.binance.has('/api/v3/myTrades')).toBe(true)
+    expect(READ_PATHS.binance.has('/fapi/v3/positionRisk')).toBe(true) // открытые позиции — чтение
     expect(READ_PATHS.okx.has('/api/v5/trade/fills-history')).toBe(true)
     for (const p of ['/api/v3/order', '/api/v3/order/test', '/api/v5/trade/order', '/api/v5/trade/batch-orders', '/v5/order/create']) for (const set of Object.values(READ_PATHS)) expect(set.has(p)).toBe(false)
     // POST — только баланс фандинга Binance (это чтение)

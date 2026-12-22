@@ -33,7 +33,7 @@ export async function callLighter(
     }
     if (secret) {
       const token = /^ro:(\d+):single:(\d{10}):[a-fA-F0-9]+$/.exec(secret)
-      if (!token || token[1] !== match[1] || Number(token[2]) * 1000 <= Date.now()) return { code: 401 }
+      if (!token || token[1] !== match[1] || Number(token[2]) * 1000 <= Date.now()) return { code: 401, token: true }
     }
   }
   if (params.cursor) {
@@ -55,10 +55,11 @@ export async function callLighter(
       await new Promise((resolve) => setTimeout(resolve, retry * 1000))
       continue
     }
-    if (!res.ok) return { code: res.status }
+    // token — отказали при сохранённом токене (сломан он); без токена отказ временный
+    if (!res.ok) return secret ? { code: res.status, token: true } : { code: res.status }
     // Не пересылаем клиенту диагностические сообщения или заголовки биржи.
     const data = await res.json()
-    if (data?.code !== 200) return { code: Number(data?.code) || 502 }
+    if (data?.code !== 200) return { code: Number(data?.code) || 502, ...(secret ? { token: true } : {}) }
     if (secret && JSON.stringify(data).includes(secret)) return { code: 502 }
     const next_cursor = data.next_cursor
     if (lookup) {

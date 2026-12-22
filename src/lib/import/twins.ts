@@ -8,6 +8,10 @@
  *    до закрытия ±3 мин), последний кусок — в момент закрытия целой, сумма PnL кусков = PnL целой (до 0,2 %).
  *    Работает в обе стороны: новые куски к записанной целой и новая целая к записанным кускам.
  * Каждая записанная сделка «гасит» новые только один раз: две настоящие одинаковые сделки подряд не склеятся.
+ * Двойники — это РАЗНЫЕ источники (id разного вида). Две сделки одного источника (обе «o:», обе «bn:») — просто похожие:
+ * одна и та же пришла бы с тем же номером. Раньше вторая пропадала навсегда, если закрылась в пределах 3 минут с почти
+ * тем же PnL (скальпинг, закрытие равными частями; проверка 21.12.2026). У файлов («f:», «h:» — отпечаток строки) номер зависит
+ * от формата выгрузки — там дополнительно должны совпасть вход, цены и размер.
  */
 type Prices = { entry_price?: number; exit_price?: number; size_usd?: number }
 export type TwinCandidate = Prices & { external_id: string; symbol: string; side: string; exit_at: string; pnl: number | null; entry_at?: string | null }
@@ -19,12 +23,28 @@ const MAX_POSITION_MS = 90 * 86_400_000
 
 const close = (a: number | null, b: number | null, rel = 0.001) => a !== null && b !== null && Math.abs(a - b) <= Math.max(0.02, Math.abs(a) * rel)
 
-type Item = { id: string | null; t: number; open: number | null; sym: string; side: string; pnl: number | null; used: boolean }
+type Item = { id: string | null; t: number; open: number | null; sym: string; side: string; pnl: number | null; used: boolean; src: TwinCandidate | TwinRow }
 const toItem = (r: TwinCandidate | TwinRow): Item | null => {
   const t = Date.parse(r.exit_at)
   if (!Number.isFinite(t)) return null
   const o = r.entry_at ? Date.parse(r.entry_at) : NaN
-  return { id: r.external_id, t, open: Number.isFinite(o) && o < t && t - o <= MAX_POSITION_MS ? o : null, sym: r.symbol.toUpperCase(), side: r.side, pnl: r.pnl, used: false }
+  return { id: r.external_id, t, open: Number.isFinite(o) && o < t && t - o <= MAX_POSITION_MS ? o : null, sym: r.symbol.toUpperCase(), side: r.side, pnl: r.pnl, used: false, src: r }
+}
+
+/** Откуда сделка — по виду номера: «o:…» → o, «bn:…» → bn; записана руками — null */
+const sourceOf = (id: string | null) => (id ? id.split(':')[0] : null)
+/** Номер — отпечаток строки файла, а не номер биржи */
+const FILE_IDS = new Set(['f', 'h'])
+
+/** Могут ли эти две сделки быть одной и той же, пришедшей разными путями */
+function canBeTwins(a: Item, b: Item): boolean {
+  const [x, y] = [sourceOf(a.id), sourceOf(b.id)]
+  if (x === null || x !== y) return true
+  if (!FILE_IDS.has(x)) return false
+  const same = (p: number | undefined, q: number | undefined) => p === undefined || q === undefined || Math.abs(Number(p) - Number(q)) <= Math.abs(Number(p)) * 0.001
+  const [p, q] = [a.src, b.src]
+  const [inA, inB] = [Date.parse(p.entry_at ?? ''), Date.parse(q.entry_at ?? '')]
+  return !(Math.abs(inA - inB) > TWIN_WINDOW_MS) && same(p.entry_price, q.entry_price) && same(p.exit_price, q.exit_price) && same(p.size_usd, q.size_usd)
 }
 
 /**
@@ -34,7 +54,7 @@ const toItem = (r: TwinCandidate | TwinRow): Item | null => {
 function piecesOf(whole: Item, pool: Item[]): Item[] | null {
   if (whole.open === null || whole.pnl === null) return null
   const inside = pool
-    .filter((p) => !p.used && p.sym === whole.sym && p.side === whole.side && p.pnl !== null && p.t >= whole.open! - TWIN_WINDOW_MS && p.t <= whole.t + TWIN_WINDOW_MS)
+    .filter((p) => !p.used && (sourceOf(p.id) !== sourceOf(whole.id) || FILE_IDS.has(sourceOf(p.id) ?? '')) && p.sym === whole.sym && p.side === whole.side && p.pnl !== null && p.t >= whole.open! - TWIN_WINDOW_MS && p.t <= whole.t + TWIN_WINDOW_MS)
     .sort((a, b) => a.t - b.t)
   if (inside.length < 2 || Math.abs(inside[inside.length - 1].t - whole.t) > TWIN_WINDOW_MS) return null
   let sum = 0
@@ -74,7 +94,7 @@ export function findTwins(trades: TwinCandidate[], existing: TwinRow[]): Set<str
 
   // 1. сделка в сделку
   for (const n of fresh) {
-    const hit = pool.find((r) => !r.used && r.sym === n.sym && r.side === n.side && Math.abs(r.t - n.t) <= TWIN_WINDOW_MS && close(r.pnl, n.pnl))
+    const hit = pool.find((r) => !r.used && r.sym === n.sym && r.side === n.side && Math.abs(r.t - n.t) <= TWIN_WINDOW_MS && close(r.pnl, n.pnl) && canBeTwins(n, r))
     if (hit) {
       hit.used = true
       n.used = true

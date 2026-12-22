@@ -751,3 +751,49 @@ test('Lighter: тёмная тема, файл и сброс запасного 
   await expect(panel.getByLabel('Счёт Lighter')).toHaveCount(0)
   expect(db.connCalls?.some((c) => c.fn === 'add_exchange_connection') ?? false).toBe(false)
 })
+
+test('Lighter: длинная история — видно, до какого дня загружено, остальное догружается само; пропущенная пара названа', async ({ page, db }, info) => {
+  db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
+  await fakeSupabase(page, db)
+  const start = Date.UTC(2026, 0, 3)
+  const DAY = 86_400_000
+  const row = (id: number, at: number, sell: boolean, over = {}) => ({
+    account_index: 12, market_id: 1, market_symbol: 'BTC', market_kind: 'perps', size: '0.1', fee: '0.1', is_ask: sell, first_trade_id: String(id),
+    first_timestamp: at, last_timestamp: at, position_size_before: sell ? '0.1' : '0', average_price: sell ? '60100' : '60000', ...(sell ? { pnl: '10' } : {}), ...over,
+  })
+  const eth = { market_id: 2, market_symbol: 'ETH' }
+  const all = [
+    row(91, start, false), row(92, start + 1000, true),
+    row(93, start + 2000, false, eth), row(94, start + 3000, true, { ...eth, position_size_before: '0.5' }), // исполнение потерялось
+    row(95, start + 200 * DAY, false), row(96, start + 200 * DAY + 1000, true),
+  ]
+  let shifted = false
+  await page.route(PROXY_URL, async (route) => {
+    const { path, params } = route.request().postDataJSON()
+    if (path === 'accountsByL1Address') return route.fulfill({ json: { code: 200, accounts: [{ index: 12, main: false }] } })
+    if (path === 'positionFunding') {
+      // первый отрезок загружен — «прошла минута»: время на один заход вышло
+      if (!shifted) await page.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 61_000 })
+      shifted = true
+      return route.fulfill({ json: { code: 200, position_fundings: [] } })
+    }
+    const [from, to] = [Number(params.start_timestamp), Number(params.end_timestamp)]
+    const long = to - from > 400 * DAY
+    return route.fulfill({ json: { code: 200, trades: all.filter((x) => x.first_timestamp >= from && x.first_timestamp < to), ...(long ? { next_cursor: String(Number(params.cursor ?? 0) + 1) } : {}) } })
+  })
+  await page.goto('import')
+  await page.locator('[data-exchanges] [data-exchange="lighter"]').click()
+  const panel = page.getByRole('dialog', { name: 'Lighter' })
+  await panel.getByLabel('Адрес кошелька').fill(WALLET)
+  await panel.getByRole('button', { name: 'Найти счета' }).click()
+  await panel.getByRole('button', { name: 'Подключить', exact: true }).click()
+  await expect(panel.locator('[data-bridge][data-stage="done"]')).toBeVisible()
+  await expect(panel.locator('[data-bridge] [data-loaded-until]')).toContainText('История длинная, грузим частями (готово до')
+  await expect(panel.locator('[data-bridge]')).toContainText('Пропущены позиции, где данные биржи не сошлись: ETHUSDC')
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/lighter-${info.project.name}.png` })
+  // остальное — автосинхронизацией, без ожидания 15 минут
+  await expect.poll(() => db.inserted.filter((x) => x.table === 'trades').flatMap((x) => (x.body as { external_id: string }[]).map((t) => t.external_id))).toEqual(
+    expect.arrayContaining(['lt:12:1:91:long', 'lt:12:1:95:long']),
+  )
+})

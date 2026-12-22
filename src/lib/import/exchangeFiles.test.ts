@@ -129,6 +129,20 @@ describe('Импорт из карточек бирж', () => {
     ])
   })
 
+  it('Hyperliquid: ADL в файле закрывает позицию, закрытие позиции старше файла — понятная ошибка, а не выдуманный шорт', () => {
+    const csv = [
+      files.hyperliquid[0],
+      '2/20/2024 - 14:00:00,SOL,Close Short,125,1,125,0,5',
+      '2/20/2024 - 13:00:00,SOL,Open Short,130,1,130,0,0',
+      '2/20/2024 - 12:00:00,SOL,Auto-Deleveraging,120,1,120,0,20',
+      '2/20/2024 - 11:00:00,SOL,Open Long,100,1,100,0,0',
+      '2/20/2024 - 10:00:00,SOL,Close Long,90,1,90,0,5',
+    ].join('\n')
+    const { rows } = prepareImport(csv, parserFor('hyperliquid')!)
+    expect(rows.find((r) => r.line === 6)?.error).toBe('closeNoOpen')
+    expect(planImport(rows, new Set(), null).toInsert.map((t) => [t.side, t.entry_price, t.exit_price, t.pnl]).sort()).toEqual([['long', 100, 120, 20], ['short', 130, 125, 5]])
+  })
+
   it('частичная продажа на Binance не закрывает остаток', () => {
     const partial = prepareImport(files.binance.slice(0, 3).join('\n'), parserFor('binance')!)
     expect(partial.rows.map((r) => r.error)).toEqual(['stillOpen'])

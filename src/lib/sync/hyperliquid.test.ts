@@ -56,10 +56,41 @@ describe('hyperliquid', () => {
       const body = JSON.parse(String(init.body))
       bodies.push(body)
       const n = bodies.length === 1 ? 2000 : 5
-      return new Response(JSON.stringify(Array.from({ length: n }, (_, i) => f({ time: body.startTime + i, tid: i }))))
+      return new Response(JSON.stringify(Array.from({ length: n }, (_, i) => f({ time: body.startTime + i, tid: body.startTime + i }))))
     }) as typeof fetch
     const all = await fetchHlFills('0xabc', 100, fake)
-    expect(all).toHaveLength(2005)
-    expect(bodies[1].startTime).toBe(100 + 1999 + 1)
+    // вторая страница начинается с последней миллисекунды первой (её остальные исполнения могли не влезть), повтор отсеян
+    expect(bodies[1].startTime).toBe(100 + 1999)
+    expect(all).toHaveLength(2004)
+  })
+
+  it('принудительное закрытие (ADL) закрывает позицию, следующие сделки не склеиваются (21.12.2026)', () => {
+    const row = (time: number, side: 'A' | 'B', dir: string, px: string, startPosition: string) => f({ time, tid: time, oid: time, side, dir, px, sz: '1', fee: '0', startPosition })
+    const { trades } = hlFillsToTrades([
+      row(1000, 'B', 'Open Long', '100', '0'),
+      row(2000, 'A', 'Auto-Deleveraging', '120', '1'),
+      row(3000, 'A', 'Open Short', '130', '0'),
+      row(4000, 'B', 'Close Short', '125', '-1'),
+      row(5000, 'B', 'Open Long', '100', '0'),
+      row(6000, 'A', 'Close Long', '105', '1'),
+    ])
+    expect(trades.map((t) => [t.side, t.entry_price, t.exit_price, t.pnl])).toEqual([['long', 100, 120, 20], ['short', 130, 125, 5], ['long', 100, 105, 5]])
+  })
+
+  it('закрытие до нас не дошло (биржа говорит: позиции уже нет) — выбрасываем только эту позицию', () => {
+    const row = (time: number, side: 'A' | 'B', px: string, startPosition: string) => f({ time, tid: time, oid: time, side, px, sz: '1', fee: '0', startPosition })
+    const { trades, cursor } = hlFillsToTrades([row(1000, 'B', '100', '0'), row(3000, 'B', '200', '0'), row(4000, 'A', '210', '1')])
+    expect(trades.map((t) => [t.entry_price, t.exit_price])).toEqual([[200, 210]])
+    expect(cursor).toBe(4001)
+  })
+
+  it('переворот делит комиссию; в одной миллисекунде порядок — по размеру позиции, а не по tid', () => {
+    const { trades } = hlFillsToTrades([
+      f({ time: 1000, tid: 9, oid: 1, side: 'B', px: '100', sz: '1', fee: '0', startPosition: '0' }),
+      f({ time: 1000, tid: 2, oid: 1, side: 'B', px: '102', sz: '1', fee: '0', startPosition: '1' }),
+      f({ time: 2000, tid: 3, oid: 2, side: 'A', px: '110', sz: '3', fee: '3', startPosition: '2', dir: 'Long > Short' }),
+      f({ time: 3000, tid: 4, oid: 3, side: 'B', px: '105', sz: '1', fee: '0', startPosition: '-1', dir: 'Close Short' }),
+    ])
+    expect(trades.map((t) => [t.side, t.entry_price, t.exit_price, t.fee])).toEqual([['long', 101, 110, 2], ['short', 110, 105, 1]])
   })
 })
