@@ -10,13 +10,13 @@ import { useConfirm } from '@/components/ui/useConfirm'
 import { dbErrorMessage } from '@/lib/errors'
 import type { ListItem, ListKind } from '@/types/db'
 import { useList, useListMutations } from './api'
-import { Block, ROWS } from './parts'
+import { Block } from './parts'
 
-const CHIP = 'inline-flex h-9 max-w-full items-center rounded-full border px-3.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
-const INPUT = 'h-full w-40 min-w-0 flex-1 rounded-full bg-transparent pl-3.5 text-sm text-text outline-none placeholder:text-muted'
-const ACT = 'h-7 shrink-0 rounded-full px-2.5 text-xs font-medium text-muted transition-colors hover:bg-surface hover:text-text focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50'
+const CHIP = 'inline-flex h-9 max-w-full sm:h-8 items-center rounded-full border px-3 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+const INPUT = 'h-full w-40 min-w-0 flex-1 rounded-full bg-transparent pl-3 text-xs text-text outline-none placeholder:text-muted'
+const ACT = 'h-6 shrink-0 rounded-full px-2.5 text-xs font-medium text-muted transition-colors hover:bg-surface hover:text-text focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50'
 /** плашка в правке: поле и действия в одной рамке; на узком телефоне действия переносятся под поле */
-const FORM = 'flex min-h-9 max-w-full flex-wrap items-center gap-0.5 rounded-2xl border border-primary bg-surface-2 pr-1 sm:rounded-full'
+const FORM = 'flex min-h-8 max-w-full flex-wrap items-center gap-0.5 rounded-2xl border border-primary bg-surface-2 pr-1 sm:rounded-full'
 
 export function TagsBlock({ className }: { className?: string }) {
   const t = useT()
@@ -28,7 +28,7 @@ export function TagsBlock({ className }: { className?: string }) {
   }, [hash])
   return (
     <Block name="tags" title={t.settings.lists.title} hint={t.settings.lists.titleHint} className={className}>
-      <div ref={ref} data-lists className={ROWS}>
+      <div ref={ref} data-lists className="flex flex-col gap-4">
         <TagRow kind="setups" />
         <TagRow kind="mistake_tags" />
         <TagRow kind="emotions" />
@@ -67,17 +67,14 @@ function TagRow({ kind }: { kind: ListKind }) {
   // скрытые — в конце строки, зачёркнуты
   const sorted = [...items.filter((x) => !x.archived), ...items.filter((x) => x.archived)]
   return (
-    <div className="grid gap-x-8 gap-y-3 md:grid-cols-[15rem_minmax(0,1fr)] lg:grid-cols-[18rem_minmax(0,1fr)] md:items-center">
+    <div className="grid gap-x-6 gap-y-2 md:grid-cols-[6rem_minmax(0,1fr)]">
       {confirmDialog}
-      <div>
-        <h3 className="font-semibold">{l[kind]}</h3>
-        <p className="mt-0.5 text-sm text-muted">{l[`${kind}Hint`]}</p>
-      </div>
+      <h3 className="text-sm font-medium md:leading-8">{l[kind]}</h3>
       {isLoading ? (
         <p className="text-sm text-muted">{t.common.loading}</p>
       ) : (
         <div className="flex min-w-0 flex-col gap-3">
-          <ul ref={list} data-tag-chips={kind} aria-label={l[kind]} className="flex flex-wrap gap-2">
+          <ul ref={list} data-tag-chips={kind} aria-label={l[kind]} className="flex flex-wrap gap-1.5">
             {sorted.map((x) => (
               <li key={x.id} className="max-w-full min-w-0">
                 {open === x.id ? (
@@ -98,7 +95,7 @@ function TagRow({ kind }: { kind: ListKind }) {
                     title={x.name}
                     aria-label={fmt(x.archived ? l.editHidden : l.editTag, { name: x.name })}
                     onClick={() => setOpen(x.id)}
-                    className={`${CHIP} border-border bg-surface-2 hover:border-muted ${x.archived ? 'text-muted line-through' : 'text-text'}`}
+                    className={`${CHIP} border-border hover:border-muted hover:bg-surface-2 ${x.archived ? 'text-muted line-through' : 'text-text'}`}
                   >
                     <span className="truncate">{x.name}</span>
                   </button>
@@ -153,8 +150,8 @@ function EditChip({ item, onClose, onRename, onArchive, onDelete }: { item: List
         else onClose()
       }}
     >
-      <input autoFocus value={value} maxLength={50} onChange={(e) => setValue(e.target.value)} aria-label={l.rename} className={`${INPUT} h-9`} />
-      <span className="flex items-center gap-0.5 py-0.5">
+      <input autoFocus value={value} maxLength={50} onChange={(e) => setValue(e.target.value)} aria-label={l.rename} className={`${INPUT} h-7.5`} />
+      <span className="flex items-center gap-0.5 py-px">
         <button type="submit" className={`${ACT} text-text`}>
           {l.done}
         </button>
@@ -186,8 +183,8 @@ function NewChip({ label, busy, onAdd, onClose }: { label: string; busy: boolean
         input.current?.focus()
       }}
     >
-      <input ref={input} autoFocus value={value} maxLength={50} onChange={(e) => setValue(e.target.value)} placeholder={t.settings.lists.addPlaceholder} aria-label={label} className={`${INPUT} h-9`} />
-      <span className="flex items-center gap-0.5 py-0.5">
+      <input ref={input} autoFocus value={value} maxLength={50} onChange={(e) => setValue(e.target.value)} placeholder={t.settings.lists.addPlaceholder} aria-label={label} className={`${INPUT} h-7.5`} />
+      <span className="flex items-center gap-0.5 py-px">
         <button type="submit" disabled={!value.trim() || busy} className={`${ACT} text-text`}>
           {t.common.add}
         </button>
