@@ -11,15 +11,17 @@ import { useSyncExternalStore } from 'react'
 export type Theme = 'dark' | 'light'
 
 /**
- * Оттенки (04.12.2026, кобальт / чернила / янтарь — 22.12.2026): у каждого режима по шесть, первый — основной (тёплая светлая / графитовая тёмная, как было).
+ * Оттенки (04.12.2026, кобальт / чернила / янтарь — 22.12.2026): у каждого режима по шесть. Порядок — как в настройках: сначала кобальт, чернила, янтарь (владелец 22.12.2026).
+ * По умолчанию — DEFAULT_VARIANT (тёплая светлая / графитовая тёмная, как было), а не первый в списке.
  * На странице — data-variant на <html> (у основного атрибута нет); цвета — theme.css. Названий нет: в настройках — превью (ThemeVariants).
  * Выбор помнится для каждого режима отдельно: кнопка в шапке меняет режим, а оттенок у режима остаётся свой.
  */
 export const VARIANTS = {
-  light: ['warm', 'white', 'sage', 'cobalt', 'ink', 'honey'],
-  dark: ['graphite', 'blue', 'black', 'cobalt', 'ink', 'honey'],
+  light: ['cobalt', 'ink', 'honey', 'warm', 'white', 'sage'],
+  dark: ['cobalt', 'ink', 'honey', 'graphite', 'blue', 'black'],
 } as const
 export type Variant<T extends Theme = Theme> = (typeof VARIANTS)[T][number]
+export const DEFAULT_VARIANT: { [T in Theme]: Variant<T> } = { light: 'warm', dark: 'graphite' }
 const VARIANT_KEY: Record<Theme, string> = { light: 'cj-theme-light', dark: 'cj-theme-dark' }
 
 // v2: 08.11.2026 сброшен старый выбор (у многих осталась «тёмная» с тех пор, когда она была по умолчанию) — все снова начинают со светлой
@@ -43,7 +45,7 @@ export function readVariant<T extends Theme>(theme: T): Variant<T> {
   } catch {
     // хранилище недоступно
   }
-  return list[0] as Variant<T>
+  return DEFAULT_VARIANT[theme]
 }
 
 /** Поставить тему на страницу (без сохранения) — вызывается до первой отрисовки в main.tsx */
@@ -52,7 +54,7 @@ export function applyTheme(theme: Theme) {
   if (theme === 'light') root.dataset.theme = 'light'
   else delete root.dataset.theme
   const variant = readVariant(theme)
-  if (variant === VARIANTS[theme][0]) delete root.dataset.variant
+  if (variant === DEFAULT_VARIANT[theme]) delete root.dataset.variant
   else root.dataset.variant = variant
   // цвет панели браузера на телефоне — как фон страницы (--color-bg из theme.css)
   const bg = getComputedStyle(root).getPropertyValue('--color-bg').trim()
