@@ -11,11 +11,14 @@ import { useSyncExternalStore } from 'react'
 export type Theme = 'dark' | 'light'
 
 /**
- * Оттенки (04.12.2026): у каждого режима по три, первый — основной (тёплая светлая / графитовая тёмная, как было).
+ * Оттенки (04.12.2026, кобальт / чернила / янтарь — 22.12.2026): у каждого режима по шесть, первый — основной (тёплая светлая / графитовая тёмная, как было).
  * На странице — data-variant на <html> (у основного атрибута нет); цвета — theme.css. Названий нет: в настройках — превью (ThemeVariants).
  * Выбор помнится для каждого режима отдельно: кнопка в шапке меняет режим, а оттенок у режима остаётся свой.
  */
-export const VARIANTS = { light: ['warm', 'white', 'sage'], dark: ['graphite', 'blue', 'black'] } as const
+export const VARIANTS = {
+  light: ['warm', 'white', 'sage', 'cobalt', 'ink', 'honey'],
+  dark: ['graphite', 'blue', 'black', 'cobalt', 'ink', 'honey'],
+} as const
 export type Variant<T extends Theme = Theme> = (typeof VARIANTS)[T][number]
 const VARIANT_KEY: Record<Theme, string> = { light: 'cj-theme-light', dark: 'cj-theme-dark' }
 

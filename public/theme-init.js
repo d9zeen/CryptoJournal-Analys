@@ -9,11 +9,13 @@
   }
   if (!dark) document.documentElement.dataset.theme = 'light'
   // оттенок режима (04.12.2026; ключи и значения — как VARIANTS в src/lib/theme.ts, фоны — --color-bg из theme.css)
-  var BG = { warm: '#efe9dc', white: '#f5f7fb', sage: '#e9ece6', graphite: '#17181b', blue: '#0e1016', black: '#000000' }
+  var BG = dark
+    ? { graphite: '#17181b', blue: '#0e1016', black: '#000000', cobalt: '#101113', ink: '#0c0c0b', honey: '#12110f' }
+    : { warm: '#efe9dc', white: '#f5f7fb', sage: '#e9ece6', cobalt: '#f2f4f7', ink: '#f6f6f5', honey: '#f5f4f2' }
   var variant = dark ? 'graphite' : 'warm'
   try {
     var v = localStorage.getItem(dark ? 'cj-theme-dark' : 'cj-theme-light')
-    if (v && (dark ? v === 'blue' || v === 'black' : v === 'white' || v === 'sage')) variant = v
+    if (v && Object.prototype.hasOwnProperty.call(BG, v)) variant = v
   } catch (e) {
     // хранилище недоступно — основной оттенок
   }
