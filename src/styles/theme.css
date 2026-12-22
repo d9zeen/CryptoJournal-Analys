@@ -66,19 +66,15 @@
   --color-pass-border: var(--color-border);
   --color-pass-line: var(--color-primary);
 
-  /* Живой глаз из кода в логотипе (22.11.2026, владелец — вариант A): плитка тёмная в обеих темах (на светлой глаз не виден),
-     белок, радужка (центр → цвет → край), веко, зрачок, свечение. Простые #hex — их читает canvas (components/EyeMark) */
-  --color-eye-tile: #141418;
   /* QR-код оплаты (features/pay/QrCode): тёмные модули на белом в обеих темах — инвертированный QR многие кошельки не читают */
   --color-qr-bg: #ffffff;
   --color-qr-fg: #111114;
+  /* Живой глаз в логотипе (22.12.2026, вариант B: широкий, без плитки): белок, радужка (центр → цвет → край), блик.
+     Простые #hex — их читает canvas (components/EyeMark). Линии и зрачок: в тёмной теме прозрачные, в светлой — --color-eye-ink */
   --color-eye-sclera: #ecebf6;
   --color-eye-iris-core: #ece6ff;
   --color-eye-iris: #9880ff;
   --color-eye-iris-edge: #3a2696;
-  --color-eye-lid: #c4c0d6;
-  --color-eye-pupil: #060608;
-  --color-eye-glow: #8d78ff;
   --color-eye-glint: #ffffff;
 
   /* Торговые цвета: прибыль — фирменная неоновая мята, убыток — красный как в стаканах бирж */
@@ -245,8 +241,7 @@
   --color-logo: var(--color-primary);
   --color-pass: #ffffff;
   --color-pass-border: color-mix(in srgb, var(--color-primary) 40%, var(--color-border));
-  /* глаз — на тёмной плитке и в светлой теме: те же цвета */
-  --color-eye-tile: #141418;
+  --color-eye-ink: #1a1626;
   /* QR-код оплаты (features/pay/QrCode): тёмные модули на белом в обеих темах — инвертированный QR многие кошельки не читают */
   --color-qr-bg: #ffffff;
   --color-qr-fg: #111114;
@@ -254,9 +249,6 @@
   --color-eye-iris-core: #ece6ff;
   --color-eye-iris: #9880ff;
   --color-eye-iris-edge: #3a2696;
-  --color-eye-lid: #c4c0d6;
-  --color-eye-pupil: #060608;
-  --color-eye-glow: #8d78ff;
   --color-eye-glint: #ffffff;
   --color-profit: #0a9b6a;
   --color-loss: #dc2f4a;
@@ -333,9 +325,7 @@
   --color-eye-iris-core: #dce9fe;
   --color-eye-iris: #72a3fe;
   --color-eye-iris-edge: #1b3a76;
-  --color-eye-glow: #6095fa;
   --color-eye-sclera: #ebedf1;
-  --color-eye-lid: #b8bec8;
   --color-warning: #895709;
   --color-alloc-1: #0d40a4;
   --color-alloc-2: #1156dc;
@@ -373,9 +363,7 @@
   --color-eye-iris-core: #dce9fe;
   --color-eye-iris: #6ea4fe;
   --color-eye-iris-edge: #173a76;
-  --color-eye-glow: #5b96fa;
   --color-eye-sclera: #eaedf1;
-  --color-eye-lid: #b8bec8;
   --color-warning: #f2b95a;
   --color-logo-tile: #14161a;
   --color-alloc-1: #69a6fb;
@@ -415,9 +403,7 @@
   --color-eye-iris-core: #f1f1f0;
   --color-eye-iris: #a4a4a4;
   --color-eye-iris-edge: #3d3d3d;
-  --color-eye-glow: #989898;
   --color-eye-sclera: #eeede8;
-  --color-eye-lid: #c1bdb3;
   --color-warning: #895709;
   --color-alloc-1: #1f1e1c;
   --color-alloc-2: #4e4d4b;
@@ -455,9 +441,7 @@
   --color-eye-iris-core: #f1f1f0;
   --color-eye-iris: #a4a4a4;
   --color-eye-iris-edge: #3d3d3d;
-  --color-eye-glow: #989898;
   --color-eye-sclera: #eeede8;
-  --color-eye-lid: #c1bdb3;
   --color-warning: #f2b95a;
   --color-logo-tile: #111110;
   --color-alloc-1: #efeeec;
@@ -497,9 +481,7 @@
   --color-eye-iris-core: #fae4cc;
   --color-eye-iris: #df911a;
   --color-eye-iris-edge: #573400;
-  --color-eye-glow: #d08506;
   --color-eye-sclera: #efece9;
-  --color-eye-lid: #c4bcb4;
   --color-warning: #895709;
   --color-alloc-1: #915006;
   --color-alloc-2: #d28007;
@@ -537,9 +519,7 @@
   --color-eye-iris-core: #f8e5cb;
   --color-eye-iris: #da950b;
   --color-eye-iris-edge: #543600;
-  --color-eye-glow: #ca8907;
   --color-eye-sclera: #efece8;
-  --color-eye-lid: #c4bdb3;
   --color-warning: #e6cd6d;
   --color-logo-tile: #171613;
   --color-alloc-1: #fbb035;

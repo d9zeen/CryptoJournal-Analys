@@ -16,6 +16,11 @@ test('завести группу и теги, отметить сделку, у
   const row = box.locator('[data-tag-chips^="group:"]')
   await expect(row).toHaveCount(1)
   // теги — как у сетапов: «Добавить», Enter — сразу следующий
+  // база отвечает не сразу: ответ на первый тег не должен стереть уже набранный второй (22.12.2026 — второй терялся)
+  await page.route('**/rest/v1/group_tags*', async (route) => {
+    if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 500))
+    await route.fallback()
+  })
   await row.getByRole('button', { name: 'Добавить: Таймфрейм' }).click()
   const input = row.getByLabel('Новое название: Таймфрейм')
   await input.fill('1ч')

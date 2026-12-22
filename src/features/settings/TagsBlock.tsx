@@ -349,12 +349,12 @@ function EditChip({ item, onClose, onRename, onArchive, onDelete }: { item: Tag;
   )
 }
 
-/** Новая плашка: Enter — добавить и сразу писать следующую, Esc или ушёл с пустого поля — закрыть */
+/** Новая плашка: Enter — добавить и сразу писать следующую, Esc или ушёл с пустого поля — закрыть.
+ * Поле очищается сразу, не дожидаясь базы: иначе ответ на первую плашку стирал уже набранную вторую. Записи идут по очереди; не сохранилось — название возвращается в пустое поле */
 function NewChip({ label, placeholder, onAdd, onClose }: { label: string; placeholder?: string; onAdd: (name: string) => Promise<boolean>; onClose: () => void }) {
   const t = useT()
   const [value, setValue] = useState('')
   const input = useRef<HTMLInputElement>(null)
-  // поле очищаем сразу, записываем по очереди: пока сохраняется первый тег, уже можно писать и отправлять следующий — он не теряется
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   return (
     <form
@@ -363,12 +363,12 @@ function NewChip({ label, placeholder, onAdd, onClose }: { label: string; placeh
       onKeyDown={onEscape(onClose)}
       onSubmit={(e) => {
         e.preventDefault()
-        if (!value.trim()) return
+        const name = value
+        if (!name.trim()) return
         setValue('')
         input.current?.focus()
         queue.current = queue.current.then(async () => {
-          // не записалось — вернём название в поле, если там ещё пусто
-          if (!(await onAdd(value))) setValue((now) => now || value)
+          if (!(await onAdd(name))) setValue((now) => now || name)
         })
       }}
     >

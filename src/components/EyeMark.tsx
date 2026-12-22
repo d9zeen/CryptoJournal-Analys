@@ -2,13 +2,13 @@ import { useEffect, useRef } from 'react'
 import { AsciiEye, parseHex, type EyeColors, type Gaze, type Rgb } from '@/lib/asciiEye'
 
 /**
- * Значок-глаз из символов кода (22.11.2026, вариант A владельца): вместо звезды в плитке логотипа — живой глаз.
- * Следит за курсором по всей странице, моргает, рядом с курсором щурится; нажатие — моргнул. Мышь не двигается 5 с — засыпает
- * (веко закрыто), шевельнёшь — просыпается. На сенсорном экране не спит: смотрит по сторонам, касание — смотрит туда.
+ * Значок-глаз (22.12.2026, вариант B владельца: «больше и красивее, как на видео»): широкий живой глаз без плитки, прямо на фоне шапки.
+ * Следит за курсором по всей странице, моргает, зрачок сужается и расширяется, изредка и по нажатию — змеиный. Мышь не двигается 5 с —
+ * засыпает (веко закрыто), шевельнёшь — просыпается. На сенсорном экране не спит: смотрит по сторонам, касание — смотрит туда.
  * Настройку системы «уменьшить движение» глаз НЕ слушает (владелец 06.12.2026: «чтобы работал даже при такой настройке») — раньше
  * там был один неподвижный кадр, и у людей с выключенными анимациями Windows глаз «стоял». Невидимый (скрыт по ширине, ниже экрана, вкладка скрыта) — цикл кадров стоит;
  * на телефоне без касаний — 15 кадров/с; уснул и веко закрылось — 4 кадра/с вместо 60 (аудит 04.12.2026: глаз крутил 60 кадров/с и во сне, и вне экрана).
- * Цвета — токены --color-eye-* (theme.css), шрифт — --font-mono. Движок — lib/asciiEye.ts.
+ * Цвета — токены --color-eye-* (theme.css), у каждого оттенка сайта свои. Движок — lib/asciiEye.ts.
  */
 
 const SLEEP_MS = 5000
@@ -20,7 +20,7 @@ const DOZE_FRAME_MS = 250
  * 60 кадров без остановки на каждой странице занимали треть слабого процессора и сажали батарею) */
 const TOUCH_IDLE_FRAME_MS = 1000 / 15
 
-type Instance = { eye: AsciiEye; canvas: HTMLCanvasElement; visible: boolean }
+type Instance = { eye: AsciiEye; canvas: HTMLCanvasElement; visible: boolean; paint: () => void }
 
 const instances = new Set<Instance>()
 const pointer = { x: 0, y: 0, has: false, last: typeof performance !== 'undefined' ? performance.now() : 0 }
@@ -54,42 +54,24 @@ function listen() {
   document.addEventListener('visibilitychange', () => start())
 }
 
-/** Цвета глаза из токенов theme.css */
+/** Цвета глаза из токенов theme.css; --color-eye-ink есть только в светлой теме */
 function readColors(): EyeColors {
   const css = getComputedStyle(document.documentElement)
-  const get = (name: string): Rgb => parseHex(css.getPropertyValue(`--color-eye-${name}`)) ?? [0, 0, 0]
-  return {
-    sclera: get('sclera'),
-    irisCore: get('iris-core'),
-    iris: get('iris'),
-    irisEdge: get('iris-edge'),
-    lid: get('lid'),
-    pupil: get('pupil'),
-    glow: get('glow'),
-    glint: get('glint'),
-    tile: get('tile'),
-  }
+  const hex = (name: string) => parseHex(css.getPropertyValue(`--color-eye-${name}`))
+  const get = (name: string): Rgb => hex(name) ?? [0, 0, 0]
+  return { sclera: get('sclera'), irisCore: get('iris-core'), iris: get('iris'), irisEdge: get('iris-edge'), glint: get('glint'), ink: hex('ink') }
 }
 
-function monoFont() {
-  return getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim() || 'monospace'
-}
-
-/** Шаг одного глаза: куда смотреть, открыт ли, щурится ли */
+/** Шаг одного глаза: куда смотреть, открыт ли */
 function stepOne(inst: Instance, dt: number, now: number) {
   const r = inst.canvas.getBoundingClientRect()
   const touch = isTouch()
   const fresh = now - pointer.last
   let gaze: Gaze = null
-  let near = false
-  if (pointer.has && (!touch || fresh < TOUCH_LOOK_MS)) {
-    const cx = r.left + r.width / 2
-    const cy = r.top + r.height / 2
-    gaze = { dx: (pointer.x - cx) / (r.width / 2 || 1), dy: -(pointer.y - cy) / (r.height / 2 || 1) }
-    near = !touch && Math.hypot(pointer.x - cx, pointer.y - cy) < r.width * 0.9
-  }
-  inst.eye.step(dt, gaze, touch || fresh < SLEEP_MS, near)
-  inst.eye.draw()
+  if (pointer.has && (!touch || fresh < TOUCH_LOOK_MS))
+    gaze = { dx: pointer.x - r.left - r.width / 2, dy: -(pointer.y - r.top - r.height / 2) }
+  inst.eye.step(dt, gaze, touch || fresh < SLEEP_MS)
+  inst.paint()
 }
 
 let timer = 0
@@ -121,32 +103,42 @@ function start() {
   if (!raf && instances.size) raf = requestAnimationFrame(loop)
 }
 
-export function EyeMark({ className = 'size-7' }: { className?: string }) {
+/** Размер — классами, пропорция 3 : 2 (h-10 w-15 = 60 × 40) */
+export function EyeMark({ className = 'h-10 w-15' }: { className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
     const canvas = ref.current
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
-    const eye = new AsciiEye(ctx, readColors(), monoFont())
-    const inst: Instance = { eye, canvas, visible: false }
-    const redraw = () => {
-      eye.step(0, null, true, false)
-      eye.draw()
+    const eye = new AsciiEye(readColors())
+    // обычный экран (до 1,5×): считаем вдвое подробнее и ужимаем — края без лесенки; на чётких экранах — точка в точку
+    const buffer = document.createElement('canvas')
+    const bufferCtx = buffer.getContext('2d')
+    let image: ImageData | null = null
+    let line = 3
+    const paint = () => {
+      if (!image || !bufferCtx) return
+      eye.draw(image.data, image.width, image.height, line)
+      bufferCtx.putImageData(image, 0, 0)
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      ctx.drawImage(buffer, 0, 0, canvas.width, canvas.height)
     }
     const resize = () => {
-      const w = canvas.getBoundingClientRect().width
-      if (!w) return
+      const { width, height } = canvas.getBoundingClientRect()
+      if (!width || !height) return
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      canvas.width = Math.round(w * dpr)
-      canvas.height = Math.round(w * dpr)
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      eye.resize(w)
-      redraw() // сразу кадр, не дожидаясь цикла (и на случай, если вкладка в фоне)
+      const over = dpr < 1.5 ? 2 : 1
+      canvas.width = Math.round(width * dpr)
+      canvas.height = Math.round(height * dpr)
+      buffer.width = canvas.width * over
+      buffer.height = canvas.height * over
+      image = new ImageData(buffer.width, buffer.height)
+      line = over === 2 ? 4 : 3
+      paint() // сразу кадр, не дожидаясь цикла (и на случай, если вкладка в фоне)
     }
+    const inst: Instance = { eye, canvas, visible: false, paint }
     resize()
-    // шрифт символов догружается — пересчитать сетку под его ширину
-    document.fonts?.load(`800 10px ${monoFont()}`).then(resize, () => {})
 
     const ro = new ResizeObserver(resize)
     ro.observe(canvas)
@@ -155,10 +147,10 @@ export function EyeMark({ className = 'size-7' }: { className?: string }) {
       if (inst.visible) start()
     })
     io.observe(canvas)
-    // тема / палитра поменялись — перечитать цвета
+    // тема / оттенок поменялись — перечитать цвета
     const mo = new MutationObserver(() => {
       eye.colors = readColors()
-      eye.draw()
+      paint()
     })
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-variant', 'data-palette'] })
     const poke = () => eye.poke()
@@ -176,5 +168,5 @@ export function EyeMark({ className = 'size-7' }: { className?: string }) {
     }
   }, [])
 
-  return <canvas ref={ref} aria-hidden className={`${className} bg-eye-tile ring-logo-tile-border block shrink-0 rounded-[22%] ring-1`} />
+  return <canvas ref={ref} aria-hidden className={`${className} block shrink-0`} />
 }

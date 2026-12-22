@@ -90,7 +90,7 @@ export function LandingPage() {
           {/* уже 440px название не помещается рядом с «Войти» и «Начать» — только значок */}
           <Link to="/" aria-label={t.app.name} className="shrink-0">
             <span className="min-[440px]:hidden">
-              <EyeMark />
+              <EyeMark className="h-9 w-13.5" />
             </span>
             <span className="hidden min-[440px]:block">
               <Logo />
