@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { deleteScreenshots } from '@/features/trades/screenshot'
+import { invalidateTrades } from '@/lib/queryClient'
 import type { ImportedTrade } from '@/lib/import/types'
 import { findTwins, twinRange, type TwinCandidate, type TwinRow } from '@/lib/import/twins'
 
@@ -21,21 +22,31 @@ const PARALLEL = 6 // столько проверок дублей идут од
 
 const chunks = <T,>(arr: T[], size: number): T[][] => Array.from({ length: Math.ceil(arr.length / size) }, (_, i) => arr.slice(i * size, (i + 1) * size))
 
-/** Какие из этих id сделок уже есть у пользователя на этой бирже. */
-export async function fetchExistingIds(exchange: string, ids: string[]): Promise<Set<string>> {
-  const found = new Set<string>()
+/** Строки таблицы по номерам сделок: пачками, по PARALLEL запросов одновременно — 30 000 сделок за секунды, а не за минуту */
+async function rowsByIds<T>(table: 'trades' | 'deleted_trades', columns: string, exchange: string, ids: string[]): Promise<T[]> {
+  const out: T[] = []
   const parts = chunks([...new Set(ids)], ID_CHUNK)
-  // по PARALLEL запросов одновременно: 30 000 сделок — секунды, а не минута
   for (let i = 0; i < parts.length; i += PARALLEL) {
     const results = await Promise.all(
-      parts.slice(i, i + PARALLEL).map((part) => supabase.from('trades').select('external_id').eq('exchange', exchange).in('external_id', part)),
+      parts.slice(i, i + PARALLEL).map((part) => supabase.from(table).select(columns).eq('exchange', exchange).in('external_id', part)),
     )
     for (const { data, error } of results) {
       if (error) throw error
-      for (const r of data as { external_id: string }[]) found.add(r.external_id)
+      out.push(...(data as T[]))
     }
   }
-  return found
+  return out
+}
+
+/** Какие из этих id сделок уже есть у пользователя на этой бирже. */
+export async function fetchExistingIds(exchange: string, ids: string[]): Promise<Set<string>> {
+  return new Set((await rowsByIds<{ external_id: string }>('trades', 'external_id', exchange, ids)).map((r) => r.external_id))
+}
+
+/** Какие из них пользователь удалил в дневнике и когда (0042) — синхронизация их не возвращает; загрузка файла — возвращает */
+export async function fetchDeletedIds(exchange: string, ids: string[]): Promise<Map<string, string>> {
+  const rows = await rowsByIds<{ external_id: string; deleted_at: string }>('deleted_trades', 'external_id, deleted_at', exchange, ids)
+  return new Map(rows.map((r) => [r.external_id, r.deleted_at]))
 }
 
 /**
@@ -152,7 +163,7 @@ export function useRunImport() {
   return useMutation({
     mutationFn: runImport,
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: ['trades'] })
+      invalidateTrades(qc)
       qc.invalidateQueries({ queryKey: ['usage'] })
       qc.invalidateQueries({ queryKey: ['imports'] })
     },
@@ -180,7 +191,7 @@ export function useDeleteImport() {
       if (recErr) throw recErr
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['trades'] })
+      invalidateTrades(qc)
       qc.invalidateQueries({ queryKey: ['imports'] })
     },
   })

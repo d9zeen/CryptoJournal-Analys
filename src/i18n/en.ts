@@ -243,7 +243,8 @@ export const en: Dict = {
       quick: 'Quick filters',
     },
     col: {
-      date: 'Entry date',
+      date: 'Date',
+      entryAt: 'Entry: {date}',
       symbol: 'Pair',
       exchange: 'Exchange',
       side: 'Side',
@@ -266,6 +267,7 @@ export const en: Dict = {
       clear: 'Clear selection',
       confirmTitle: 'Delete trades?',
       confirmText: '{n} trades will be deleted together with their screenshots. This cannot be undone.',
+      confirmSynced: 'Trades from your exchange will not load again on their own.',
       cancel: 'Cancel',
       deleteConfirm: 'Delete {n}',
       doneSetup: 'Setup applied: {n}',
@@ -373,6 +375,11 @@ export const en: Dict = {
     screenshotError: 'Could not process the image.',
     save: 'Save trade',
     deleteConfirm: 'Delete this trade? This cannot be undone.',
+    deleteSynced: 'This trade came from your exchange. Once deleted, it will not load again on its own.',
+    partial: {
+      screenshots: 'The trade is saved, but the screenshot did not upload. Press “Save” again or remove the screenshot.',
+      tags: 'The trade is saved, but its tags were not. Press “Save” again.',
+    },
     limitBanner: 'Basic limit used up: {used} of {limit} trades this month.',
     usage: 'This month: {used} of {limit} trades ({plan})',
     errors: {
@@ -762,7 +769,7 @@ export const en: Dict = {
       resetHint: 'Delete all trades, keep the account',
       resetShort: 'Clear',
       resetStart: 'Clear all trades',
-      resetWarn: 'All trades and their screenshots will be deleted and cannot be restored. Settings, tags, day notes and exchange connections stay. Connected exchanges will send the last few days of trades again. Your monthly trade limit does not reset.',
+      resetWarn: 'All trades and their screenshots will be deleted and cannot be restored. Settings, tags, day notes and exchange connections stay. Trades from connected exchanges will not come back on their own: to load them again, disconnect the exchange and connect it anew. Your monthly trade limit does not reset.',
       resetConfirmLabel: 'To confirm, type the word “{word}”',
       resetWord: 'delete',
       resetConfirm: 'Delete all trades',
@@ -1106,6 +1113,7 @@ export const en: Dict = {
     historyRow: '{date} · {imported} of {total}',
     undo: 'Undo',
     undoConfirm: 'Delete all trades from this import ({n})? This will not give back Basic limit.',
+    undoSynced: 'These trades came from your exchange and will not come back on their own: to load them again, disconnect the exchange and connect it anew.',
     fields: {
       orderId: 'Order ID',
       symbol: 'Pair',

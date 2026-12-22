@@ -15,6 +15,7 @@ import { CoinChip } from '@/features/portfolio/CoinChip'
 import { applyFilters, durationMs, EMPTY_FILTERS, hasActiveFilters, hiddenFiltersCount, sortTrades, type Sort, type SortKey, type TradeFilters } from '@/features/trades/filters'
 import { rangeFor, type CustomRange, type PeriodPreset } from '@/lib/period'
 import { formatDateTime, formatDuration, formatPnl, formatPrice, formatR, formatUsd, pnlClass } from '@/lib/format'
+import { inRange, tradeDate } from '@/lib/tradeDate'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import type { TradeWithTags } from '@/types/db'
 import type { DiaryNames } from './names'
@@ -43,9 +44,9 @@ export function DiaryList({ trades, names, filters, onFilters, fromAnalysis, onO
   const toggle = <K extends 'side' | 'result'>(k: K, v: TradeFilters[K]) => set(k, filters[k] === v ? ('' as TradeFilters[K]) : v)
   const sortBy = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: key === 'symbol' ? 'asc' : 'desc' }))
 
-  // период — по дате входа, в поясе UTC (демо-сделки разложены по дням UTC)
+  // период — по дате закрытия, как в дневнике, в поясе UTC (демо-сделки разложены по дням UTC)
   const range = useMemo(() => rangeFor(preset, custom, new Date(), 'UTC'), [preset, custom])
-  const inPeriod = useMemo(() => trades.filter((tr) => (!range.from || tr.entry_at >= range.from) && (!range.to || tr.entry_at < range.to)), [trades, range])
+  const inPeriod = useMemo(() => trades.filter((tr) => inRange(tr, range)), [trades, range])
   const filtered = useMemo(() => applyFilters(inPeriod, filters), [inPeriod, filters])
   const sorted = useMemo(() => sortTrades(filtered, sort), [filtered, sort])
   const total = filtered.reduce((s, tr) => s + Number(tr.pnl ?? 0), 0)
@@ -173,7 +174,7 @@ export function DiaryList({ trades, names, filters, onFilters, fromAnalysis, onO
                 <tbody>
                   {sorted.map((tr) => (
                     <tr key={tr.id} data-diary-row={tr.id} onClick={() => onOpen(tr.id)} className="cursor-pointer border-t border-border transition-colors hover:bg-surface-2/60">
-                      <td className="num whitespace-nowrap px-3 py-3 text-xs text-muted lg:px-4">{formatDateTime(tr.entry_at)}</td>
+                      <td className="num whitespace-nowrap px-3 py-3 text-xs text-muted lg:px-4">{formatDateTime(tradeDate(tr))}</td>
                       <td className="px-3 py-3 font-semibold lg:px-4">
                         {/* кнопка — чтобы сделку открывали и с клавиатуры (строка таблицы фокус не получает) */}
                         <button type="button" onClick={(e) => (e.stopPropagation(), onOpen(tr.id))} className="rounded hover:underline">
@@ -216,7 +217,7 @@ export function DiaryList({ trades, names, filters, onFilters, fromAnalysis, onO
                       <span className={`num shrink-0 font-semibold ${pnlClass(tr.pnl)}`}>{formatPnl(tr.pnl)}</span>
                     </span>
                     <span className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted">
-                      <span>{[formatDateTime(tr.entry_at), names.setupName(tr.setup_id), formatDuration(durationMs(tr))].filter(Boolean).join(' · ')}</span>
+                      <span>{[formatDateTime(tradeDate(tr)), names.setupName(tr.setup_id), formatDuration(durationMs(tr))].filter(Boolean).join(' · ')}</span>
                       <span className={`num ${pnlClass(tr.r_multiple)}`}>{formatR(tr.r_multiple)}</span>
                     </span>
                   </button>

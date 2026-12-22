@@ -56,6 +56,19 @@ describe('runSync', () => {
     expect(log.inserted).toEqual([['o:o3']])
   })
 
+  it('удалённую в дневнике сделку не возвращаем; закрылась после удаления — это новая с тем же номером', async () => {
+    const closed = (n: number) => new Date(1730000000000 + n).toISOString()
+    const { d, log } = deps({
+      existingIds: async () => new Set(),
+      // o1 удалили позже закрытия, o2 — раньше закрытия (номер занят прошлой сделкой)
+      deletedIds: async () => new Map([['o:o1', closed(60_000)], ['o:o2', closed(-60_000)]]),
+    })
+    const r = await runSync(conn, d)
+    expect(log.inserted).toEqual([['o:o2', 'o:o3']])
+    expect(r).toEqual({ found: 3, inserted: 2, overLimit: 0 })
+    expect(log.touch).toEqual([[new Date(d.now!()).toISOString(), null]])
+  })
+
   describe('Bybit: время входа по исполнениям', () => {
     const T = 1730000000000
     const D = 86_400_000

@@ -24,6 +24,7 @@ import { formatDateTime, formatDuration, formatPnl, formatPrice, formatR, format
 import { dbErrorMessage } from '@/lib/errors'
 import type { TradeWithTags } from '@/types/db'
 import { useMediaQuery } from '@/lib/useMediaQuery'
+import { tradeDate } from '@/lib/tradeDate'
 import { CoinChip } from '@/features/portfolio/CoinChip'
 
 /** Сколько сделок рисуем за раз: тысячи строк сразу тормозят браузер */
@@ -87,7 +88,9 @@ export function TradesPage() {
   // галочки у строк → панель действий снизу
   const [selected, setSelected] = useState<Set<string>>(new Set())
   useEffect(() => setSelected(new Set()), [preset, custom])
-  const selectedTrades = useMemo(() => (trades ?? []).filter((tr) => selected.has(tr.id)), [trades, selected])
+  // только те, что показывает фильтр: выбрал шесть, включил «Long» — на экране три, и «Удалить» удаляет три (раньше — все шесть).
+  // Убрал фильтр — отмеченные раньше снова в счёте
+  const selectedTrades = useMemo(() => filtered.filter((tr) => selected.has(tr.id)), [filtered, selected])
   const allVisibleSelected = visible.length > 0 && visible.every((tr) => selected.has(tr.id))
   const toggleOne = (id: string) =>
     setSelected((cur) => {
@@ -119,7 +122,7 @@ export function TradesPage() {
   }
 
   return (
-    <div className={`flex flex-col gap-4 ${selected.size ? 'pb-56 md:pb-24' : ''}`}>
+    <div className={`flex flex-col gap-4 ${selectedTrades.length ? 'pb-56 md:pb-24' : ''}`}>
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-xl font-semibold">{t.trades.title}</h1>
         <div className="flex gap-2">
@@ -339,8 +342,8 @@ export function TradesPage() {
                           />
                         </label>
                       </td>
-                      <td className="num whitespace-nowrap px-4 py-3 text-xs text-muted">
-                        <Grow open={fresh.has(tr.id)}>{formatDateTime(tr.entry_at)}</Grow>
+                      <td className="num whitespace-nowrap px-4 py-3 text-xs text-muted" title={tr.exit_at ? fmt(t.trades.col.entryAt, { date: formatDateTime(tr.entry_at) }) : undefined}>
+                        <Grow open={fresh.has(tr.id)}>{formatDateTime(tradeDate(tr))}</Grow>
                       </td>
                       <td className="num px-4 py-3 font-semibold">
                         <Grow open={fresh.has(tr.id)}>
@@ -413,7 +416,7 @@ export function TradesPage() {
         </>
       )}
 
-      {selected.size > 0 && (
+      {selectedTrades.length > 0 && (
         <BulkBar
           trades={selectedTrades}
           setups={setups}
@@ -539,7 +542,10 @@ function BulkBar({
         <h2 id="bulk-delete-title" className="font-semibold">
           {b.confirmTitle}
         </h2>
-        <p className="mt-2 text-sm text-muted">{fmt(b.confirmText, { n })}</p>
+        <p className="mt-2 text-sm text-muted">
+          {fmt(b.confirmText, { n })}
+          {trades.some((tr) => tr.source === 'api') && ` ${b.confirmSynced}`}
+        </p>
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="secondary" onClick={() => dialog.current?.close()}>
             {b.cancel}
@@ -606,7 +612,7 @@ function TradeCard({
   onSelect: () => void
 }) {
   const t = useT()
-  const caption = [formatDateTime(tr.entry_at), showExchange ? exchangeName(tr.exchange, t.exchange.other) : null, setupName, tr.exit_at ? formatDuration(durationMs(tr)) : null]
+  const caption = [formatDateTime(tradeDate(tr)), showExchange ? exchangeName(tr.exchange, t.exchange.other) : null, setupName, tr.exit_at ? formatDuration(durationMs(tr)) : null]
     .filter(Boolean)
     .join(' · ')
   return (

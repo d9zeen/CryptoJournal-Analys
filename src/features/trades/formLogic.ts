@@ -100,6 +100,25 @@ export function formFromTrade(tr: TradeWithTags): FormState {
   }
 }
 
+const sameValue = (a: unknown, b: unknown) =>
+  Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((x) => b.includes(x)) : a === b
+
+/**
+ * Сделка изменилась, пока форма открыта (сетап назначили списком, досинхронизировалась биржа, правка с телефона):
+ * нетронутые поля берём свежие, а то, что человек уже поправил (отличается от base), — оставляем.
+ * Без этого форма показывала старое, и «Сохранить» затирал свежий сетап (аудит 22.12.2026).
+ */
+export function mergeFresh(form: FormState, base: FormState, fresh: FormState): FormState {
+  const out = { ...fresh }
+  for (const k of Object.keys(form) as (keyof FormState)[]) if (!sameValue(form[k], base[k])) Object.assign(out, { [k]: form[k] })
+  return out
+}
+
+/** Только изменённые поля: их и отправляем в базу — остальное не перезаписываем тем, что форма запомнила при открытии */
+export function changedFields(next: TradeInput, base: TradeInput): Partial<TradeInput> {
+  return Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== base[k as keyof TradeInput]))
+}
+
 /** Нормализация тикера: «btc usdt» → «BTCUSDT» */
 export function normalizeSymbol(s: string): string {
   return s.toUpperCase().replace(/\s+/g, '')

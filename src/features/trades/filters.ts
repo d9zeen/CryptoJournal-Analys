@@ -7,6 +7,7 @@
 import type { TradeWithTags } from '@/types/db'
 import type { MarketType, Side } from '@/lib/calc/trade'
 import { outcomeOf } from '@/lib/calc/stats'
+import { tradeDate } from '@/lib/tradeDate'
 
 /** Вкладки рынка над списком (владелец 09.12.2026: «фьючи, опционы, спот»): фьючерсы = USDT-фьючерсы + Coin-M */
 export type MarketTab = '' | 'futures' | 'option' | 'spot' | 'prediction'
@@ -75,7 +76,7 @@ const PARAM: Record<keyof TradeFilters, string> = {
 export type SortKey = 'date' | 'symbol' | 'size' | 'pnl' | 'r' | 'duration'
 export type SortDir = 'asc' | 'desc'
 export type Sort = { key: SortKey; dir: SortDir }
-/** по умолчанию — дата входа, новые сверху */
+/** по умолчанию — дата сделки (закрытие, у открытой — вход), новые сверху */
 export const DEFAULT_SORT: Sort = { key: 'date', dir: 'desc' }
 const SORT_KEYS: SortKey[] = ['date', 'symbol', 'size', 'pnl', 'r', 'duration']
 
@@ -136,7 +137,7 @@ export function durationMs(tr: Pick<TradeWithTags, 'entry_at' | 'exit_at'>): num
 const sortValue = (tr: TradeWithTags, key: SortKey): number | string | null => {
   switch (key) {
     case 'date':
-      return tr.entry_at
+      return tradeDate(tr)
     case 'symbol':
       return (tr.title ?? tr.symbol).toUpperCase()
     case 'size':
@@ -156,9 +157,9 @@ export function sortTrades(trades: TradeWithTags[], sort: Sort): TradeWithTags[]
   return trades
     .map((tr) => ({ tr, v: sortValue(tr, sort.key) }))
     .sort((a, b) => {
-      if (a.v === null || b.v === null) return a.v === b.v ? b.tr.entry_at.localeCompare(a.tr.entry_at) : a.v === null ? 1 : -1
+      if (a.v === null || b.v === null) return a.v === b.v ? tradeDate(b.tr).localeCompare(tradeDate(a.tr)) : a.v === null ? 1 : -1
       const c = typeof a.v === 'string' ? a.v.localeCompare(b.v as string) : a.v - (b.v as number)
-      return c !== 0 ? sign * c : b.tr.entry_at.localeCompare(a.tr.entry_at)
+      return c !== 0 ? sign * c : tradeDate(b.tr).localeCompare(tradeDate(a.tr))
     })
     .map((x) => x.tr)
 }
