@@ -128,20 +128,22 @@ export function planTerm(
   return { kind, plan: profile.plan, until, daysLeft, soon: daysLeft <= (kind === 'trial' ? 2 : 3) }
 }
 
-/** Остаток Pro → дни Pro Plus по цене в месяц ($12 : $19), до целого дня в пользу человека. Та же формула в базе — upgrade_days (0044) */
-export function upgradeDays(until: Date, now = Date.now()): number {
+/**
+ * Остаток одного тарифа → дни другого по цене в месяц ($12 и $19), до целого дня в пользу человека: 19 дней Pro = 12 дней Pro Plus.
+ * Та же формула в базе — plan_credit_days (0045)
+ */
+export function creditDays(from: Plan, to: Plan, until: Date, now = Date.now()): number {
   const left = until.getTime() - now
-  return left > 0 ? Math.ceil((left * planInfo('pro').price) / (DAY * planInfo('pro_plus').price)) : 0
+  return left > 0 && isPaid(from) && isPaid(to) && from !== to ? Math.ceil((left * planInfo(from).price) / (DAY * planInfo(to).price)) : 0
 }
 
 /**
- * Что станет с оплаченным остатком, если купить тариф to (владелец 22.12.2026: «Засчитывать остаток»):
- * credit — Pro → Pro Plus: остаток пересчитается в days дней; burn — Pro Plus → Pro: остаток пропадёт (предупреждаем до оплаты);
- * null — остатка нет, он пробный или это продление того же тарифа.
+ * Что станет с оплаченным остатком, если купить другой тариф (владелец 22.12.2026: «Засчитывать остаток», «и обратно»):
+ * left дней нынешнего = days дней нового, прибавятся к сроку. null — остатка нет, он пробный или это продление того же тарифа.
  */
-export type PlanSwitch = { kind: 'credit'; left: number; days: number } | { kind: 'burn'; left: number }
+export type PlanSwitch = { from: Plan; left: number; days: number }
 
 export function planSwitch(term: PlanTerm | null, to: Plan, now = Date.now()): PlanSwitch | null {
   if (!term || term.kind !== 'paid' || term.plan === to || !isPaid(to)) return null
-  return to === 'pro_plus' ? { kind: 'credit', left: term.daysLeft, days: upgradeDays(term.until, now) } : { kind: 'burn', left: term.daysLeft }
+  return { from: term.plan, left: term.daysLeft, days: creditDays(term.plan, to, term.until, now) }
 }

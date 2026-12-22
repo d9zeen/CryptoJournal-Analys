@@ -137,7 +137,7 @@ test('закрыл окно с открытым счётом — «Купить�
   expect((db.payCalls ?? []).filter((c) => c.fn === 'create_invoice')).toHaveLength(1)
 })
 
-test('действует Pro, покупает Pro Plus — видно до оплаты, что остаток не сгорит; продление и обратный переход (0044)', async ({ page, db }) => {
+test('действует Pro, покупает Pro Plus — видно до оплаты, что остаток не сгорит; продление — без строки про остаток (0044)', async ({ page, db }) => {
   db.pay = { tron_address: TRON, evm_address: EVM, enabled: true }
   db.usage = { plan: 'pro', trades_created: 3, trade_limit: null }
   db.planUntil = new Date(Date.now() + 23 * 86_400_000 - 60_000).toISOString()
@@ -154,14 +154,27 @@ test('действует Pro, покупает Pro Plus — видно до оп
   await expect(dlg.locator('[data-pay-credit]')).toHaveCount(0)
 })
 
-test('действует Pro Plus, покупает Pro — до оплаты предупреждаем, что остаток пропадёт', async ({ page, db }) => {
+test('действует Pro Plus, покупает Pro — остаток тоже не сгорает (0045)', async ({ page, db }) => {
   db.pay = { tron_address: TRON, evm_address: EVM, enabled: true }
   db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
   db.planUntil = new Date(Date.now() + 10 * 86_400_000 - 60_000).toISOString()
   await fakeSupabase(page, db)
   await page.goto('settings?pay=pro#plan')
   const dlg = page.getByRole('dialog', { name: 'Оформление подписки' })
-  await expect(dlg.locator('[data-pay-switch="burn"]')).toContainText(/остаток Pro Plus \(10\sдней\) пропадёт/)
+  await expect(dlg).toContainText('Остаток Pro Plus')
+  await expect(dlg.locator('[data-pay-credit]')).toHaveText(/\+16\sдней/)
+  await expect(dlg.locator('[data-pay-switch="credit"]')).toContainText(/10\sдней Pro Plus = 16\sдней Pro,/)
+})
+
+test('пробный Pro Plus, покупает Pro — пробные дни не засчитываем и не обещаем (0045)', async ({ page, db }) => {
+  db.pay = { tron_address: TRON, evm_address: EVM, enabled: true }
+  db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
+  db.planUntil = new Date(Date.now() + 5 * 86_400_000).toISOString()
+  db.planTrial = true
+  await fakeSupabase(page, db)
+  await page.goto('settings?pay=pro#plan')
+  const dlg = page.getByRole('dialog', { name: 'Оформление подписки' })
+  await expect(dlg.locator('[data-pay-switch="none"]')).toContainText('Другой тариф начнётся с сегодняшнего дня')
   await expect(dlg.locator('[data-pay-credit]')).toHaveCount(0)
 })
 
