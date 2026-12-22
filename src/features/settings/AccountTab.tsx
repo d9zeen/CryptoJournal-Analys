@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/Button'
 import { SelectField, TextField } from '@/components/ui/Field'
 import { formatDateShort, formatPlanPrice } from '@/lib/format'
 import { SUPPORT_EMAIL, supportUrl } from '@/lib/links'
-import { DEFAULT_MONTHS, isPaid, MAIN_PLAN, periodMonthly, PLANS, planTerm, type PlanInfo, type PlanTerm } from '@/lib/plans'
+import { DEFAULT_MONTHS, MAIN_PLAN, periodMonthly, PLANS, planTerm, type PlanInfo, type PlanTerm } from '@/lib/plans'
 import type { Plan } from '@/types/db'
 import { dbErrorMessage } from '@/lib/errors'
 import { SecurityBlock } from './AccountSecurity'
@@ -24,8 +24,10 @@ import { Block, Line, ROWS } from './parts'
 const LINK_BUTTON =
   'inline-flex items-center justify-center rounded-lg border border-border bg-surface-2 px-4 py-2.5 text-sm font-semibold text-text transition-colors hover:border-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 
-const BUY_BUTTON =
-  'inline-flex items-center justify-center rounded-lg border border-transparent bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+const SMALL_BUTTON =
+  'inline-flex min-h-9 shrink-0 items-center justify-center rounded-lg border px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-sm:min-h-11'
+const BUY_BUTTON = `${SMALL_BUTTON} border-transparent bg-primary text-on-primary hover:bg-primary-hover`
+const BUY_QUIET = `${SMALL_BUTTON} border-border text-text hover:border-muted`
 
 export function AccountTab() {
   const { isGuest } = useAuth()
@@ -94,29 +96,20 @@ function planOffers(plan: Plan, term: PlanTerm | null, admin: boolean): PlanInfo
 function Offer({ plan, renew }: { plan: PlanInfo; renew: boolean }) {
   const t = useT()
   const a = t.settings.accountPlan
-  const main = plan.id === MAIN_PLAN
+  const action = renew ? t.plans.cards.renew : t.plans.cards.buy
   return (
-    // телефон — одной строкой (название и цена слева, кнопка справа), шире — плиткой с описанием
-    <div
-      data-offer={plan.id}
-      className={`flex min-w-0 items-center justify-between gap-3 rounded-lg border p-4 sm:flex-col sm:items-stretch sm:p-5 ${main ? 'border-primary bg-primary/5' : 'border-border'}`}
-    >
-      <div className="flex min-w-0 flex-col gap-1">
-        <h3 className="iris w-fit font-semibold">{t.plans.names[plan.id]}</h3>
-        <p className="flex flex-wrap items-baseline gap-x-1.5">
-          <span className="num text-xl font-semibold sm:text-2xl">{formatPlanPrice(periodMonthly(plan, DEFAULT_MONTHS))}</span>
-          <span className="text-sm text-muted">{a.perMonth}</span>
+    // одна тихая строка: тариф, цена, маленькая кнопка (владелец 22.12.2026: «оплату чуть-чуть меньше»)
+    <li data-offer={plan.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+      <div className="min-w-0">
+        <h3 className="text-sm font-semibold">{t.plans.names[plan.id]}</h3>
+        <p className="text-sm text-muted">
+          <span className="num">{formatPlanPrice(periodMonthly(plan, DEFAULT_MONTHS))}</span> {a.perMonth}
         </p>
-        <p className="hidden text-sm text-pretty text-muted sm:block">{t.plans.cards.desc[plan.id]}</p>
       </div>
-      <Link
-        to={{ search: `?pay=${plan.id}`, hash: '#plan' }}
-        aria-label={`${renew ? t.plans.cards.renew : t.plans.cards.buy} ${t.plans.names[plan.id]}`}
-        className={`shrink-0 ${main ? BUY_BUTTON : LINK_BUTTON}`}
-      >
-        {renew ? t.plans.cards.renew : t.plans.cards.buy}
+      <Link to={{ search: `?pay=${plan.id}`, hash: '#plan' }} aria-label={`${action} ${t.plans.names[plan.id]}`} className={plan.id === MAIN_PLAN ? BUY_BUTTON : BUY_QUIET}>
+        {action}
       </Link>
-    </div>
+    </li>
   )
 }
 
@@ -129,6 +122,8 @@ function PlanBlock() {
   const { data: isAdmin } = useIsAdmin()
   const term = usage ? planTerm(profile, usage.plan) : null
   const offers = isGuest || !usage ? [] : planOffers(usage.plan, term, Boolean(isAdmin))
+  const name = usage ? t.plans.names[usage.plan] : '…'
+  const sub = term && (term.kind === 'trial' ? fmt(a.trial, { days: plural(term.daysLeft, t.plans.daysN) }) : fmt(a.until, { date: formatDateShort(term.until) }))
   return (
     <Block
       name="plan"
@@ -140,26 +135,19 @@ function PlanBlock() {
         </Link>
       }
     >
-      <div className={offers.length ? 'grid gap-6 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-12' : 'contents'}>
+      <div className={offers.length ? 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-center lg:gap-10' : 'contents'}>
         <div>
-          {/* платный тариф переливается (.iris), Basic — обычным цветом */}
-          <div data-plan-name className={`w-fit font-display text-4xl font-semibold ${usage && isPaid(usage.plan) ? 'iris iris-lg' : ''}`}>
-            {usage ? t.plans.names[usage.plan] : '…'}
-          </div>
-          {term && (
-            <p className="mt-2 text-sm text-muted">
-              {term.kind === 'trial' ? fmt(a.trial, { days: plural(term.daysLeft, t.plans.daysN) }) : fmt(a.until, { date: formatDateShort(term.until) })}
-            </p>
-          )}
+          <div data-plan-name className="font-display text-4xl font-semibold">{name}</div>
+          {sub && <p className="mt-2 text-sm text-muted">{sub}</p>}
         </div>
         {offers.length > 0 && (
-          <div className="flex flex-col gap-3">
-            <div className={`grid flex-1 gap-3 ${offers.length > 1 ? 'sm:grid-cols-2' : ''}`}>
+          <div>
+            <ul className="divide-y divide-border">
               {offers.map((p) => (
                 <Offer key={p.id} plan={p} renew={p.id === usage?.plan && term?.kind === 'paid'} />
               ))}
-            </div>
-            <p className="text-xs text-muted">{a.yearNote}</p>
+            </ul>
+            <p className="mt-3 text-xs text-muted">{a.yearNote}</p>
           </div>
         )}
       </div>

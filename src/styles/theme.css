@@ -746,26 +746,6 @@
   to { transform: translateX(-260%); }
 }
 
-/* Название платного тарифа переливается (владелец 22.12.2026: «переливающимся — все, кроме Basic»): цвета сайта, фиолетовый → мята, круг за 6 с.
-   Мелкий текст — мята для текста (контраст ≥ 4,5), крупный (.iris-lg) — ярче. «Уменьшить движение» — цвета стоят */
-.iris {
-  --iris: var(--color-accent);
-  color: transparent;
-  background: linear-gradient(100deg, var(--color-primary) 0 15%, var(--iris) 50%, var(--color-primary) 85% 100%) 0 0 / 200% 100%;
-  background-clip: text;
-  animation: iris 6s linear infinite;
-}
-.iris-lg {
-  --iris: var(--color-accent-fill);
-}
-@keyframes iris {
-  from { background-position: 200% 0; }
-  to { background-position: 0 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .iris { animation: none; background-position: 50% 0; }
-}
-
 /* №4 «Блик и наклон» (useGlare в lib/motion.ts): карточка [data-glare] наклоняется к курсору, по ней проезжает блик. Только мышь */
 [data-glare] {
   transition: transform 0.25s ease;

@@ -97,7 +97,6 @@ test('подписка: что предлагаем на каждом тариф
     await page.goto('dashboard')
     await page.goto('settings#account')
     await expect(page.locator('[data-settings-block="plan"]')).toContainText({ free: 'Basic', pro: 'Pro', pro_plus: 'Pro Plus' }[plan])
-    await expect(page.locator('[data-plan-name]')).toHaveClass(plan === 'free' ? /^(?!.*iris)/ : /iris/) // переливаются все, кроме Basic
     await expect(offers, `${plan} ${until} ${trial}`).toHaveCount(want.length)
     expect(await offers.evaluateAll((els) => els.map((e) => `${(e as HTMLElement).dataset.offer}:${e.querySelector('a')!.textContent}`))).toEqual(want)
   }
