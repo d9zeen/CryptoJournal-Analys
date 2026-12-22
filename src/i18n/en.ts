@@ -1662,6 +1662,9 @@ export const en: Dict = {
     upgrade: 'The full recap — what worked, streaks, emotions — is on Pro and Pro Plus.',
     empty: 'No closed trades this month.',
     close: 'Close',
+    introTitle: '{title} {year}',
+    introSkip: 'Esc to skip',
+    replay: 'Replay',
   },
   setup: {
     title: 'Supabase is not connected yet',

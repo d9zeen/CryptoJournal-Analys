@@ -1752,6 +1752,9 @@ export const ru = {
     upgrade: 'Полные итоги — что сработало, серии, эмоции — на Pro и Pro Plus.',
     empty: 'В этом месяце закрытых сделок нет.',
     close: 'Закрыть',
+    introTitle: '{title} {year}',
+    introSkip: 'Esc — пропустить',
+    replay: 'Заставка',
   },
   setup: {
     title: 'Supabase ещё не подключён',

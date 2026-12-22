@@ -11,6 +11,8 @@ const novTrades = () => [
 
 test.describe('итоги месяца на компьютере', () => {
   test.skip(({ isMobile }) => isMobile, 'на телефоне итогов нет')
+  // здесь проверяем само окно — заставку (она при «уменьшить движение» не играет) проверяет отдельный тест ниже
+  test.use({ reducedMotion: 'reduce' })
 
   test('2 декабря окно с итогами ноября открывается само — один раз', async ({ page, db }) => {
     await page.clock.setFixedTime(new Date('2026-12-02T10:00:00Z'))
@@ -77,6 +79,48 @@ test.describe('итоги месяца на компьютере', () => {
     await expect(dialog).not.toContainText('Лучшая сделка')
     await expect(dialog).not.toContainText('Без стопа')
     await expect(dialog.locator('[data-recap-line]').filter({ hasText: 'Самая дорогая ошибка' })).toContainText('Ранний вход')
+  })
+})
+
+test.describe('заставка «Кривая месяца»', () => {
+  test.skip(({ isMobile }) => isMobile, 'на телефоне итогов нет')
+
+  test('кнопка светится до первого открытия, заставка играет один раз, Esc пропускает, «Заставка» — повтор', async ({ page, db }) => {
+    await page.clock.setFixedTime(new Date('2026-12-02T10:00:00Z'))
+    db.usage.plan = 'pro'
+    db.trades = novTrades()
+    db.recapAuto = true
+    await fakeSupabase(page, db)
+    // само не открываем: 12-е число
+    await page.clock.setFixedTime(new Date('2026-12-12T10:00:00Z'))
+    await page.goto('dashboard')
+    const button = page.locator('[data-recap-button]')
+    await expect(button).toHaveAttribute('data-fresh', '')
+    await button.click()
+    const intro = page.locator('[data-recap-intro]')
+    await expect(intro).toBeVisible()
+    await expect(intro.getByRole('heading', { name: 'Итоги ноября 2026' })).toBeVisible()
+    // кривая, точки трёх дней, подписи лучшего и худшего дня
+    await expect(intro.locator('[data-ri-line]')).toBeVisible()
+    await expect(intro.locator('circle.ri-dot')).toHaveCount(3)
+    await expect(intro.locator('[data-ri-callout="best"]')).toContainText(/\+300,00\s\$/)
+    await expect(intro.locator('[data-ri-callout="worst"]')).toContainText(/−120,00\s\$/)
+    await expect(button).not.toHaveAttribute('data-fresh', '')
+    await page.keyboard.press('Escape')
+    const dialog = page.locator('dialog[data-recap]')
+    await expect(intro).toHaveCount(0)
+    await expect(dialog.locator('[data-recap-total]')).toHaveText(/\+150,00\s\$/)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    // второй раз — сразу окно
+    await button.click()
+    await expect(dialog.locator('[data-recap-total]')).toBeVisible()
+    await expect(intro).toHaveCount(0)
+    // «Заставка» — повтор; доигрывает сама и открывает окно
+    await dialog.locator('[data-recap-replay]').click()
+    await expect(intro).toBeVisible()
+    await expect(intro.locator('[data-recap-intro-total]')).toHaveText(/\+150,00\s\$/, { timeout: 12_000 })
+    await expect(dialog.locator('[data-recap-total]')).toBeVisible({ timeout: 12_000 })
   })
 })
 
