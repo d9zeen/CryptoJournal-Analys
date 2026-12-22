@@ -750,10 +750,6 @@ export const en: Dict = {
     },
     accountPlan: {
       open: 'Plans & billing',
-      trades: 'Trades this month',
-      unlimited: '{n} · unlimited',
-      of: '{n} of {max}',
-      exchanges: 'Exchanges connected',
       trial: 'Trial, {days} left',
       until: 'Active until {date}',
       perMonth: 'a month',

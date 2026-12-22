@@ -21,14 +21,13 @@ test('три вкладки: без адреса — «Торговля», кл�
   }
 })
 
-test('аккаунт: тариф и лимит, «Тарифы и оплата» и обратно, часовой пояс сохраняется сразу', async ({ page, db }) => {
+test('аккаунт: тариф, «Тарифы и оплата» и обратно, часовой пояс сохраняется сразу', async ({ page, db }) => {
   db.usage = { plan: 'free', trades_created: 45, trade_limit: 50 }
   await fakeSupabase(page, db)
   await page.goto('settings#account')
   const plan = page.locator('[data-settings-block="plan"]')
   await expect(plan).toContainText('Basic')
-  await expect(plan.locator('[data-usage]')).toHaveText('45 из 50')
-  await expect(plan.locator('[data-usage]')).toHaveAttribute('data-warn', 'true') // почти лимит
+  await expect(plan).not.toContainText('Сделок в этом месяце') // счётчиков у подписки нет (владелец 22.12.2026)
   await expect(page.locator('[data-mfa="off"]')).toContainText('Выключена')
   await plan.getByRole('link', { name: 'Тарифы и оплата' }).click()
   await expect(page.locator('[data-plan="pro"]')).toBeVisible()
@@ -97,7 +96,7 @@ test('подписка: что предлагаем на каждом тариф
     db.planTrial = trial
     await page.goto('dashboard')
     await page.goto('settings#account')
-    await expect(page.locator('[data-usage]')).toContainText('3')
+    await expect(page.locator('[data-settings-block="plan"]')).toContainText({ free: 'Basic', pro: 'Pro', pro_plus: 'Pro Plus' }[plan])
     await expect(offers, `${plan} ${until} ${trial}`).toHaveCount(want.length)
     expect(await offers.evaluateAll((els) => els.map((e) => `${(e as HTMLElement).dataset.offer}:${e.querySelector('a')!.textContent}`))).toEqual(want)
   }

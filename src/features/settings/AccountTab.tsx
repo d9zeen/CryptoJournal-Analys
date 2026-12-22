@@ -8,13 +8,12 @@ import { useQueryClient } from '@tanstack/react-query'
 import { fmt, plural, useLang, useT } from '@/i18n'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useIsAdmin } from '@/features/admin/api'
-import { useConnections } from '@/features/connections/api'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { SelectField, TextField } from '@/components/ui/Field'
 import { formatDateShort, formatPlanPrice } from '@/lib/format'
 import { SUPPORT_EMAIL, supportUrl } from '@/lib/links'
-import { DEFAULT_MONTHS, MAIN_PLAN, periodMonthly, planInfo, PLANS, planTerm, type PlanInfo, type PlanTerm } from '@/lib/plans'
+import { DEFAULT_MONTHS, MAIN_PLAN, periodMonthly, PLANS, planTerm, type PlanInfo, type PlanTerm } from '@/lib/plans'
 import type { Plan } from '@/types/db'
 import { dbErrorMessage } from '@/lib/errors'
 import { SecurityBlock } from './AccountSecurity'
@@ -127,13 +126,8 @@ function PlanBlock() {
   const a = t.settings.accountPlan
   const { data: usage } = useUsage()
   const { data: profile } = useProfile()
-  const { data: conns } = useConnections()
   const { data: isAdmin } = useIsAdmin()
   const term = usage ? planTerm(profile, usage.plan) : null
-  const max = isAdmin ? null : usage ? planInfo(usage.plan).connections : null
-  // Basic: 80 % лимита сделок — цветом предупреждения
-  const near = usage?.trade_limit != null && usage.trades_created >= usage.trade_limit * 0.8
-  const n = conns?.length ?? 0
   const offers = isGuest || !usage ? [] : planOffers(usage.plan, term, Boolean(isAdmin))
   return (
     <Block
@@ -146,24 +140,14 @@ function PlanBlock() {
         </Link>
       }
     >
-      <div className={offers.length ? 'grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-8' : 'contents'}>
-        <div className="flex flex-col gap-5">
-          <div>
-            <div className="font-display text-4xl font-semibold">{usage ? t.plans.names[usage.plan] : '…'}</div>
-            {term && (
-              <p className="mt-2 text-sm text-muted">
-                {term.kind === 'trial' ? fmt(a.trial, { days: plural(term.daysLeft, t.plans.daysN) }) : fmt(a.until, { date: formatDateShort(term.until) })}
-              </p>
-            )}
-          </div>
-          <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-sm">
-            <dt className="text-muted">{a.trades}</dt>
-            <dd data-usage data-warn={near || undefined} className={`text-right font-semibold ${near ? 'text-warning' : ''}`}>
-              {!usage ? '…' : usage.trade_limit === null ? fmt(a.unlimited, { n: usage.trades_created }) : fmt(a.of, { n: usage.trades_created, max: usage.trade_limit })}
-            </dd>
-            <dt className="text-muted">{a.exchanges}</dt>
-            <dd className="text-right font-semibold">{max ? fmt(a.of, { n, max }) : n}</dd>
-          </dl>
+      <div className={offers.length ? 'grid gap-6 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-12' : 'contents'}>
+        <div>
+          <div className="font-display text-4xl font-semibold">{usage ? t.plans.names[usage.plan] : '…'}</div>
+          {term && (
+            <p className="mt-2 text-sm text-muted">
+              {term.kind === 'trial' ? fmt(a.trial, { days: plural(term.daysLeft, t.plans.daysN) }) : fmt(a.until, { date: formatDateShort(term.until) })}
+            </p>
+          )}
         </div>
         {offers.length > 0 && (
           <div className="flex flex-col gap-3">

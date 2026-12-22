@@ -797,10 +797,6 @@ export const ru = {
     /** карточка «Подписка» во вкладке «Аккаунт» */
     accountPlan: {
       open: 'Тарифы и оплата',
-      trades: 'Сделок в этом месяце',
-      unlimited: '{n} · без лимита',
-      of: '{n} из {max}',
-      exchanges: 'Подключено бирж',
       trial: 'Пробный, осталось {days}',
       until: 'Действует до {date}',
       perMonth: 'в месяц',
