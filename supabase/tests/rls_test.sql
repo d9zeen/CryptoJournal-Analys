@@ -1233,6 +1233,58 @@ set role anon;
 select pg_temp.expect_error($$select * from public.cash_flows$$, 'permission denied');
 set role authenticated;
 
+-- 0041: свои группы тегов — только свои группы, теги и отметки; чужой тег / чужую сделку не связать; потолки; каскады
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+insert into trades (id, exchange, symbol, side, entry_at, exit_at, entry_price, exit_price, size_usd, pnl)
+values ('aaaaaaaa-4141-0000-0000-000000000000', 'bybit', 'ETHUSDT', 'long', now() - interval '1 hour', now(), 3000, 3100, 3000, 100);
+insert into tag_groups (id, name) values ('aaaaaaaa-4141-0000-0000-0000000000a1', 'Таймфрейм');
+insert into group_tags (id, group_id, name) values ('aaaaaaaa-4141-0000-0000-0000000000b1', 'aaaaaaaa-4141-0000-0000-0000000000a1', '1ч'),
+  ('aaaaaaaa-4141-0000-0000-0000000000b2', 'aaaaaaaa-4141-0000-0000-0000000000a1', '4ч');
+insert into trade_group_tags (trade_id, tag_id) values ('aaaaaaaa-4141-0000-0000-000000000000', 'aaaaaaaa-4141-0000-0000-0000000000b1');
+select pg_temp.check((select count(*) from trade_group_tags where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 1, '0041: группа, теги и отметка на сделке записываются');
+select pg_temp.expect_error($$insert into tag_groups (name) values ('Таймфрейм')$$, 'duplicate key');
+select pg_temp.check(true, '0041: две группы с одним названием не завести');
+select pg_temp.expect_error($$insert into tag_groups (name) values ('   ')$$, 'check constraint');
+select pg_temp.check(true, '0041: пустое название группы отклоняется');
+select pg_temp.expect_error($$insert into tag_groups (user_id, name) values ('bbbbbbbb-0000-0000-0000-000000000002', 'Чужая')$$, 'row-level security');
+select pg_temp.check(true, '0041: нельзя завести группу от имени другого');
+set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
+select pg_temp.check((select count(*) from tag_groups) = 0 and (select count(*) from group_tags) = 0 and (select count(*) from trade_group_tags) = 0, '0041: B не видит группы, теги и отметки A');
+select pg_temp.expect_error($$insert into group_tags (group_id, name) values ('aaaaaaaa-4141-0000-0000-0000000000a1', 'влез')$$, 'foreign key');
+select pg_temp.check(true, '0041: B не может добавить тег в группу A');
+insert into tag_groups (id, name) values ('bbbbbbbb-4141-0000-0000-0000000000a1', 'Сессия');
+insert into group_tags (id, group_id, name) values ('bbbbbbbb-4141-0000-0000-0000000000b1', 'bbbbbbbb-4141-0000-0000-0000000000a1', 'Азия');
+select pg_temp.expect_error($$insert into trade_group_tags (trade_id, tag_id) values ('aaaaaaaa-4141-0000-0000-000000000000', 'bbbbbbbb-4141-0000-0000-0000000000b1')$$, 'foreign key|row-level security');
+select pg_temp.check(true, '0041: B не может повесить свой тег на сделку A');
+update tag_groups set name = 'взлом' where id = 'aaaaaaaa-4141-0000-0000-0000000000a1';
+delete from group_tags where id = 'aaaaaaaa-4141-0000-0000-0000000000b1';
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+select pg_temp.check((select name from tag_groups where id = 'aaaaaaaa-4141-0000-0000-0000000000a1') = 'Таймфрейм'
+  and (select count(*) from group_tags) = 2, '0041: B не может изменить или удалить группы и теги A');
+select pg_temp.expect_error($$insert into trade_group_tags (trade_id, tag_id) values ('aaaaaaaa-4141-0000-0000-000000000000', 'bbbbbbbb-4141-0000-0000-0000000000b1')$$, 'foreign key|row-level security');
+select pg_temp.check(true, '0041: нельзя привязать чужой тег к своей сделке');
+insert into tag_groups (name) select 'g' || n from generate_series(1, 9) n;
+select pg_temp.expect_error($$insert into tag_groups (name) values ('лишняя')$$, 'ROW_LIMIT_REACHED');
+select pg_temp.check(true, '0041: больше 10 групп не завести');
+delete from tag_groups where name ~ '^g[0-9]$';
+-- удалил тег — снялась отметка; удалил группу — ушли её теги
+delete from group_tags where id = 'aaaaaaaa-4141-0000-0000-0000000000b1';
+select pg_temp.check((select count(*) from trade_group_tags) = 0, '0041: удаление тега снимает его со сделок');
+insert into trade_group_tags (trade_id, tag_id) values ('aaaaaaaa-4141-0000-0000-000000000000', 'aaaaaaaa-4141-0000-0000-0000000000b2');
+delete from tag_groups where id = 'aaaaaaaa-4141-0000-0000-0000000000a1';
+select pg_temp.check((select count(*) from group_tags) = 0 and (select count(*) from trade_group_tags) = 0, '0041: удаление группы удаляет её теги и отметки');
+insert into tag_groups (id, name) values ('aaaaaaaa-4141-0000-0000-0000000000a2', 'Сессия');
+insert into group_tags (id, group_id, name) values ('aaaaaaaa-4141-0000-0000-0000000000b3', 'aaaaaaaa-4141-0000-0000-0000000000a2', 'Лондон');
+insert into trade_group_tags (trade_id, tag_id) values ('aaaaaaaa-4141-0000-0000-000000000000', 'aaaaaaaa-4141-0000-0000-0000000000b3');
+delete from trades where id = 'aaaaaaaa-4141-0000-0000-000000000000';
+select pg_temp.check((select count(*) from trade_group_tags) = 0 and (select count(*) from group_tags) = 1, '0041: удаление сделки снимает отметки, теги остаются');
+reset role;
+set role anon;
+select pg_temp.expect_error($$select * from public.tag_groups$$, 'permission denied');
+select pg_temp.expect_error($$select * from public.trade_group_tags$$, 'permission denied');
+set role authenticated;
+
 -- Удаление аккаунта чистит всё
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
@@ -1246,5 +1298,7 @@ select pg_temp.check((select count(*) from trades where user_id = 'aaaaaaaa-0000
   and (select count(*) from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, 'удаление аккаунта удаляет его данные');
 select pg_temp.check((select count(*) from day_notes where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, 'удаление аккаунта удаляет и заметки дня');
 select pg_temp.check((select count(*) from cash_flows where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, 'удаление аккаунта удаляет и пополнения / выводы');
+select pg_temp.check((select count(*) from tag_groups where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0
+  and (select count(*) from group_tags where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, 'удаление аккаунта удаляет и свои группы тегов');
 
 \echo 'ВСЕ ТЕСТЫ БАЗЫ ПРОЙДЕНЫ'

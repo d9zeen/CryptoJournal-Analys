@@ -98,7 +98,25 @@ export type TradeScreenshot = {
 }
 
 /** Сделка вместе с id тегов ошибок и скриншотами */
-export type TradeWithTags = Trade & { trade_mistakes: { tag_id: string }[]; trade_screenshots?: TradeScreenshot[] }
+export type TradeWithTags = Trade & {
+  trade_mistakes: { tag_id: string }[]
+  trade_screenshots?: TradeScreenshot[]
+  /** теги своих групп (0041); нет таблицы (миграция не применена) — поля нет */
+  trade_group_tags?: { tag_id: string }[]
+}
+
+/** Своя группа тегов (0041): «Таймфрейм», «Сессия»… */
+export type TagGroup = {
+  id: string
+  user_id: string
+  name: string
+  archived: boolean
+  sort_order: number
+  created_at: string
+}
+
+/** Тег внутри своей группы (0041) */
+export type GroupTag = TagGroup & { group_id: string }
 
 /** Поля, которые отправляем при создании/изменении */
 export type TradeInput = Omit<Trade, 'user_id' | 'created_at' | 'updated_at' | 'source' | 'import_id' | 'external_id'>

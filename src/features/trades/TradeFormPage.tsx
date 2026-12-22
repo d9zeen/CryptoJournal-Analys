@@ -9,6 +9,7 @@ import { useDeleteTrade, useSaveTrade, useTrade } from './api'
 import { buildTrade, computeDerived, emptyForm, formFromTrade, type FormDefaults, type FormErrors, type FormState } from './formLogic'
 import { ListSelect } from './ListSelect'
 import { MistakePicker } from './MistakePicker'
+import { GroupTagPickers } from './GroupTagPickers'
 import { ScreenshotsField } from './ScreenshotsField'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { GuestLine } from '@/features/demo/DemoBanner'
@@ -166,7 +167,7 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
     setSaveState('busy')
     try {
       const nextOrder = allSaved.reduce((m, s) => Math.max(m, s.sort_order + 1), 0)
-      await save.mutateAsync({ trade, tagIds: form.tagIds, isNew, screenshots: { add: addShots, remove: removeShots, nextOrder } })
+      await save.mutateAsync({ trade, tagIds: form.tagIds, groupTagIds: form.groupTagIds, isNew, screenshots: { add: addShots, remove: removeShots, nextOrder } })
       if (isNew) saveDefaults(form)
       setSaveState('done')
       await pause(600)
@@ -435,6 +436,7 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
               <ListSelect kind="emotions" label={t.tradeForm.emotion} value={form.emotionId} onChange={(v) => set('emotionId', v)} />
             </div>
             <MistakePicker value={form.tagIds} onChange={(v) => set('tagIds', v)} />
+            <GroupTagPickers value={form.groupTagIds} onChange={(v) => set('groupTagIds', v)} />
             <TextArea
               label={t.tradeForm.note}
               placeholder={t.tradeForm.notePlaceholder}

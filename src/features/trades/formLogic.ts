@@ -33,6 +33,8 @@ export type FormState = {
   setupId: string
   emotionId: string
   tagIds: string[]
+  /** теги своих групп (0041) */
+  groupTagIds: string[]
   note: string
 }
 
@@ -65,6 +67,7 @@ export function emptyForm(defaults?: Partial<FormState>, now = new Date()): Form
     setupId: '',
     emotionId: '',
     tagIds: [],
+    groupTagIds: [],
     note: '',
     ...defaults,
   }
@@ -92,6 +95,7 @@ export function formFromTrade(tr: TradeWithTags): FormState {
     setupId: tr.setup_id ?? '',
     emotionId: tr.emotion_id ?? '',
     tagIds: tr.trade_mistakes.map((m) => m.tag_id),
+    groupTagIds: (tr.trade_group_tags ?? []).map((m) => m.tag_id),
     note: tr.note ?? '',
   }
 }

@@ -60,6 +60,9 @@ export type FakeDb = {
   authCalls?: { path: string; body: unknown }[]
   /** заметки дня в календаре (0017): день → текст; noteWrites — что сохраняли (upsert / delete) */
   dayNotes?: Record<string, string>
+  /** свои группы тегов (0041): группы и теги; null — таблиц нет (миграция не применена) */
+  tagGroups?: { id: string; name: string; archived?: boolean }[] | null
+  groupTags?: { id: string; group_id: string; name: string; archived?: boolean }[]
   /** пополнения и выводы (0040) */
   cashFlows?: { id: string; at: string; amount: number; note: string }[]
   /** изменения и удаления сделок (массовые действия): метод, тело, ?id=in.(…) */
@@ -430,6 +433,55 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       if (method === 'DELETE' && url.searchParams.get('user_id') === `eq.${UID}`) db.trades = []
       if (method === 'DELETE' && ids.length) db.trades = db.trades.filter((t) => !ids.includes(String(t.id)))
       return route.fulfill({ status: 204, body: '' })
+    }
+    // свои группы тегов (0041)
+    if (path === '/rest/v1/tag_groups' || path === '/rest/v1/group_tags') {
+      if (db.tagGroups === null) return json({ code: 'PGRST205', message: `Could not find the table 'public.${path.slice(9)}'` }, 404)
+      const isGroups = path === '/rest/v1/tag_groups'
+      const list = (isGroups ? (db.tagGroups ??= []) : (db.groupTags ??= [])) as { id: string; name: string; archived?: boolean; group_id?: string }[]
+      const row = (x: (typeof list)[number]) => ({ archived: false, sort_order: 0, created_at: '', user_id: UID, ...x })
+      const id = url.searchParams.get('id')?.replace(/^eq\./, '')
+      if (method === 'GET') return json(list.map(row))
+      if (method === 'POST') {
+        const b = body() as { name: string; group_id?: string }
+        if (list.some((x) => x.name === b.name && x.group_id === b.group_id)) return json({ code: '23505', message: 'duplicate key value violates unique constraint' }, 409)
+        const rec = { id: `${isGroups ? 'tg' : 'gt'}-${list.length + 1}-${Date.now() % 1e6}`, name: b.name, ...(b.group_id ? { group_id: b.group_id } : {}) }
+        list.push(rec)
+        return json(row(rec), 201)
+      }
+      if (method === 'PATCH') {
+        Object.assign(list.find((x) => x.id === id) ?? {}, body())
+        return route.fulfill({ status: 204, body: '' })
+      }
+      if (method === 'DELETE') {
+        if (isGroups) {
+          db.tagGroups = db.tagGroups!.filter((x) => x.id !== id)
+          const gone = new Set((db.groupTags ?? []).filter((x) => x.group_id === id).map((x) => x.id))
+          db.groupTags = (db.groupTags ?? []).filter((x) => !gone.has(x.id))
+          for (const t of db.trades) t.trade_group_tags = ((t.trade_group_tags as { tag_id: string }[] | undefined) ?? []).filter((m) => !gone.has(m.tag_id))
+        } else {
+          db.groupTags = db.groupTags!.filter((x) => x.id !== id)
+          for (const t of db.trades) t.trade_group_tags = ((t.trade_group_tags as { tag_id: string }[] | undefined) ?? []).filter((m) => m.tag_id !== id)
+        }
+        return route.fulfill({ status: 204, body: '' })
+      }
+    }
+    if (path === '/rest/v1/trade_group_tags') {
+      const tagsOf = (t: Row) => ((t.trade_group_tags as { tag_id: string }[] | undefined) ??= [])
+      if (method === 'POST') {
+        for (const r of [body()].flat() as { trade_id: string; tag_id: string }[]) {
+          const t = db.trades.find((x) => String(x.id) === r.trade_id)
+          if (t && !tagsOf(t).some((m) => m.tag_id === r.tag_id)) tagsOf(t).push({ tag_id: r.tag_id })
+        }
+        return json([], 201)
+      }
+      if (method === 'DELETE') {
+        const tid = url.searchParams.get('trade_id')?.replace(/^eq\./, '')
+        const keep = (url.searchParams.get('tag_id') ?? '').match(/^not\.in\.\((.*)\)$/)?.[1]?.split(',') ?? []
+        const t = db.trades.find((x) => String(x.id) === tid)
+        if (t) t.trade_group_tags = tagsOf(t).filter((m) => keep.includes(m.tag_id))
+        return route.fulfill({ status: 204, body: '' })
+      }
     }
     if (path === '/rest/v1/cash_flows') {
       const list = (db.cashFlows ??= [])

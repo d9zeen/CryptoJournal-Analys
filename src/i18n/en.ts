@@ -580,6 +580,8 @@ export const en: Dict = {
     hint: 'Where you make money and where you lose it: setups, mistakes, pairs, emotions, long and short.',
     insightBest: 'Works best: {name} ({pnl}).',
     insightWorst: 'Costs you the most: {name} ({pnl}).',
+    /** вкладка своей группы тегов (0041): сделки без её тегов */
+    groupNone: 'Not tagged',
     tabs: { setups: 'Setups', mistakes: 'Mistakes', pairs: 'Pairs', emotions: 'Emotions', side: 'Long / Short' },
     tabsLabel: 'Breakdown',
     total: 'Total',
@@ -598,6 +600,10 @@ export const en: Dict = {
       next: 'Scroll forward',
     },
     empty: {
+      group: {
+        title: 'No trades tagged yet: “{name}”',
+        text: '{trades} without tags from this group. Open a trade on the right and pick a tag — the comparison will appear here.',
+      },
       setups: {
         title: 'Your trades are not split by setup yet',
         text: '{trades} without a setup. Tag a setup and this table will compare them: which setup makes money and which one eats it.',
@@ -795,6 +801,17 @@ export const en: Dict = {
       deleteConfirm: 'Delete “{name}”? Trades that use it will have this field cleared.',
       rename: 'Rename',
       done: 'Done',
+      groups: {
+        add: 'Custom group',
+        hint: 'A custom group — say “Timeframe” with 1h and 4h, or “Session”: Asia, London, New York. Tag trades and see the results in Trade review.',
+        placeholder: 'Group name',
+        newLabel: 'New group name',
+        edit: 'Group “{name}”, edit',
+        rename: 'Group name',
+        delete: 'Delete group',
+        deleteConfirm: 'Delete the “{name}” group with all its tags? They will be removed from trades too.',
+        limit: 'Up to {n} custom groups.',
+      },
     },
   },
   dashboard: {

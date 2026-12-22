@@ -21,6 +21,8 @@ export type StatTrade = {
   setup_id: string | null
   emotion_id: string | null
   tagIds: string[]
+  /** теги своих групп (0041) */
+  groupTagIds?: string[]
   /** плечо (для «Разбор → Плечо»); нет — считаем 1× */
   leverage?: number | string | null
   /** в безубыток по настройке (tradingSettings.ts withEven): ни плюс, ни минус */

@@ -20,10 +20,18 @@ async function fetchNames(kind: 'setups' | 'emotions' | 'mistake_tags'): Promise
   return new Map((data as Pick<ListItem, 'id' | 'name'>[]).map((x) => [x.id, x.name]))
 }
 
+/** Теги своих групп (0041) для выгрузки: id → «Группа: тег»; таблиц нет — пусто */
+async function fetchGroupTags(): Promise<Map<string, string>> {
+  const [g, tg] = await Promise.all([supabase.from('tag_groups').select('id, name'), supabase.from('group_tags').select('id, group_id, name')])
+  if (g.error || tg.error) return new Map()
+  const groups = new Map((g.data as { id: string; name: string }[]).map((x) => [x.id, x.name]))
+  return new Map((tg.data as { id: string; group_id: string; name: string }[]).map((x) => [x.id, `${groups.get(x.group_id) ?? ''}: ${x.name}`]))
+}
+
 /** Скачать все сделки одним CSV-файлом. Возвращает число выгруженных сделок. */
 export async function downloadTradesCsv(): Promise<number> {
-  const [trades, setups, emotions, tags] = await Promise.all([fetchAllTrades(), fetchNames('setups'), fetchNames('emotions'), fetchNames('mistake_tags')])
-  const csv = tradesToCsv(trades, { setups, emotions, tags })
+  const [trades, setups, emotions, tags, groupTags] = await Promise.all([fetchAllTrades(), fetchNames('setups'), fetchNames('emotions'), fetchNames('mistake_tags'), fetchGroupTags()])
+  const csv = tradesToCsv(trades, { setups, emotions, tags, groupTags })
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
   const a = document.createElement('a')
   a.href = url
