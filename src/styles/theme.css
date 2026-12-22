@@ -890,7 +890,7 @@
 .receipt {
   --tooth: 9px;
   mask:
-    linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth)) no-repeat,
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth) + 1px) no-repeat,
     conic-gradient(from -45deg at bottom, #000 90deg, #0000 0) bottom center / calc(var(--tooth) * 2) var(--tooth) repeat-x;
 }
 .receipt-shadow {

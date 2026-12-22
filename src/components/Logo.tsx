@@ -1,7 +1,7 @@
 import { useT } from '@/i18n'
 import { EyeMark } from '@/components/EyeMark'
 
-/** Контуры значка (viewBox 64): «разорванный» шестиугольник и звезда (fx/ExchangeVortex) */
+/** Контуры значка (viewBox 64): «разорванный» шестиугольник и звезда */
 export const LOGO_HEX = 'M14.68 26V22L32 12L49.32 22V26M14.68 38V42L32 52L49.32 42V38'
 export const LOGO_STAR = 'M32 9C34 30 34 30 56 32C34 34 34 34 32 55C30 34 30 34 8 32C30 30 30 30 32 9Z'
 
