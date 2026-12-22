@@ -2,7 +2,7 @@
  * Окно «Купить» (вкладка «Подписка», 01.12.2026): тариф, срок (можно поменять тут же), в месяц, экономия и сумма к оплате (прокручивается при смене срока).
  * Оплата (0029): владелец включил оплату и указал кошельки — ниже «Чем платишь» (features/pay/PayFlow PayMethods), «Перейти к оплате» → create_invoice
  * → в этом же окне точная сумма с хвостом, адрес, QR, ожидание → «Оплачено!» (InvoiceView). Оплата не включена — кнопка неактивна и «скоро».
- * Действует Pro, покупают Pro Plus — строка «Остаток Pro: +15 дней» и пояснение (0044: остаток не сгорает); обратно — предупреждение, что остаток пропадёт (lib/plans planSwitch).
+ * Действует другой оплаченный тариф — строка «Остаток Pro: +15 дней» и пояснение: остаток не сгорает, а становится днями нового (0045, в обе стороны; lib/plans planSwitch).
  * <dialog>, как ConfirmDialog: Esc и клик вне окна закрывают.
  */
 import { useEffect, useId, useRef, useState } from 'react'
@@ -122,9 +122,9 @@ export function CheckoutDialog({
                 </dd>
               </>
             )}
-            {change?.kind === 'credit' && (
+            {change && (
               <>
-                <dt className="text-muted">{c.leftover}</dt>
+                <dt className="text-muted">{fmt(c.leftover, { plan: p.names[change.from] })}</dt>
                 <dd data-pay-credit className="num font-semibold text-accent">
                   +{days(change.days)}
                 </dd>
@@ -155,12 +155,10 @@ export function CheckoutDialog({
               <Button className="mt-3 w-full" onClick={() => void onPay()} loading={create.isPending}>
                 {c.pay}
               </Button>
-              <p data-pay-switch={change?.kind ?? 'none'} className={`mt-2 text-center text-xs ${change?.kind === 'burn' ? 'font-medium text-warning' : 'text-muted'}`}>
-                {!change
-                  ? t.pay.upgradeNote
-                  : change.kind === 'credit'
-                    ? fmt(t.pay.creditNote, { left: days(change.left), days: days(change.days) })
-                    : fmt(t.pay.burnNote, { left: days(change.left) })}
+              <p data-pay-switch={change ? 'credit' : 'none'} className="mt-2 text-center text-xs text-muted">
+                {change
+                  ? fmt(t.pay.creditNote, { from: p.names[change.from], to: p.names[order.plan.id], left: days(change.left), days: days(change.days) })
+                  : t.pay.upgradeNote}
               </p>
               <p data-pay-agree className="mt-2 text-center text-xs text-muted">
                 {t.legal.agree.split(/(\{terms\}|\{refund\})/).map((part, i) =>

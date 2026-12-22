@@ -1217,16 +1217,19 @@ select pg_temp.expect_error($$select pay_watch_due()$$, 'permission denied');
 select pg_temp.expect_error($$select pay_grace()$$, 'permission denied');
 select pg_temp.check(true, '0043: служебные функции оплаты из браузера не вызвать');
 reset role;
--- 0044: купил Pro Plus, пока действует Pro, — остаток Pro становится днями Pro Plus (12 : 19, вверх до дня); те же числа — plans.test.ts
+-- 0044 / 0045: купил другой тариф, пока действует оплаченный, — остаток становится днями нового (12 : 19, вверх до дня), в обе стороны; те же числа — plans.test.ts
 begin; -- одной транзакцией: now() не меняется, сроки сравниваем точно
-select pg_temp.check((select array_agg(upgrade_days(now() + d * interval '1 day') order by n) from unnest(array[19, 23, 365, 0.05, 0, -3]::float8[]) with ordinality x(d, n)) = array[12, 15, 231, 1, 0, 0]
-  and upgrade_days(null) = 0, '0044: 19 дней Pro = 12 дней Pro Plus, 23 = 15, 365 = 231');
+select pg_temp.check((select array_agg(plan_credit_days('pro', 'pro_plus', now() + d * interval '1 day') order by n) from unnest(array[19, 23, 365, 0.05, 0, -3]::float8[]) with ordinality x(d, n)) = array[12, 15, 231, 1, 0, 0]
+  and plan_credit_days('pro', 'pro_plus', null) = 0, '0044: 19 дней Pro = 12 дней Pro Plus, 23 = 15, 365 = 231');
+select pg_temp.check((select array_agg(plan_credit_days('pro_plus', 'pro', now() + d * interval '1 day') order by n) from unnest(array[12, 10, 23, 0.05, 0]::float8[]) with ordinality x(d, n)) = array[19, 16, 37, 1, 0]
+  and plan_credit_days('pro', 'pro', now() + interval '9 days') = 0 and plan_credit_days('free', 'pro', now() + interval '9 days') = 0, '0045: обратно — 12 дней Pro Plus = 19 дней Pro; тот же тариф и Basic — ноль');
 insert into payment_invoices (id, user_id, plan, months, network, token, amount, address) values
   ('44000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'pro_plus', 1, 'bsc', 'USDT', 19.0051, '0x1111111111111111111111111111111111111111'),
   ('44000000-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000001', 'pro_plus', 3, 'bsc', 'USDT', 55.0052, '0x1111111111111111111111111111111111111111'),
   ('44000000-0000-0000-0000-000000000003', 'aaaaaaaa-0000-0000-0000-000000000001', 'pro', 1, 'bsc', 'USDT', 12.0053, '0x1111111111111111111111111111111111111111'),
   ('44000000-0000-0000-0000-000000000004', 'aaaaaaaa-0000-0000-0000-000000000001', 'pro_plus', 1, 'bsc', 'USDT', 19.0054, '0x1111111111111111111111111111111111111111'),
-  ('44000000-0000-0000-0000-000000000005', 'aaaaaaaa-0000-0000-0000-000000000001', 'pro_plus', 1, 'bsc', 'USDT', 19.0055, '0x1111111111111111111111111111111111111111');
+  ('44000000-0000-0000-0000-000000000005', 'aaaaaaaa-0000-0000-0000-000000000001', 'pro_plus', 1, 'bsc', 'USDT', 19.0055, '0x1111111111111111111111111111111111111111'),
+  ('44000000-0000-0000-0000-000000000006', 'aaaaaaaa-0000-0000-0000-000000000001', 'pro', 1, 'bsc', 'USDT', 12.0056, '0x1111111111111111111111111111111111111111');
 update profiles set plan = 'pro', plan_until = now() + interval '23 days', plan_trial = false where id = 'aaaaaaaa-0000-0000-0000-000000000001';
 select pg_temp.check(pay_record_transfer('bsc', 'USDT', 'tx-up1', 0, '0xfrom', '0x1111111111111111111111111111111111111111', 19.0051, null) = '44000000-0000-0000-0000-000000000001', '0044: оплата Pro Plus при действующем Pro нашлась');
 select pg_temp.check((select plan = 'pro_plus' and plan_until = now() + interval '1 month 15 days' and not plan_trial from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001')
@@ -1235,8 +1238,12 @@ select apply_invoice('44000000-0000-0000-0000-000000000001', 'tx-up1');
 select pg_temp.check((select plan_until = now() + interval '1 month 15 days' from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '0044: тот же счёт второй раз — срок не растёт');
 select apply_invoice('44000000-0000-0000-0000-000000000002', 'tx-up2');
 select pg_temp.check((select plan_until = now() + interval '1 month 15 days' + interval '3 months' from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '0044: продление Pro Plus — как раньше, от конца срока');
+update profiles set plan_until = now() + interval '10 days' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
 select apply_invoice('44000000-0000-0000-0000-000000000003', 'tx-down');
-select pg_temp.check((select plan = 'pro' and plan_until = now() + interval '1 month' from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '0044: Pro Plus → Pro — от сегодня, без пересчёта');
+select pg_temp.check((select plan = 'pro' and plan_until = now() + interval '1 month 16 days' from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '0045: 10 дней Pro Plus + месяц Pro = месяц и 16 дней Pro');
+update profiles set plan = 'pro_plus', plan_until = now() + interval '7 days', plan_trial = true where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select apply_invoice('44000000-0000-0000-0000-000000000006', 'tx-trial');
+select pg_temp.check((select plan = 'pro' and plan_until = now() + interval '1 month' and not plan_trial from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '0045: пробные дни Pro Plus в дни Pro не превращаются');
 update profiles set plan = 'pro', plan_until = now() - interval '1 day' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
 select apply_invoice('44000000-0000-0000-0000-000000000004', 'tx-up4');
 select pg_temp.check((select plan_until = now() + interval '1 month' from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '0044: Pro уже кончился — просто месяц');
@@ -1245,7 +1252,7 @@ select apply_invoice('44000000-0000-0000-0000-000000000005', 'tx-up5');
 select pg_temp.check((select plan_until = now() + interval '1 month' from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '0044: бессрочный Pro — дней не выдумываем');
 commit;
 set role authenticated;
-select pg_temp.expect_error($$select upgrade_days(now() + interval '900 days')$$, 'permission denied');
+select pg_temp.expect_error($$select plan_credit_days('pro', 'pro_plus', now() + interval '900 days')$$, 'permission denied');
 select pg_temp.expect_error($$select apply_invoice('44000000-0000-0000-0000-000000000005', 'x')$$, 'permission denied');
 select pg_temp.check(true, '0044: пересчёт и проведение оплаты из браузера не вызвать');
 -- гость не платит
