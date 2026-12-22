@@ -351,7 +351,9 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
     }
     if (path === '/rest/v1/trades') {
       if (method === 'GET' || method === 'HEAD') {
-        if (url.searchParams.get('external_id')) return json([]) // проверка дублей при импорте
+        // проверка дублей при импорте и синхронизации: какие из этих номеров уже записаны
+        const known = url.searchParams.get('external_id')
+        if (known) return json(db.trades.filter((t) => t.external_id && known.replace(/^in\.\(|\)$|"/g, '').split(',').includes(String(t.external_id))))
         if (url.searchParams.get('id')) return json(db.trades.find((t) => `eq.${t.id}` === url.searchParams.get('id')) ?? null)
         // как настоящий Supabase: не больше 1000 строк за раз (offset/limit) и общее число в Content-Range
         const offset = Number(url.searchParams.get('offset') ?? 0)
@@ -392,6 +394,9 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
         const b = body() as Record<string, unknown>
         db.trades = db.trades.map((t) => (ids.includes(String(t.id)) ? { ...t, ...b } : t))
       }
+      // правка одной сделки по номеру биржи (синхронизация: новый итог Polymarket)
+      const ext = url.searchParams.get('external_id')
+      if (method === 'PATCH' && ext?.startsWith('eq.')) db.trades = db.trades.map((t) => (`eq.${t.external_id}` === ext ? { ...t, ...body() } : t))
       if (method === 'DELETE' && ids.length) db.trades = db.trades.filter((t) => !ids.includes(String(t.id)))
       return route.fulfill({ status: 204, body: '' })
     }

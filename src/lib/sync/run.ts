@@ -40,6 +40,8 @@ export type SyncResult = {
   until?: number
   /** Lighter: пары, где данные биржи не сошлись и позиция пропущена */
   skipped?: string[]
+  /** Polymarket: у стольких записанных сделок обновлён итог — новых может не быть, а списки обновить нужно */
+  updated?: number
 }
 
 /** Lighter: сколько подряд грузим длинную историю за одну синхронизацию (у серверной функции время ограничено) */
@@ -150,10 +152,10 @@ async function save(conn: SyncConnection, deps: SyncDeps, found: ImportedTrade[]
   return { found: trades.length, inserted, overLimit: plan.counts.overLimit }
 }
 
-/** Polymarket: исходы, которые открыли и закрыли ещё раз (pmReentries). Смотрим только закрытые после прошлой синхронизации */
+/** Polymarket: исходы, которые открыли и закрыли ещё раз (pmReentries). Смотрим закрытые после прошлой синхронизации, при новом подключении — все */
 async function findReentries(conn: SyncConnection, deps: SyncDeps, trades: ImportedTrade[]) {
-  if (!conn.cursor_at || !deps.storedTrades || !deps.updateTrades) return { trades, changes: [] }
-  const since = Date.parse(conn.cursor_at) - 2 * DAY
+  if (!deps.storedTrades || !deps.updateTrades) return { trades, changes: [] }
+  const since = conn.cursor_at ? Date.parse(conn.cursor_at) - 2 * DAY : 0
   const ids = trades.filter((t) => Date.parse(t.exit_at) >= since).map((t) => t.external_id)
   return ids.length ? pmReentries(trades, await deps.storedTrades(conn.exchange, ids)) : { trades, changes: [] }
 }
@@ -264,7 +266,7 @@ export async function runSync(conn: SyncConnection, deps: SyncDeps): Promise<Syn
     if (stopped) throw stopped
     // не всё влезло в лимит Free — курсор не двигаем: остальное подтянется в следующем месяце
     await deps.touch(res.overLimit > 0 || nextCursor === null ? null : new Date(nextCursor).toISOString(), null)
-    return res
+    return changes.length ? { ...res, updated: changes.length } : res
   } catch (e) {
     const err = toSyncError(e)
     await deps.touch(null, `${err.code}${err.detail ? ` | ${err.detail}` : ''}`.slice(0, 500))

@@ -211,7 +211,7 @@ async function loadWindow(call: CexCall, key: string, from: number, now: number,
   const account = number(key.split(':')[1])
   let since = Math.max(Date.UTC(2025, 0, 17), from)
   let upper = now
-  let end = canSplit ? Math.min(now, since + Math.max(hint, 3_600_000)) : now
+  let end = Math.min(now, since + Math.max(hint, 3_600_000))
   let list: Row[], funds: Row[]
   let requests = 0
   const counted: CexCall = (path, params) => {
@@ -269,7 +269,7 @@ async function loadWindow(call: CexCall, key: string, from: number, now: number,
     if (result.broken.length) skipped.add(group[0].symbol)
     for (const at of result.broken) if (now - at < WAIT_MS) cursor = Math.min(cursor, at)
   }
-  // Долгая открытая позиция на границе не должна зациклить синхронизацию.
-  if (canSplit && end < now && cursor <= from + 60_000) return loadWindow(call, key, from, now, false, hint)
+  // Позиция длиннее отрезка: удлиняем его вдвое, пока она не закроется (всю историю одним куском сервер не успеет).
+  if (end < now && cursor <= from + 60_000) return loadWindow(call, key, from, now, false, (end - since) * 2)
   return { trades, cursor, next: (end - since) * (requests > MAX_PAGES / 2 ? 1 : 2), done: end >= now, skipped: [...skipped] }
 }

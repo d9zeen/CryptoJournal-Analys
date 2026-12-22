@@ -423,14 +423,15 @@ export function useAutoSync() {
       due.sort((a, b) => Number(unfinished.has(a.id)) - Number(unfinished.has(b.id))) // длинная история не держит остальные биржи
       running.current = true
       let changed = false
-      let failed = false
+      let refresh = false
       try {
         for (const c of due) {
           try {
             const r = await syncConnection(c, remainingTrades)
             changed ||= r.inserted > 0
+            refresh ||= Boolean(r.updated) // новых сделок нет, но у записанных новый итог
           } catch {
-            failed = true // ошибка сохранена в подключении — покажем на странице импорта
+            refresh = true // ошибка сохранена в подключении; до неё часть сделок могла записаться
           }
         }
       } finally {
@@ -439,8 +440,7 @@ export function useAutoSync() {
           markSynced() // №12: новые сделки в списке раздвинут его и вспыхнут
           invalidateAll(qc)
         }
-        // до ошибки часть сделок могла записаться — списки тоже обновляем
-        else if (failed) invalidateAll(qc)
+        else if (refresh) invalidateAll(qc)
         else qc.invalidateQueries({ queryKey: ['connections'] })
       }
     }

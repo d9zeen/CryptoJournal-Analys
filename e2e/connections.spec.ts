@@ -225,6 +225,29 @@ test('Polymarket: подключение по адресу — закрытые 
   expect(db.connCalls!.some((c) => c.fn === 'exchange-proxy' && c.body.path === '/v2/positions')).toBe(true)
 })
 
+test('Polymarket: исход закрыт ещё раз — автосинхронизация обновляет итог, и открытый список показывает его без перезагрузки', async ({ page, db }) => {
+  db.usage = { plan: 'pro_plus', trades_created: 1, trade_limit: null }
+  const T = 1_793_000_000_000 // так закрыта позиция в ответе биржи
+  const at = (days: number) => new Date(T - days * 86_400_000).toISOString()
+  db.trades = [
+    makeTrade(1, { exchange: 'polymarket', market_type: 'prediction', symbol: 'PM-ABCDEF01-YES', title: 'Will BTC hit 150k in 2026? — Yes', side: 'long', external_id: 'pm:0xabcdef0123456789:Yes', entry_at: at(5), exit_at: at(3), entry_price: 0.4, exit_price: 0.6, size_usd: 20, pnl: 11, stop_loss: null }),
+  ]
+  db.connections = [{ id: 'c1', exchange: 'polymarket', label: 'pm', api_key: '0x9999999999999999999999999999999999999999', last_sync_at: at(2), cursor_at: at(2), last_error: null, created_at: at(9) }]
+  await fakeSupabase(page, db)
+  // биржа отвечает только после того, как прежний итог уже на экране
+  let answer = () => {}
+  const shown = new Promise<void>((r) => (answer = r))
+  await page.route('**/functions/v1/exchange-proxy', async (route) => {
+    await shown
+    await route.fallback()
+  })
+  await page.goto('trades?period=all')
+  await expect(page.getByText('+11,00 $').first()).toBeVisible()
+  answer()
+  await expect(page.getByText('+60,00 $').first()).toBeVisible()
+  expect(db.inserted.filter((x) => x.table === 'trades')).toHaveLength(0)
+})
+
 test('Polymarket: демо без подключения — пример сделок, в дневник ничего не пишется', async ({ page, db }) => {
   await fakeSupabase(page, db)
   await page.goto('import')

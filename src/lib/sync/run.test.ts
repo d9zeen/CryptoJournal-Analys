@@ -194,22 +194,27 @@ describe('runSync: Polymarket — тот же исход открыли ещё �
       storedTrades: async () => known,
       updateTrades: async (_e, items) => void updates.push(...items),
     })
-    await runSync(c, d)
-    return { updates, inserted: log.inserted.flat() }
+    const { updated = 0 } = await runSync(c, d)
+    return { updates, updated, inserted: log.inserted.flat() }
   }
 
   it('общий итог по исходу изменился — обновляем записанную сделку', async () => {
     const r = await run([row({ total_size: 200, realized_pnl: 20, last_event_at: T + 9 * DAY_S })], [stored()])
     expect(r.inserted).toEqual([])
+    expect(r.updated).toBe(1) // открытые страницы обновятся и без новых сделок
     expect(r.updates).toMatchObject([{ external_id: id, was, set: { pnl: 20, size_usd: 80, exit_at: new Date((T + 9 * DAY_S) * 1000).toISOString() } }])
   })
   it('биржа отдала отдельную позицию (первая покупка — после прошлого закрытия) — новая сделка', async () => {
     const r = await run([row({ first_entry_at: T + 8 * DAY_S, last_event_at: T + 9 * DAY_S, realized_pnl: -10 })], [stored()])
-    expect(r).toEqual({ updates: [], inserted: [`${id}:${T + 9 * DAY_S}`] })
+    expect(r).toEqual({ updates: [], updated: 0, inserted: [`${id}:${T + 9 * DAY_S}`] })
   })
   it('ничего нового или PnL поправлен руками — не трогаем', async () => {
-    expect(await run([row({})], [stored()])).toEqual({ updates: [], inserted: [] })
-    expect(await run([row({ total_size: 200, last_event_at: T + 9 * DAY_S })], [stored({ pnl_manual: true })])).toEqual({ updates: [], inserted: [] })
+    expect(await run([row({})], [stored()])).toEqual({ updates: [], updated: 0, inserted: [] })
+    expect(await run([row({ total_size: 200, last_event_at: T + 9 * DAY_S })], [stored({ pnl_manual: true })])).toEqual({ updates: [], updated: 0, inserted: [] })
+  })
+  it('кошелёк подключили заново — изменившийся итог тоже замечаем', async () => {
+    const r = await run([row({ total_size: 200, realized_pnl: 20, last_event_at: T + 5 * DAY_S })], [stored()], { ...conn, cursor_at: null })
+    expect(r.updates).toMatchObject([{ external_id: id, set: { pnl: 20 } }])
   })
   it('первая загрузка: две отдельные позиции по одному исходу — обе сделки', async () => {
     const r = await run([row({ first_entry_at: T + 8 * DAY_S, last_event_at: T + 9 * DAY_S }), row({})], [], { ...conn, cursor_at: null })
@@ -294,6 +299,30 @@ describe('runSync: Lighter — длинная история (21.12.2026)', () =
     }
     expect(ids.size).toBe(N / 2)
     expect(cursor).toBe(new Date(now).toISOString())
+  })
+  it('позиция длиннее отрезка — отрезок растёт вдвое, а не до всей истории', async () => {
+    const D = 24 * H
+    // вторая монета: позиция на 60 дней
+    const eth = { ...all[0], market_id: 1, market_symbol: 'ETH' }
+    const long = [
+      { ...eth, first_trade_id: '1', first_timestamp: start + 100 * D, last_timestamp: start + 100 * D },
+      { ...eth, first_trade_id: '2', first_timestamp: start + 160 * D, last_timestamp: start + 160 * D, is_ask: true, position_size_before: '1', average_price: '110', pnl: '10' },
+    ]
+    const rowsAll = [...all, ...long].sort((a, b) => a.first_timestamp - b.first_timestamp)
+    let wide = 0
+    const { d, ids } = setup({
+      cexCall: async (path, p) => {
+        if (path === 'positionFunding') return { code: 200, position_fundings: [] }
+        const at = Number(p.cursor ?? 0)
+        const rows = rowsAll.filter((x) => x.first_timestamp >= Number(p.start_timestamp) && x.first_timestamp < Number(p.end_timestamp))
+        if (at >= PAGE * 6) wide = Math.max(wide, Number(p.end_timestamp) - Number(p.start_timestamp))
+        return { code: 200, trades: rows.slice(at, at + PAGE), ...(at + PAGE < rows.length ? { next_cursor: String(at + PAGE) } : {}) }
+      },
+    })
+    await runSync(conn, d)
+    expect(ids.size).toBe(N / 2 + 1)
+    expect(wide).toBeGreaterThan(0)
+    expect(wide).toBeLessThan(130 * D)
   })
   it('пропущенная позиция — пометка PARTIAL, курсор всё равно двигается', async () => {
     const bad = [all[0], { ...all[1], position_size_before: '3', size: '3' }]

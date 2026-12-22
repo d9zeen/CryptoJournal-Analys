@@ -1612,7 +1612,7 @@ async function loadWindow(call, key, from, now, canSplit, hint) {
 	const account = number(key.split(":")[1]);
 	let since = Math.max(Date.UTC(2025, 0, 17), from);
 	let upper = now;
-	let end = canSplit ? Math.min(now, since + Math.max(hint, 36e5)) : now;
+	let end = Math.min(now, since + Math.max(hint, 36e5));
 	let list, funds;
 	let requests = 0;
 	const counted = (path, params) => {
@@ -1677,7 +1677,7 @@ async function loadWindow(call, key, from, now, canSplit, hint) {
 		if (result.broken.length) skipped.add(group[0].symbol);
 		for (const at of result.broken) if (now - at < WAIT_MS) cursor = Math.min(cursor, at);
 	}
-	if (canSplit && end < now && cursor <= from + 6e4) return loadWindow(call, key, from, now, false, hint);
+	if (end < now && cursor <= from + 6e4) return loadWindow(call, key, from, now, false, (end - since) * 2);
 	return {
 		trades,
 		cursor,
@@ -3422,13 +3422,13 @@ async function save(conn, deps, found, now) {
 		overLimit: plan.counts.overLimit
 	};
 }
-/** Polymarket: исходы, которые открыли и закрыли ещё раз (pmReentries). Смотрим только закрытые после прошлой синхронизации */
+/** Polymarket: исходы, которые открыли и закрыли ещё раз (pmReentries). Смотрим закрытые после прошлой синхронизации, при новом подключении — все */
 async function findReentries(conn, deps, trades) {
-	if (!conn.cursor_at || !deps.storedTrades || !deps.updateTrades) return {
+	if (!deps.storedTrades || !deps.updateTrades) return {
 		trades,
 		changes: []
 	};
-	const since = Date.parse(conn.cursor_at) - 2 * DAY;
+	const since = conn.cursor_at ? Date.parse(conn.cursor_at) - 2 * DAY : 0;
 	const ids = trades.filter((t) => Date.parse(t.exit_at) >= since).map((t) => t.external_id);
 	return ids.length ? pmReentries(trades, await deps.storedTrades(conn.exchange, ids)) : {
 		trades,
@@ -3529,7 +3529,10 @@ async function runSync(conn, deps) {
 		if (changes.length) await deps.updateTrades?.(conn.exchange, changes);
 		if (stopped) throw stopped;
 		await deps.touch(res.overLimit > 0 || nextCursor === null ? null : new Date(nextCursor).toISOString(), null);
-		return res;
+		return changes.length ? {
+			...res,
+			updated: changes.length
+		} : res;
 	} catch (e) {
 		const err = toSyncError(e);
 		await deps.touch(null, `${err.code}${err.detail ? ` | ${err.detail}` : ""}`.slice(0, 500));
