@@ -43,7 +43,7 @@ export async function fetchExistingIds(exchange: string, ids: string[]): Promise
   return new Set((await rowsByIds<{ external_id: string }>('trades', 'external_id', exchange, ids)).map((r) => r.external_id))
 }
 
-/** Какие из них пользователь удалил в дневнике и когда (0040) — синхронизация их не возвращает; загрузка файла — возвращает */
+/** Какие из них пользователь удалил в дневнике и когда (0042) — синхронизация их не возвращает; загрузка файла — возвращает */
 export async function fetchDeletedIds(exchange: string, ids: string[]): Promise<Map<string, string>> {
   const rows = await rowsByIds<{ external_id: string; deleted_at: string }>('deleted_trades', 'external_id, deleted_at', exchange, ids)
   return new Map(rows.map((r) => [r.external_id, r.deleted_at]))

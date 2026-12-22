@@ -9,11 +9,13 @@ import { PartialSaveError, useDeleteTrade, useSaveTrade, useTrade } from './api'
 import { buildTrade, changedFields, computeDerived, emptyForm, formFromTrade, mergeFresh, type FormDefaults, type FormErrors, type FormState } from './formLogic'
 import { ListSelect } from './ListSelect'
 import { MistakePicker } from './MistakePicker'
+import { GroupTagPickers } from './GroupTagPickers'
 import { ScreenshotsField } from './ScreenshotsField'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { GuestLine } from '@/features/demo/DemoBanner'
 import type { TradeScreenshot } from '@/types/db'
 import { useProfile, useUsage } from '@/features/settings/api'
+import { useCapitalProfile } from '@/features/settings/cashflowApi'
 import { defaultFeeRatePct, priceAtPct, riskPerTradeUsd } from '@/lib/calc/tradingSettings'
 import { parseDecimal, toInput } from '@/lib/parse'
 import { RuleBadge } from './RuleBadge'
@@ -88,7 +90,8 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
   const navigate = useNavigate()
   const isNew = !existing
   const [tradeId] = useState(() => existing?.id ?? crypto.randomUUID())
-  const { data: profile } = useProfile()
+  // риск «% от депозита» — от денег на счёте с пополнениями и выводами (0040)
+  const profile = useCapitalProfile()
   const [form, setForm] = useState<FormState>(() => (existing ? formFromTrade(existing) : emptyForm(loadDefaults(profile))))
   // какой сделка пришла из базы: по ней видно, что человек поправил. Пришла свежее — обновляем нетронутые поля (mergeFresh)
   const [base, setBase] = useState(() => (existing ? { row: existing, form } : null))
@@ -184,6 +187,8 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
         ...(isNew && !created ? { isNew: true, trade } : { isNew: false, trade: before ? changedFields(trade, before) : trade }),
         tagIds: form.tagIds,
         prevTagIds: base?.form.tagIds,
+        groupTagIds: form.groupTagIds,
+        prevGroupTagIds: base?.form.groupTagIds,
         screenshots: { add: addShots, remove: removeShots, nextOrder },
       })
       if (isNew) saveDefaults(form)
@@ -458,6 +463,7 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
               <ListSelect kind="emotions" label={t.tradeForm.emotion} value={form.emotionId} onChange={(v) => set('emotionId', v)} />
             </div>
             <MistakePicker value={form.tagIds} onChange={(v) => set('tagIds', v)} />
+            <GroupTagPickers value={form.groupTagIds} onChange={(v) => set('groupTagIds', v)} />
             <TextArea
               label={t.tradeForm.note}
               placeholder={t.tradeForm.notePlaceholder}

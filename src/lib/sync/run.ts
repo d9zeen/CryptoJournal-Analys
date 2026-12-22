@@ -57,7 +57,7 @@ export type SyncDeps = {
   polymarketGet?: PmGet
   /** external_id сделок этой биржи, которые уже есть у пользователя */
   existingIds: (exchange: string, ids: string[]) => Promise<Set<string>>
-  /** какие из этих сделок человек удалил в дневнике: номер → когда удалил (0040) — их не возвращаем */
+  /** какие из этих сделок человек удалил в дневнике: номер → когда удалил (0042) — их не возвращаем */
   deletedIds?: (exchange: string, ids: string[]) => Promise<Map<string, string>>
   /** та же сделка, уже записанная с другим номером (файлом, а теперь по API) — lib/import/twins.ts */
   twins?: (exchange: string, trades: TwinCandidate[]) => Promise<Set<string>>

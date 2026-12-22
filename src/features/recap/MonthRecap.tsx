@@ -14,32 +14,38 @@ import { zonedMidnight, zonedParts } from '@/lib/tz'
 import { dtf, formatPercent, formatPnl, formatRatio, pnlClass } from '@/lib/format'
 import { intlLocale } from '@/lib/locale'
 import { closedTrades } from '@/lib/calc/stats'
-import { lastFullMonth, monthOf, monthRecap, nextMonth, prevMonth, type MonthRecap, type RecapTrade } from '@/lib/calc/recap'
+import { lastFullMonth, monthDays, monthOf, monthRecap, nextMonth, prevMonth, type MonthRecap, type RecapDay, type RecapTrade } from '@/lib/calc/recap'
+import { prefersReducedMotion } from '@/lib/motion'
+import { RecapIntro } from './RecapIntro'
 import { Button } from '@/components/ui/Button'
 import { UpgradeLine } from '@/components/UpgradeLine'
 import { CoinChip } from '@/features/portfolio/CoinChip'
 
 const SEEN_KEY = 'cj-recap-seen'
+/** месяц, заставку которого уже показали (полный показ — один раз на месяц, потом — кнопкой «Заставка») */
+const INTRO_KEY = 'cj-recap-intro'
 /** до какого числа окно открывается само (зашёл позже — только по кнопке) */
 const AUTO_UNTIL_DAY = 10
 
-const readSeen = () => {
+const read = (key: string) => {
   try {
-    return localStorage.getItem(SEEN_KEY)
+    return localStorage.getItem(key)
   } catch {
     return null
   }
 }
-const writeSeen = (month: string) => {
+const write = (key: string, month: string) => {
   try {
-    localStorage.setItem(SEEN_KEY, month)
+    localStorage.setItem(key, month)
   } catch {
-    /* приватный режим — окно покажется ещё раз, не страшно */
+    /* приватный режим — окно / заставка покажутся ещё раз, не страшно */
   }
 }
+const readSeen = () => read(SEEN_KEY)
+const writeSeen = (month: string) => write(SEEN_KEY, month)
 
 /** Сделки месяца и прошлого — для сравнения (по дате закрытия) */
-function useRecap(month: string, enabled: boolean): { recap: MonthRecap | null; curve: number[]; loading: boolean } {
+function useRecap(month: string, enabled: boolean): { recap: MonthRecap | null; curve: number[]; days: RecapDay[]; loading: boolean } {
   const tz = useTimeZone()
   const range = useMemo(
     () => ({ from: zonedMidnight(`${prevMonth(month)}-01`, tz).toISOString(), to: zonedMidnight(`${nextMonth(month)}-01`, tz).toISOString() }),
@@ -54,7 +60,7 @@ function useRecap(month: string, enabled: boolean): { recap: MonthRecap | null; 
     }))
     let cum = 0
     const curve = [0, ...closed.filter((tr) => monthOf(tr.exit_at, tz) === month).map((tr) => (cum += tr.pnl))]
-    return { recap: monthRecap(closed, month, tz), curve, loading: isLoading }
+    return { recap: monthRecap(closed, month, tz), curve, days: monthDays(closed, month, tz), loading: isLoading }
   }, [data, isLoading, month, tz])
 }
 
@@ -66,13 +72,19 @@ export function RecapButton() {
   const today = zonedParts(new Date().toISOString(), tz).date
   const last = lastFullMonth(today)
   const [open, setOpen] = useState(false)
+  // итоги этого месяца ещё не открывали — кнопка светится
+  const [fresh, setFresh] = useState(() => readSeen() !== last)
   const { recap, loading } = useRecap(last, desktop)
+  const show = () => {
+    writeSeen(last)
+    setFresh(false)
+    setOpen(true)
+  }
 
   useEffect(() => {
     if (!desktop || loading || !recap) return
     if (Number(today.slice(8, 10)) > AUTO_UNTIL_DAY || readSeen() === last) return
-    writeSeen(last)
-    setOpen(true)
+    show()
   }, [desktop, loading, recap, today, last])
 
   if (!desktop) return null
@@ -81,8 +93,9 @@ export function RecapButton() {
       <button
         type="button"
         data-recap-button
-        onClick={() => setOpen(true)}
-        className="rise inline-flex h-9 items-center gap-2 rounded-full border border-border bg-surface px-3.5 text-sm font-medium text-text transition-colors hover:border-primary [--i:1]"
+        data-fresh={fresh && recap ? '' : undefined}
+        onClick={show}
+        className={`${fresh && recap ? 'recap-fresh ' : ''}rise inline-flex h-9 items-center gap-2 rounded-full border border-border bg-surface px-3.5 text-sm font-medium text-text transition-colors hover:border-primary [--i:1]`}
       >
         <span>{t.recap.titles[Number(last.slice(5, 7)) - 1]}</span>
         {recap && <span className={`num font-semibold ${pnlClass(recap.summary.totalPnl)}`}>{formatPnl(recap.summary.totalPnl)}</span>}
@@ -100,7 +113,22 @@ function RecapDialog({ initial, current, onClose }: { initial: string; current: 
   const r = t.recap
   const ref = useRef<HTMLDialogElement>(null)
   const [month, setMonth] = useState(initial)
-  const { recap, curve, loading } = useRecap(month, true)
+  const { recap, curve, days, loading } = useRecap(month, true)
+  // заставка: первый раз за месяц — сама, потом — кнопкой «Заставка»; «уменьшить движение» — без неё
+  const [intro, setIntro] = useState(() => !prefersReducedMotion() && read(INTRO_KEY) !== initial)
+  // после заставки итоги проявляются по очереди (rise), без неё — сразу
+  const [afterIntro, setAfterIntro] = useState(false)
+  const playing = intro && (loading || !!recap)
+  useEffect(() => {
+    if (intro && !loading && !recap) setIntro(false)
+    if (intro && recap) write(INTRO_KEY, month)
+  }, [intro, loading, recap, month])
+  const endedAt = useRef(0)
+  const endIntro = () => {
+    endedAt.current = performance.now()
+    setIntro(false)
+    setAfterIntro(true)
+  }
   const { data: usage } = useUsage()
   const full = usage ? usage.plan !== 'free' : true
   const { data: setups = [] } = useList('setups')
@@ -121,12 +149,48 @@ function RecapDialog({ initial, current, onClose }: { initial: string; current: 
   const day = (date: string) => dtf(intlLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`))
   const trades = (n: number) => plural(n, r.tradesN)
 
+  if (playing)
+    return (
+      <dialog
+        ref={ref}
+        data-recap
+        data-recap-playing
+        onClose={(e) => e.target === e.currentTarget && onClose()}
+        onCancel={(e) => {
+          e.preventDefault()
+          endIntro()
+        }}
+        aria-labelledby="recap-title"
+        className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-transparent p-0 text-text backdrop:bg-transparent"
+      >
+        {recap ? (
+          <RecapIntro
+            month={month}
+            days={days}
+            prevPnl={recap.prev ? recap.prev.pnl : null}
+            prevLabel={t.dashboard.kpi.vs.month[Number(prevMonth(month).slice(5, 7)) - 1]}
+            kpis={[
+              { label: r.trades, value: String(recap.summary.closed) },
+              { label: r.winrate, value: formatPercent(recap.summary.winrate, 0) },
+              { label: r.pf, value: formatRatio(recap.summary.profitFactor) },
+              { label: r.days, value: String(recap.tradedDays) },
+            ]}
+            onDone={endIntro}
+          />
+        ) : (
+          <div className="ri-veil absolute inset-0 bg-bg/92 backdrop-blur-md" />
+        )}
+      </dialog>
+    )
+
+  const rise = (i: number) => (afterIntro ? { className: 'rise', style: { ['--i' as string]: i } } : {})
+
   return (
     <dialog
       ref={ref}
       data-recap
       onClose={(e) => e.target === e.currentTarget && onClose()}
-      onClick={(e) => e.target === ref.current && ref.current.close()}
+      onClick={(e) => e.target === ref.current && performance.now() - endedAt.current > 500 && ref.current.close()}
       aria-labelledby="recap-title"
       className="m-auto max-h-[90vh] w-[min(1120px,calc(100%-32px))] overflow-y-auto rounded-2xl border border-border bg-surface p-6 text-text shadow-2xl backdrop:bg-bg/70"
     >
@@ -145,9 +209,16 @@ function RecapDialog({ initial, current, onClose }: { initial: string; current: 
             ›
           </Button>
         </div>
-        <Button variant="secondary" autoFocus onClick={() => ref.current?.close()}>
-          {r.close}
-        </Button>
+        <div className="flex gap-2">
+          {recap && !prefersReducedMotion() && (
+            <Button variant="secondary" data-recap-replay onClick={() => setIntro(true)}>
+              {r.replay}
+            </Button>
+          )}
+          <Button variant="secondary" autoFocus onClick={() => ref.current?.close()}>
+            {r.close}
+          </Button>
+        </div>
       </div>
 
       {loading ? (
@@ -159,7 +230,7 @@ function RecapDialog({ initial, current, onClose }: { initial: string; current: 
       ) : (
         <>
           <div className="mt-5 grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)_minmax(0,1fr)]">
-            <section aria-label={r.result}>
+            <section aria-label={r.result} {...rise(0)}>
               <p className="text-xs text-muted">{r.result}</p>
               <p data-recap-total className={`num text-4xl font-bold tracking-tight ${pnlClass(recap.summary.totalPnl)}`}>
                 {formatPnl(recap.summary.totalPnl)}
@@ -180,7 +251,7 @@ function RecapDialog({ initial, current, onClose }: { initial: string; current: 
             </section>
 
             {full ? (
-              <section aria-label={r.good}>
+              <section aria-label={r.good} {...rise(1)}>
                 <h3 className="mb-1 text-xs font-bold tracking-wide text-profit uppercase">{r.good}</h3>
                 <Line label={r.bestTrade}>
                   {recap.bestTrade ? (
@@ -237,7 +308,7 @@ function RecapDialog({ initial, current, onClose }: { initial: string; current: 
               </section>
             )}
 
-            <section aria-label={r.bad}>
+            <section aria-label={r.bad} {...rise(2)}>
               <h3 className="mb-1 text-xs font-bold tracking-wide text-loss uppercase">{r.bad}</h3>
               <Line label={r.costlyMistake}>
                 {recap.mistake ? (

@@ -1205,7 +1205,87 @@ select pg_temp.check((select array_agg(name order by sort_order) from emotions w
 select pg_temp.check((select plan_trial and plan = 'pro_plus' and timezone = 'Europe/London' from profiles where id = 'ffffffff-0000-0000-0000-000000000032'), '0032: пробный Pro Plus и пояс — как раньше');
 delete from auth.users where id in ('ffffffff-0000-0000-0000-000000000032', 'ffffffff-0000-0000-0000-000000000033', 'ffffffff-0000-0000-0000-000000000034');
 
--- 0040: удалённая сделка биржи запоминается, чтобы синхронизация её не вернула
+-- 0040: пополнения и выводы — только свои, сумма не ноль, заметка до 200 символов
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+insert into cash_flows (at, amount, note) values ('2026-11-01', 1000, 'пополнение'), ('2026-11-20', -300, 'вывод');
+select pg_temp.check((select count(*) from cash_flows where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 2 and (select sum(amount) from cash_flows) = 700, '0040: пополнение и вывод записываются (user_id — свой сам)');
+select pg_temp.expect_error($$insert into cash_flows (at, amount) values (now(), 0)$$, 'check constraint');
+select pg_temp.check(true, '0040: нулевая сумма отклоняется');
+select pg_temp.expect_error($$insert into cash_flows (at, amount, note) values (now(), 5, repeat('x', 201))$$, 'check constraint');
+select pg_temp.check(true, '0040: заметка длиннее 200 символов отклоняется');
+select pg_temp.expect_error($$insert into cash_flows (user_id, at, amount) values ('bbbbbbbb-0000-0000-0000-000000000002', now(), 5)$$, 'row-level security');
+select pg_temp.check(true, '0040: нельзя записать пополнение от имени другого');
+set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
+select pg_temp.check((select count(*) from cash_flows) = 0, '0040: B не видит пополнения A');
+update cash_flows set amount = 1;
+delete from cash_flows;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+select pg_temp.check((select sum(amount) from cash_flows) = 700, '0040: B не может изменить или удалить пополнения A');
+reset role;
+insert into cash_flows (user_id, at, amount) select 'aaaaaaaa-0000-0000-0000-000000000001', now(), 1 from generate_series(1, 998);
+set role authenticated;
+select pg_temp.expect_error($$insert into cash_flows (at, amount) values (now(), 1)$$, 'CASHFLOW_LIMIT');
+select pg_temp.check(true, '0040: больше 1000 строк не записать');
+reset role;
+delete from cash_flows where note = '' and user_id = 'aaaaaaaa-0000-0000-0000-000000000001';
+set role anon;
+select pg_temp.expect_error($$select * from public.cash_flows$$, 'permission denied');
+set role authenticated;
+
+-- 0041: свои группы тегов — только свои группы, теги и отметки; чужой тег / чужую сделку не связать; потолки; каскады
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+insert into trades (id, exchange, symbol, side, entry_at, exit_at, entry_price, exit_price, size_usd, pnl)
+values ('aaaaaaaa-4141-0000-0000-000000000000', 'bybit', 'ETHUSDT', 'long', now() - interval '1 hour', now(), 3000, 3100, 3000, 100);
+insert into tag_groups (id, name) values ('aaaaaaaa-4141-0000-0000-0000000000a1', 'Таймфрейм');
+insert into group_tags (id, group_id, name) values ('aaaaaaaa-4141-0000-0000-0000000000b1', 'aaaaaaaa-4141-0000-0000-0000000000a1', '1ч'),
+  ('aaaaaaaa-4141-0000-0000-0000000000b2', 'aaaaaaaa-4141-0000-0000-0000000000a1', '4ч');
+insert into trade_group_tags (trade_id, tag_id) values ('aaaaaaaa-4141-0000-0000-000000000000', 'aaaaaaaa-4141-0000-0000-0000000000b1');
+select pg_temp.check((select count(*) from trade_group_tags where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 1, '0041: группа, теги и отметка на сделке записываются');
+select pg_temp.expect_error($$insert into tag_groups (name) values ('Таймфрейм')$$, 'duplicate key');
+select pg_temp.check(true, '0041: две группы с одним названием не завести');
+select pg_temp.expect_error($$insert into tag_groups (name) values ('   ')$$, 'check constraint');
+select pg_temp.check(true, '0041: пустое название группы отклоняется');
+select pg_temp.expect_error($$insert into tag_groups (user_id, name) values ('bbbbbbbb-0000-0000-0000-000000000002', 'Чужая')$$, 'row-level security');
+select pg_temp.check(true, '0041: нельзя завести группу от имени другого');
+set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
+select pg_temp.check((select count(*) from tag_groups) = 0 and (select count(*) from group_tags) = 0 and (select count(*) from trade_group_tags) = 0, '0041: B не видит группы, теги и отметки A');
+select pg_temp.expect_error($$insert into group_tags (group_id, name) values ('aaaaaaaa-4141-0000-0000-0000000000a1', 'влез')$$, 'foreign key');
+select pg_temp.check(true, '0041: B не может добавить тег в группу A');
+insert into tag_groups (id, name) values ('bbbbbbbb-4141-0000-0000-0000000000a1', 'Сессия');
+insert into group_tags (id, group_id, name) values ('bbbbbbbb-4141-0000-0000-0000000000b1', 'bbbbbbbb-4141-0000-0000-0000000000a1', 'Азия');
+select pg_temp.expect_error($$insert into trade_group_tags (trade_id, tag_id) values ('aaaaaaaa-4141-0000-0000-000000000000', 'bbbbbbbb-4141-0000-0000-0000000000b1')$$, 'foreign key|row-level security');
+select pg_temp.check(true, '0041: B не может повесить свой тег на сделку A');
+update tag_groups set name = 'взлом' where id = 'aaaaaaaa-4141-0000-0000-0000000000a1';
+delete from group_tags where id = 'aaaaaaaa-4141-0000-0000-0000000000b1';
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+select pg_temp.check((select name from tag_groups where id = 'aaaaaaaa-4141-0000-0000-0000000000a1') = 'Таймфрейм'
+  and (select count(*) from group_tags) = 2, '0041: B не может изменить или удалить группы и теги A');
+select pg_temp.expect_error($$insert into trade_group_tags (trade_id, tag_id) values ('aaaaaaaa-4141-0000-0000-000000000000', 'bbbbbbbb-4141-0000-0000-0000000000b1')$$, 'foreign key|row-level security');
+select pg_temp.check(true, '0041: нельзя привязать чужой тег к своей сделке');
+insert into tag_groups (name) select 'g' || n from generate_series(1, 9) n;
+select pg_temp.expect_error($$insert into tag_groups (name) values ('лишняя')$$, 'ROW_LIMIT_REACHED');
+select pg_temp.check(true, '0041: больше 10 групп не завести');
+delete from tag_groups where name ~ '^g[0-9]$';
+-- удалил тег — снялась отметка; удалил группу — ушли её теги
+delete from group_tags where id = 'aaaaaaaa-4141-0000-0000-0000000000b1';
+select pg_temp.check((select count(*) from trade_group_tags) = 0, '0041: удаление тега снимает его со сделок');
+insert into trade_group_tags (trade_id, tag_id) values ('aaaaaaaa-4141-0000-0000-000000000000', 'aaaaaaaa-4141-0000-0000-0000000000b2');
+delete from tag_groups where id = 'aaaaaaaa-4141-0000-0000-0000000000a1';
+select pg_temp.check((select count(*) from group_tags) = 0 and (select count(*) from trade_group_tags) = 0, '0041: удаление группы удаляет её теги и отметки');
+insert into tag_groups (id, name) values ('aaaaaaaa-4141-0000-0000-0000000000a2', 'Сессия');
+insert into group_tags (id, group_id, name) values ('aaaaaaaa-4141-0000-0000-0000000000b3', 'aaaaaaaa-4141-0000-0000-0000000000a2', 'Лондон');
+insert into trade_group_tags (trade_id, tag_id) values ('aaaaaaaa-4141-0000-0000-000000000000', 'aaaaaaaa-4141-0000-0000-0000000000b3');
+delete from trades where id = 'aaaaaaaa-4141-0000-0000-000000000000';
+select pg_temp.check((select count(*) from trade_group_tags) = 0 and (select count(*) from group_tags) = 1, '0041: удаление сделки снимает отметки, теги остаются');
+reset role;
+set role anon;
+select pg_temp.expect_error($$select * from public.tag_groups$$, 'permission denied');
+select pg_temp.expect_error($$select * from public.trade_group_tags$$, 'permission denied');
+set role authenticated;
+
+-- 0042: удалённая сделка биржи запоминается, чтобы синхронизация её не вернула
 reset role;
 delete from exchange_connections where user_id = 'aaaaaaaa-0000-0000-0000-000000000001' and exchange = 'okx';
 delete from trades where exchange = 'okx' and user_id in ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002');
@@ -1213,36 +1293,36 @@ delete from deleted_trades;
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
 insert into imports (id, exchange, filename) values
-  ('dddddddd-0040-0000-0000-000000000001', 'okx', 'API · первая'),
-  ('dddddddd-0040-0000-0000-000000000002', 'okx', 'API · вторая');
+  ('dddddddd-0042-0000-0000-000000000001', 'okx', 'API · первая'),
+  ('dddddddd-0042-0000-0000-000000000002', 'okx', 'API · вторая');
 insert into trades (id, exchange, symbol, side, entry_at, exit_at, entry_price, exit_price, size_usd, pnl, source, import_id, external_id) values
-  ('cccccccc-0040-0000-0000-000000000001', 'okx', 'AUSDT', 'long', now() - interval '1 day', now(), 100, 110, 1000, 100, 'api', 'dddddddd-0040-0000-0000-000000000001', 'okx:1'),
-  ('cccccccc-0040-0000-0000-000000000002', 'okx', 'BUSDT', 'long', now() - interval '1 day', now(), 100, 110, 1000, 100, 'api', 'dddddddd-0040-0000-0000-000000000002', 'okx:2'),
-  ('cccccccc-0040-0000-0000-000000000003', 'okx', 'CUSDT', 'long', now() - interval '1 day', now(), 100, 110, 1000, 100, 'api', 'dddddddd-0040-0000-0000-000000000002', 'okx:3'),
-  ('cccccccc-0040-0000-0000-000000000004', 'okx', 'DUSDT', 'long', now() - interval '1 day', now(), 100, 110, 1000, 100, 'manual', null, null),
-  ('cccccccc-0040-0000-0000-000000000005', 'okx', 'EUSDT', 'long', now() - interval '1 day', now(), 100, 110, 1000, 100, 'api', 'dddddddd-0040-0000-0000-000000000001', 'okx:5');
-delete from trades where id in ('cccccccc-0040-0000-0000-000000000002', 'cccccccc-0040-0000-0000-000000000004');
-select pg_temp.check((select array_agg(external_id) from deleted_trades) = array['okx:2'], '0040: удалённая сделка биржи запомнилась, записанная руками — нет');
+  ('cccccccc-0042-0000-0000-000000000001', 'okx', 'AUSDT', 'long', now() - interval '1 day', now(), 100, 110, 1000, 100, 'api', 'dddddddd-0042-0000-0000-000000000001', 'okx:1'),
+  ('cccccccc-0042-0000-0000-000000000002', 'okx', 'BUSDT', 'long', now() - interval '1 day', now(), 100, 110, 1000, 100, 'api', 'dddddddd-0042-0000-0000-000000000002', 'okx:2'),
+  ('cccccccc-0042-0000-0000-000000000003', 'okx', 'CUSDT', 'long', now() - interval '1 day', now(), 100, 110, 1000, 100, 'api', 'dddddddd-0042-0000-0000-000000000002', 'okx:3'),
+  ('cccccccc-0042-0000-0000-000000000004', 'okx', 'DUSDT', 'long', now() - interval '1 day', now(), 100, 110, 1000, 100, 'manual', null, null),
+  ('cccccccc-0042-0000-0000-000000000005', 'okx', 'EUSDT', 'long', now() - interval '1 day', now(), 100, 110, 1000, 100, 'api', 'dddddddd-0042-0000-0000-000000000001', 'okx:5');
+delete from trades where id in ('cccccccc-0042-0000-0000-000000000002', 'cccccccc-0042-0000-0000-000000000004');
+select pg_temp.check((select array_agg(external_id) from deleted_trades) = array['okx:2'], '0042: удалённая сделка биржи запомнилась, записанная руками — нет');
 select pg_temp.expect_error($$insert into deleted_trades (user_id, exchange, external_id) values ('aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'x')$$, 'permission denied');
 select pg_temp.expect_error($$delete from deleted_trades$$, 'permission denied');
-select pg_temp.check(true, '0040: сам пользователь список не меняет');
+select pg_temp.check(true, '0042: сам пользователь список не меняет');
 set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
-select pg_temp.check((select count(*) from deleted_trades) = 0, '0040: B не видит удалённые сделки A');
+select pg_temp.check((select count(*) from deleted_trades) = 0, '0042: B не видит удалённые сделки A');
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
 -- отменили первый импорт целиком: его сделки, потом запись о нём
-delete from trades where import_id = 'dddddddd-0040-0000-0000-000000000001';
-delete from imports where id = 'dddddddd-0040-0000-0000-000000000001';
-select pg_temp.check((select array_agg(external_id order by external_id) from deleted_trades) = array['okx:1', 'okx:2', 'okx:5'], '0040: отменённый импорт тоже запомнился');
+delete from trades where import_id = 'dddddddd-0042-0000-0000-000000000001';
+delete from imports where id = 'dddddddd-0042-0000-0000-000000000001';
+select pg_temp.check((select array_agg(external_id order by external_id) from deleted_trades) = array['okx:1', 'okx:2', 'okx:5'], '0042: отменённый импорт тоже запомнился');
 -- подключил биржу заново, сделки этой биржи ещё есть: отменённый импорт можно загрузить снова, удалённую по одной — нет
 reset role;
-insert into exchange_connections (user_id, exchange, api_key) values ('aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'KEY00400001');
-select pg_temp.check((select array_agg(external_id) from deleted_trades where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = array['okx:2'], '0040: новый ключ — удалённая по одной не вернётся, отменённый импорт загрузится');
+insert into exchange_connections (user_id, exchange, api_key) values ('aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'KEY00420001');
+select pg_temp.check((select array_agg(external_id) from deleted_trades where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = array['okx:2'], '0042: новый ключ — удалённая по одной не вернётся, отменённый импорт загрузится');
 -- «Начать с нуля» и подключил заново — вся история загружается
 delete from trades where user_id = 'aaaaaaaa-0000-0000-0000-000000000001' and exchange = 'okx';
-select pg_temp.check((select count(*) from deleted_trades where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 2, '0040: после «Начать с нуля» старое само не возвращается');
+select pg_temp.check((select count(*) from deleted_trades where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 2, '0042: после «Начать с нуля» старое само не возвращается');
 delete from exchange_connections where user_id = 'aaaaaaaa-0000-0000-0000-000000000001' and exchange = 'okx';
-insert into exchange_connections (user_id, exchange, api_key) values ('aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'KEY00400002');
-select pg_temp.check((select count(*) from deleted_trades where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, '0040: сделок биржи не осталось и подключил заново — память чистая');
+insert into exchange_connections (user_id, exchange, api_key) values ('aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'KEY00420002');
+select pg_temp.check((select count(*) from deleted_trades where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, '0042: сделок биржи не осталось и подключил заново — память чистая');
 delete from exchange_connections where user_id = 'aaaaaaaa-0000-0000-0000-000000000001' and exchange = 'okx';
 -- сделка для проверки удаления аккаунта ниже: триггер не должен мешать
 insert into trades (user_id, exchange, symbol, side, entry_at, entry_price, size_usd, source, external_id)
@@ -1260,6 +1340,9 @@ select pg_temp.check((select count(*) from vault.secrets where id = :'a_secret')
 select pg_temp.check((select count(*) from trades where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0
   and (select count(*) from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, 'удаление аккаунта удаляет его данные');
 select pg_temp.check((select count(*) from day_notes where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, 'удаление аккаунта удаляет и заметки дня');
-select pg_temp.check((select count(*) from deleted_trades where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, '0040: удаление аккаунта проходит и списка удалённых сделок не оставляет');
+select pg_temp.check((select count(*) from cash_flows where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, 'удаление аккаунта удаляет и пополнения / выводы');
+select pg_temp.check((select count(*) from tag_groups where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0
+  and (select count(*) from group_tags where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, 'удаление аккаунта удаляет и свои группы тегов');
+select pg_temp.check((select count(*) from deleted_trades where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, '0042: удаление аккаунта проходит и списка удалённых сделок не оставляет');
 
 \echo 'ВСЕ ТЕСТЫ БАЗЫ ПРОЙДЕНЫ'

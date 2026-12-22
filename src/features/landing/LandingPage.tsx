@@ -27,6 +27,7 @@ import type { ClosedTrade } from '@/lib/calc/stats'
 import { ExchangeVortex } from '@/components/fx/ExchangeVortex'
 
 import { LandingEquity } from './LandingEquity'
+import { DocLinks } from '@/features/legal/DocPage'
 
 /**
  * «Как выглядит дневник изнутри» — живой пример с формой, списком, «Разбором» и графиком: грузится отдельным файлом,
@@ -340,9 +341,7 @@ export function LandingPage() {
                 {SUPPORT_EMAIL}
               </a>
             )}
-            <Link to="/privacy" className="hover:text-text">
-              {t.privacy.link}
-            </Link>
+            <DocLinks className="hover:text-text" />
             <Link to="/login" className="hover:text-text">
               {l.login}
             </Link>

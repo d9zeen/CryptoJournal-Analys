@@ -134,7 +134,7 @@ Deno.serve(async (req) => {
           }
           return found
         },
-        // какие из них человек удалил в дневнике (0040) — не возвращаем
+        // какие из них человек удалил в дневнике (0042) — не возвращаем
         deletedIds: async (exchange, ids) => {
           const found = new Map<string, string>()
           for (const part of chunks([...new Set(ids)], ID_CHUNK)) {

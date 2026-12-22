@@ -9,6 +9,8 @@ export type NameLookups = {
   setups: ReadonlyMap<string, string>
   emotions: ReadonlyMap<string, string>
   tags: ReadonlyMap<string, string>
+  /** теги своих групп (0041): id → «Таймфрейм: 4ч» */
+  groupTags?: ReadonlyMap<string, string>
 }
 
 const DELIM = ';'
@@ -17,7 +19,7 @@ export const CSV_COLUMNS = [
   'id', 'exchange', 'market_type', 'symbol', 'side', 'entry_at', 'exit_at',
   'entry_price', 'exit_price', 'size_usd', 'leverage', 'fee', 'funding',
   'stop_loss', 'take_profit', 'pnl', 'pnl_manual', 'r_multiple',
-  'setup', 'emotion', 'mistakes', 'note', 'source', 'external_id', 'created_at',
+  'setup', 'emotion', 'mistakes', 'custom_tags', 'note', 'source', 'external_id', 'created_at',
 ] as const
 
 /** Ячейка CSV: кавычки при необходимости; текст, похожий на формулу (=, +, -, @, таб, CR), экранируем апострофом. */
@@ -35,12 +37,13 @@ export function tradesToCsv(trades: TradeWithTags[], names: NameLookups): string
   const lines = [CSV_COLUMNS.join(DELIM)]
   for (const t of trades) {
     const mistakes = t.trade_mistakes.map((m) => names.tags.get(m.tag_id) ?? '').filter(Boolean).join(' | ')
+    const custom = (t.trade_group_tags ?? []).map((m) => names.groupTags?.get(m.tag_id) ?? '').filter(Boolean).join(' | ')
     const row: [unknown, boolean][] = [
       [t.id, false], [t.exchange, true], [t.market_type, false], [t.symbol, true], [t.side, false],
       [t.entry_at, false], [t.exit_at, false],
       [t.entry_price, false], [t.exit_price, false], [t.size_usd, false], [t.leverage, false], [t.fee, false], [t.funding, false],
       [t.stop_loss, false], [t.take_profit, false], [t.pnl, false], [t.pnl_manual, false], [t.r_multiple, false],
-      [name(names.setups, t.setup_id), true], [name(names.emotions, t.emotion_id), true], [mistakes, true],
+      [name(names.setups, t.setup_id), true], [name(names.emotions, t.emotion_id), true], [mistakes, true], [custom, true],
       [t.note, true], [t.source, false], [t.external_id, true], [t.created_at, false],
     ]
     lines.push(row.map(([v, text]) => csvCell(v, text)).join(DELIM))

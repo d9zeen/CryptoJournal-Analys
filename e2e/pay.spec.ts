@@ -27,6 +27,9 @@ test('«Купить» Pro Plus на год в USDC BNB Chain: точная су
   // 4 способа: TRON USDT, BNB USDT, BNB USDC, Base USDC
   await expect(dlg.locator('[data-pay-method]')).toHaveCount(4)
   await expect(dlg.locator('[data-pay-tail-note]')).toContainText('без округления')
+  // условия и правила возврата — ссылками прямо у кнопки оплаты
+  await expect(dlg.locator('[data-pay-agree] a[href$="/terms"]')).toHaveText('условия использования')
+  await expect(dlg.locator('[data-pay-agree] a[href$="/refund"]')).toHaveText('правила возврата')
   await dlg.locator('[data-pay-method="bsc:USDC"]').click()
   await dlg.getByRole('button', { name: 'Перейти к оплате' }).click()
   await expect(dlg.locator('[data-pay-amount]')).toContainText('201.0047')

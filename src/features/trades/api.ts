@@ -7,9 +7,29 @@ import type { TradeInput, TradeScreenshot, TradeWithTags } from '@/types/db'
 import { deleteScreenshots, uploadScreenshot } from './screenshot'
 import { useProfile } from '@/features/settings/api'
 import { rangeFilter } from '@/lib/tradeDate'
+import { useCapitalProfile } from '@/features/settings/cashflowApi'
 import { riskPerTradeUsd, riskRules, withAssumedR, withEven, type RiskRules } from '@/lib/calc/tradingSettings'
 
-const SELECT = '*, trade_mistakes(tag_id), trade_screenshots(id, trade_id, path, sort_order, created_at)'
+const BASE_SELECT = '*, trade_mistakes(tag_id), trade_screenshots(id, trade_id, path, sort_order, created_at)'
+
+/**
+ * Теги своих групп (0041) приходят вместе со сделкой. Пока миграция не применена, связи trade_group_tags в базе нет
+ * и запрос с ней падает (PGRST200) — тогда один раз переходим на запрос без неё, и сайт работает как раньше.
+ */
+let groupTags = true
+const select = () => (groupTags ? `${BASE_SELECT}, trade_group_tags(tag_id)` : BASE_SELECT)
+const missingGroups = (e: { message?: string; code?: string } | null) => Boolean(e && groupTags && `${e.code} ${e.message}`.includes('trade_group_tags'))
+
+/** Запрос к сделкам; без таблицы своих групп — повтор без неё */
+async function withGroups<R extends { error: { message?: string; code?: string } | null }>(run: (sel: string) => PromiseLike<R>): Promise<R> {
+  const res = await run(select())
+  if (!missingGroups(res.error)) return res
+  groupTags = false
+  return run(select())
+}
+
+/** Можно ли сохранять теги своих групп (таблица есть) */
+export const groupTagsReady = () => groupTags
 
 export type DateRange = { from: string | null; to: string | null }
 
@@ -25,18 +45,19 @@ export async function fetchTradesPaged(range: DateRange, ascending = false): Pro
   let total: number | null = null
   const period = rangeFilter(range)
   for (let from = 0; ; from += PAGE) {
-    let q = supabase
-      .from('trades')
-      // общее число считаем один раз — на первой пачке
-      .select(SELECT, from === 0 ? { count: 'exact' } : undefined)
-      .order('entry_at', { ascending })
-      .order('id')
-      .range(from, from + PAGE - 1)
-    if (period) q = q.or(period)
-    const { data, error, count } = await q
+    const { data, error, count } = await withGroups((sel) => {
+      const q = supabase
+        .from('trades')
+        // общее число считаем один раз — на первой пачке
+        .select(sel, from === 0 ? { count: 'exact' } : undefined)
+        .order('entry_at', { ascending })
+        .order('id')
+        .range(from, from + PAGE - 1)
+      return period ? q.or(period) : q
+    })
     if (error) throw error
     if (from === 0) total = count
-    all.push(...(data as TradeWithTags[]))
+    all.push(...(data as unknown as TradeWithTags[]))
     // конец: база сказала, сколько всего, и мы всё забрали — или пришла неполная пачка
     if (data.length === 0 || (total !== null && all.length >= total) || (total === null && data.length < PAGE)) return all
   }
@@ -44,13 +65,13 @@ export async function fetchTradesPaged(range: DateRange, ascending = false): Pro
 
 /** Риск на сделку из «Настройки → Торговля» (0028) в $: у сделок без стопа R = PnL / риск (r_assumed) */
 export function useRiskPerTrade(): number | null {
-  const { data: profile } = useProfile()
+  const profile = useCapitalProfile()
   return profile ? riskPerTradeUsd(profile) : null
 }
 
 /** Правила риска из «Настройки → Торговля» (0039): что считать нарушением */
 export function useRiskRules(): RiskRules {
-  const { data: profile } = useProfile()
+  const profile = useCapitalProfile()
   return useMemo(() => riskRules(profile), [profile])
 }
 
@@ -86,7 +107,7 @@ export function useTrade(id: string | undefined) {
     queryKey: ['trade', id],
     enabled: Boolean(user && id),
     queryFn: async () => {
-      const { data, error } = await supabase.from('trades').select(SELECT).eq('id', id!).maybeSingle()
+      const { data, error } = await withGroups((sel) => supabase.from('trades').select(sel).eq('id', id!).maybeSingle())
       if (error) throw error
       return data as TradeWithTags | null
     },
@@ -108,6 +129,9 @@ export type SaveTradeArgs = {
   tagIds: string[]
   /** теги, какими форма их видела: снимаем только снятые в ней (нет — снимаем все, кроме tagIds) */
   prevTagIds?: string[]
+  /** теги своих групп (0041) — так же; не передали — не трогаем */
+  groupTagIds?: string[]
+  prevGroupTagIds?: string[]
   /** скриншоты: добавить новые (сжатые картинки) и убрать сохранённые */
   screenshots?: { add: Blob[]; remove: TradeScreenshot[]; nextOrder: number }
 } & (
@@ -119,11 +143,11 @@ export type SaveTradeArgs = {
 /** Эта же сделка уже записана (прошлая попытка дошла до базы, а ответ потерялся): номер придумывает форма, чужим он не бывает */
 const sameTradeExists = (e: { code?: string; message?: string }) => e.code === '23505' && /trades_pkey|trades_id_user_id_key/.test(e.message ?? '')
 
-/** Теги ошибок: убираем снятые, добавляем новые. prev — какими были; не знаем — убираем все, кроме tagIds */
-async function saveTags(tradeId: string, tagIds: string[], prev: string[] | undefined) {
+/** Теги сделки (ошибки или свои группы): убираем снятые, добавляем новые. prev — какими были; не знаем — убираем все, кроме tagIds */
+async function saveTags(table: 'trade_mistakes' | 'trade_group_tags', tradeId: string, tagIds: string[], prev: string[] | undefined) {
   const gone = prev?.filter((x) => !tagIds.includes(x))
   if (!gone || gone.length) {
-    let del = supabase.from('trade_mistakes').delete().eq('trade_id', tradeId)
+    let del = supabase.from(table).delete().eq('trade_id', tradeId)
     if (gone) del = del.in('tag_id', gone)
     else if (tagIds.length) del = del.not('tag_id', 'in', `(${tagIds.join(',')})`)
     const { error } = await del
@@ -131,7 +155,7 @@ async function saveTags(tradeId: string, tagIds: string[], prev: string[] | unde
   }
   const added = tagIds.filter((x) => !prev?.includes(x))
   if (added.length) {
-    const { error } = await supabase.from('trade_mistakes').upsert(added.map((tag_id) => ({ trade_id: tradeId, tag_id })), { ignoreDuplicates: true })
+    const { error } = await supabase.from(table).upsert(added.map((tag_id) => ({ trade_id: tradeId, tag_id })), { ignoreDuplicates: true })
     if (error) throw error
   }
 }
@@ -159,7 +183,7 @@ export function useSaveTrade() {
   const qc = useQueryClient()
   const { user } = useAuth()
   return useMutation({
-    mutationFn: async ({ id, tagIds, prevTagIds, screenshots, ...save }: SaveTradeArgs) => {
+    mutationFn: async ({ id, tagIds, prevTagIds, groupTagIds, prevGroupTagIds, screenshots, ...save }: SaveTradeArgs) => {
       // 1. сама сделка
       const update = (trade: Partial<TradeInput>) => supabase.from('trades').update(trade).eq('id', id)
       if (save.isNew) {
@@ -174,7 +198,9 @@ export function useSaveTrade() {
       // дальше сделка уже в базе: сбой здесь — «записана, но не вся» (PartialSaveError)
       let part: PartialSaveError['part'] = 'tags'
       try {
-        await saveTags(id, tagIds, save.isNew ? [] : prevTagIds)
+        await saveTags('trade_mistakes', id, tagIds, save.isNew ? [] : prevTagIds)
+        // таблицы своих групп ещё нет (0041 не применена) — пропускаем
+        if (groupTagIds && groupTags) await saveTags('trade_group_tags', id, groupTagIds, save.isNew ? [] : prevGroupTagIds)
         part = 'screenshots'
         if (screenshots) await saveScreenshots(user!.id, id, screenshots)
       } catch (e) {

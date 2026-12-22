@@ -60,6 +60,11 @@ export type FakeDb = {
   authCalls?: { path: string; body: unknown }[]
   /** заметки дня в календаре (0017): день → текст; noteWrites — что сохраняли (upsert / delete) */
   dayNotes?: Record<string, string>
+  /** свои группы тегов (0041): группы и теги; null — таблиц нет (миграция не применена) */
+  tagGroups?: { id: string; name: string; archived?: boolean }[] | null
+  groupTags?: { id: string; group_id: string; name: string; archived?: boolean }[]
+  /** пополнения и выводы (0040) */
+  cashFlows?: { id: string; at: string; amount: number; note: string }[]
   /** изменения и удаления сделок (массовые действия): метод, тело, ?id=in.(…) */
   tradeWrites?: { method: string; body: unknown; ids: string[] }[]
   noteWrites?: { method: string; body: unknown }[]
@@ -80,7 +85,7 @@ export type FakeDb = {
   /** демо без регистрации (0024): вошли гостем (signInAnonymously); анонимный вход выключен в Supabase */
   guest?: boolean
   anonDisabled?: boolean
-  /** удалённые сделки биржи (0040): пишет DELETE, читает синхронизация */
+  /** удалённые сделки биржи (0042): пишет DELETE, читает синхронизация */
   deletedTrades?: Row[]
   /** загрузка скриншота в хранилище не удаётся */
   storageFails?: boolean
@@ -440,7 +445,7 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       // правка одной сделки по номеру биржи (синхронизация: новый итог Polymarket)
       const ext = url.searchParams.get('external_id')
       if (method === 'PATCH' && ext?.startsWith('eq.')) db.trades = db.trades.map((t) => (`eq.${t.external_id}` === ext ? { ...t, ...body() } : t))
-      // удалённую сделку биржи база запоминает (0040)
+      // удалённую сделку биржи база запоминает (0042)
       if (method === 'DELETE')
         for (const t of db.trades) if (t.external_id && ids.includes(String(t.id))) (db.deletedTrades ??= []).push({ external_id: t.external_id, deleted_at: new Date().toISOString() })
       // «Начать с нуля»: DELETE ?user_id=eq.… — все сделки
@@ -449,6 +454,72 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       return route.fulfill({ status: 204, body: '' })
     }
     if (path === '/rest/v1/deleted_trades') return json(db.deletedTrades ?? [])
+    // свои группы тегов (0041)
+    if (path === '/rest/v1/tag_groups' || path === '/rest/v1/group_tags') {
+      if (db.tagGroups === null) return json({ code: 'PGRST205', message: `Could not find the table 'public.${path.slice(9)}'` }, 404)
+      const isGroups = path === '/rest/v1/tag_groups'
+      const list = (isGroups ? (db.tagGroups ??= []) : (db.groupTags ??= [])) as { id: string; name: string; archived?: boolean; group_id?: string }[]
+      const row = (x: (typeof list)[number]) => ({ archived: false, sort_order: 0, created_at: '', user_id: UID, ...x })
+      const id = url.searchParams.get('id')?.replace(/^eq\./, '')
+      if (method === 'GET') return json(list.map(row))
+      if (method === 'POST') {
+        const b = body() as { name: string; group_id?: string }
+        if (list.some((x) => x.name === b.name && x.group_id === b.group_id)) return json({ code: '23505', message: 'duplicate key value violates unique constraint' }, 409)
+        const rec = { id: `${isGroups ? 'tg' : 'gt'}-${list.length + 1}-${Date.now() % 1e6}`, name: b.name, ...(b.group_id ? { group_id: b.group_id } : {}) }
+        list.push(rec)
+        return json(row(rec), 201)
+      }
+      if (method === 'PATCH') {
+        Object.assign(list.find((x) => x.id === id) ?? {}, body())
+        return route.fulfill({ status: 204, body: '' })
+      }
+      if (method === 'DELETE') {
+        if (isGroups) {
+          db.tagGroups = db.tagGroups!.filter((x) => x.id !== id)
+          const gone = new Set((db.groupTags ?? []).filter((x) => x.group_id === id).map((x) => x.id))
+          db.groupTags = (db.groupTags ?? []).filter((x) => !gone.has(x.id))
+          for (const t of db.trades) t.trade_group_tags = ((t.trade_group_tags as { tag_id: string }[] | undefined) ?? []).filter((m) => !gone.has(m.tag_id))
+        } else {
+          db.groupTags = db.groupTags!.filter((x) => x.id !== id)
+          for (const t of db.trades) t.trade_group_tags = ((t.trade_group_tags as { tag_id: string }[] | undefined) ?? []).filter((m) => m.tag_id !== id)
+        }
+        return route.fulfill({ status: 204, body: '' })
+      }
+    }
+    if (path === '/rest/v1/trade_group_tags') {
+      const tagsOf = (t: Row) => ((t.trade_group_tags as { tag_id: string }[] | undefined) ??= [])
+      if (method === 'POST') {
+        for (const r of [body()].flat() as { trade_id: string; tag_id: string }[]) {
+          const t = db.trades.find((x) => String(x.id) === r.trade_id)
+          if (t && !tagsOf(t).some((m) => m.tag_id === r.tag_id)) tagsOf(t).push({ tag_id: r.tag_id })
+        }
+        return json([], 201)
+      }
+      if (method === 'DELETE') {
+        const tid = url.searchParams.get('trade_id')?.replace(/^eq\./, '')
+        // tag_id=in.(…) — снять эти, not.in.(…) — оставить только эти, без условия — снять все
+        const cond = /^(not\.)?in\.\((.*)\)$/.exec(url.searchParams.get('tag_id') ?? '')
+        const ids = cond?.[2].split(',') ?? []
+        const t = db.trades.find((x) => String(x.id) === tid)
+        if (t) t.trade_group_tags = tagsOf(t).filter((m) => (cond?.[1] || !cond ? ids.includes(m.tag_id) : !ids.includes(m.tag_id)))
+        return route.fulfill({ status: 204, body: '' })
+      }
+    }
+    if (path === '/rest/v1/cash_flows') {
+      const list = (db.cashFlows ??= [])
+      if (method === 'GET') return json([...list].sort((a, b) => b.at.localeCompare(a.at)).map((f) => ({ ...f, user_id: UID, created_at: f.at })))
+      if (method === 'POST') {
+        const b = body() as { at: string; amount: number; note?: string }
+        const row = { id: `cf-${list.length + 1}`, at: b.at, amount: Number(b.amount), note: b.note ?? '' }
+        list.push(row)
+        return json({ ...row, user_id: UID, created_at: b.at }, 201)
+      }
+      if (method === 'DELETE') {
+        const id = url.searchParams.get('id')?.replace(/^eq\./, '')
+        db.cashFlows = list.filter((f) => f.id !== id)
+        return route.fulfill({ status: 204, body: '' })
+      }
+    }
     if (path === '/rest/v1/day_notes') {
       const notes = (db.dayNotes ??= {})
       const row = (day: string) => ({ id: `note-${day}`, user_id: UID, day, text: notes[day], created_at: '', updated_at: '' })
