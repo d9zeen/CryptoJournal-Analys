@@ -205,7 +205,8 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
               `${t.tradeForm.titleEdit} ${existing!.title}`
             ) : (
               <>
-                <span className="shrink-0">{t.tradeForm.titleEdit}</span>
+                {/* на телефоне слова «Сделка» нет: рядом «Удалить» и «Сохранить», и плашка пары сжималась до «B B.» (аудит телефона 22.12.2026) */}
+                <span className="hidden shrink-0 sm:inline">{t.tradeForm.titleEdit}</span>
                 <CoinChip symbol={existing!.symbol} size="md" />
               </>
             )}

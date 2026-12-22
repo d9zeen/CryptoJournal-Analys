@@ -182,7 +182,7 @@ export function PortfolioPage() {
                   tabIndex={source === s.id ? 0 : -1}
                   onClick={() => setSource(s.id)}
                   title={s.label}
-                  className={`max-w-[14rem] shrink-0 truncate rounded-full px-3 py-1 text-sm whitespace-nowrap transition-colors ${source === s.id ? 'bg-surface-2 font-medium text-text' : 'text-muted hover:text-text'}`}
+                  className={`max-w-[14rem] shrink-0 truncate rounded-full px-3 py-1 text-sm pointer-coarse:py-1.5 whitespace-nowrap transition-colors ${source === s.id ? 'bg-surface-2 font-medium text-text' : 'text-muted hover:text-text'}`}
                 >
                   {s.label}
                 </button>
@@ -346,7 +346,7 @@ function ValueCard({
           <p
             data-chart-estimate={hasEstimate && !scrub && !filtered ? '' : undefined}
             data-scrub-line={scrub ? '' : undefined}
-            className="min-h-4 min-w-0 flex-1 text-xs text-muted"
+            className="min-h-4 min-w-0 flex-1 basis-60 text-xs text-muted"
           >
             {scrub ? (
               <>
@@ -380,7 +380,7 @@ function ValueCard({
                 aria-checked={range === r}
                 tabIndex={range === r ? 0 : -1}
                 onClick={() => onRange(r)}
-                className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${range === r ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
+                className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors pointer-coarse:py-2 ${range === r ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
               >
                 {p.chart.ranges[r]}
               </button>
