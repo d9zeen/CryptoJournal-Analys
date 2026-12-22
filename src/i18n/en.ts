@@ -769,7 +769,7 @@ export const en: Dict = {
       resetHint: 'Delete all trades, keep the account',
       resetShort: 'Clear',
       resetStart: 'Clear all trades',
-      resetWarn: 'All trades and their screenshots will be deleted and cannot be restored. Settings, tags, day notes and exchange connections stay. Connected exchanges will send the last few days of trades again. Your monthly trade limit does not reset.',
+      resetWarn: 'All trades and their screenshots will be deleted and cannot be restored. Settings, tags, day notes and exchange connections stay. Trades from connected exchanges will not come back on their own: to load them again, disconnect the exchange and connect it anew. Your monthly trade limit does not reset.',
       resetConfirmLabel: 'To confirm, type the word “{word}”',
       resetWord: 'delete',
       resetConfirm: 'Delete all trades',
@@ -1113,6 +1113,7 @@ export const en: Dict = {
     historyRow: '{date} · {imported} of {total}',
     undo: 'Undo',
     undoConfirm: 'Delete all trades from this import ({n})? This will not give back Basic limit.',
+    undoSynced: 'These trades came from your exchange and will not come back on their own: to load them again, disconnect the exchange and connect it anew.',
     fields: {
       orderId: 'Order ID',
       symbol: 'Pair',
