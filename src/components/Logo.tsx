@@ -28,13 +28,13 @@ export function LogoMark({ className = 'size-7' }: { className?: string }) {
   )
 }
 
-/** Логотип: живой глаз из кода (EyeMark, 22.11.2026) + название. Звезда (LogoMark) осталась в «Орбите» и значке вкладки */
+/** Логотип: живой глаз (EyeMark, 22.12.2026 — широкий, без плитки) + название (уже 360px в шапках — только глаз: рядом с кнопками не помещается). Звезда (LogoMark) осталась в «Орбите» и значке вкладки */
 export function Logo({ size = 'md' }: { size?: 'md' | 'lg' }) {
   const t = useT()
   return (
-    <span className="flex items-center gap-2.5">
-      <EyeMark className={size === 'lg' ? 'size-9' : 'size-7'} />
-      <span className={`font-display font-semibold tracking-tight ${size === 'lg' ? 'text-2xl' : 'text-[15px]'}`}>{t.app.name}</span>
+    <span className="flex items-center gap-2">
+      <EyeMark className={size === 'lg' ? 'h-12 w-18' : 'h-9 w-13.5 sm:h-10 sm:w-15'} />
+      <span className={`font-display font-semibold tracking-tight ${size === 'lg' ? 'text-2xl' : 'text-[15px] max-[359px]:sr-only'}`}>{t.app.name}</span>
     </span>
   )
 }

@@ -1504,7 +1504,7 @@ test('язык писем: вошедший сменил язык на англ�
   await expect.poll(() => db.authCalls?.filter((c) => c.path === '/auth/v1/user').map((c) => (c.body as { data?: { lang?: string } }).data?.lang)).toContain('en')
 })
 
-test('логотип — живой глаз из кода: рисуется, двигается, засыпает без мыши и просыпается от движения', async ({ page, db }) => {
+test('логотип — живой глаз: рисуется, двигается, засыпает без мыши и просыпается от движения', async ({ page, db }) => {
   await page.clock.install()
   await page.setViewportSize({ width: 1440, height: 900 })
   await fakeSupabase(page, db)
@@ -1512,12 +1512,13 @@ test('логотип — живой глаз из кода: рисуется, д
   const eye = page.locator('[data-shot="topnav"] canvas:visible')
   await expect(eye).toHaveCount(1)
   await expect(eye).toHaveAttribute('aria-hidden', 'true')
-  // светлые точки на значке: белок, радужка, символы
+  // порог 0,4 — сколько белка видно, зависит от взгляда: зрачок сбоку закрывает его сильнее
+  // светлые точки на значке: белок и блик (веко — цветное, у спящего глаза их нет)
   const bright = () =>
     eye.evaluate((c: HTMLCanvasElement) => {
       const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
       let n = 0
-      for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 300) n++
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0 && Math.min(d[i], d[i + 1], d[i + 2]) > 150) n++
       return n
     })
   // глаз моргает в случайный момент (0,26 с), и один кадр может попасть на моргание — «открыт» меряем по самому яркому из четырёх кадров
@@ -1539,12 +1540,12 @@ test('логотип — живой глаз из кода: рисуется, д
   // мышь стоит больше 5 с — веко закрыто; на сенсорном экране глаз не засыпает
   const touch = await page.evaluate(() => window.matchMedia('(hover: none)').matches)
   await page.clock.runFor(7000)
-  if (touch) expect(await brightest()).toBeGreaterThan(open * 0.6)
-  else expect(await bright()).toBeLessThan(open / 2)
+  if (touch) expect(await brightest()).toBeGreaterThan(open * 0.4)
+  else expect(await bright()).toBeLessThan(open / 5)
   // шевельнули — открылся
   await page.mouse.move(300, 600)
   await page.clock.runFor(800)
-  expect(await brightest()).toBeGreaterThan(open * 0.6)
+  expect(await brightest()).toBeGreaterThan(open * 0.4)
 })
 
 test('логотип-глаз при «уменьшить движение» в системе работает как обычно (владелец 06.12.2026: у человека с выключенными анимациями Windows глаз «стоял»)', async ({ page, db, isMobile }) => {
@@ -1555,7 +1556,7 @@ test('логотип-глаз при «уменьшить движение» в 
   const eye = page.locator('canvas[aria-hidden]:visible').first()
   await expect(eye).toBeVisible()
   const snap = () => eye.evaluate((c: HTMLCanvasElement) => c.toDataURL())
-  // без курсора: символы бегут — кадры меняются сами
+  // без курсора: смотрит по сторонам, зрачок дышит — кадры меняются сами
   await page.waitForTimeout(800)
   const a = await snap()
   await page.waitForTimeout(400)

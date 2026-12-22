@@ -54,7 +54,6 @@ function ListRow({ kind }: { kind: ListKind }) {
       heading={<h3 className="text-sm font-medium md:leading-8">{l[kind]}</h3>}
       items={items}
       isLoading={isLoading}
-      adding={add.isPending}
       onAdd={(name) => add.mutateAsync(name)}
       onUpdate={(patch) => update.mutateAsync(patch)}
       onRemove={(id) => remove.mutateAsync(id)}
@@ -71,14 +70,13 @@ type RowProps = {
   heading: ReactNode
   items: Tag[]
   isLoading: boolean
-  adding: boolean
   onAdd: (name: string) => Promise<unknown>
   onUpdate: (patch: { id: string; name?: string; archived?: boolean }) => Promise<unknown>
   onRemove: (id: string) => Promise<unknown>
   deleteText: (name: string) => string
 }
 
-function TagRow({ chips, label, heading, items, isLoading, adding, onAdd, onUpdate, onRemove, deleteText }: RowProps) {
+function TagRow({ chips, label, heading, items, isLoading, onAdd, onUpdate, onRemove, deleteText }: RowProps) {
   const t = useT()
   const l = t.settings.lists
   const [confirmDialog, ask] = useConfirm()
@@ -143,7 +141,7 @@ function TagRow({ chips, label, heading, items, isLoading, adding, onAdd, onUpda
             ))}
             <li className="max-w-full min-w-0">
               {open === 'new' ? (
-                <NewChip label={`${l.addPlaceholder}: ${label}`} busy={adding} onClose={() => close('new')} onAdd={(name) => run(() => onAdd(name))} />
+                <NewChip label={`${l.addPlaceholder}: ${label}`} onClose={() => close('new')} onAdd={(name) => run(() => onAdd(name))} />
               ) : (
                 <button
                   type="button"
@@ -186,7 +184,6 @@ function CustomGroups() {
           heading={<GroupName id={grp.id} name={grp.name} />}
           items={tagsOf(grp.id)}
           isLoading={isLoading}
-          adding={m.addTag.isPending}
           onAdd={(name) => m.addTag.mutateAsync({ groupId: grp.id, name })}
           onUpdate={(patch) => m.updateTag.mutateAsync(patch)}
           onRemove={(id) => m.removeTag.mutateAsync(id)}
@@ -200,7 +197,6 @@ function CustomGroups() {
             <NewChip
               label={g.newLabel}
               placeholder={g.placeholder}
-              busy={m.addGroup.isPending}
               onClose={() => setAdding(false)}
               onAdd={async (name) => {
                 setError(null)
@@ -353,26 +349,32 @@ function EditChip({ item, onClose, onRename, onArchive, onDelete }: { item: Tag;
   )
 }
 
-/** Новая плашка: Enter — добавить и сразу писать следующую, Esc или ушёл с пустого поля — закрыть */
-function NewChip({ label, placeholder, busy, onAdd, onClose }: { label: string; placeholder?: string; busy: boolean; onAdd: (name: string) => Promise<boolean>; onClose: () => void }) {
+/** Новая плашка: Enter — добавить и сразу писать следующую, Esc или ушёл с пустого поля — закрыть.
+ * Поле очищается сразу, не дожидаясь базы: иначе ответ на первую плашку стирал уже набранную вторую. Записи идут по очереди; не сохранилось — название возвращается в пустое поле */
+function NewChip({ label, placeholder, onAdd, onClose }: { label: string; placeholder?: string; onAdd: (name: string) => Promise<boolean>; onClose: () => void }) {
   const t = useT()
   const [value, setValue] = useState('')
   const input = useRef<HTMLInputElement>(null)
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
   return (
     <form
       data-tag-edit
       className={FORM}
       onKeyDown={onEscape(onClose)}
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault()
-        if (!value.trim() || busy) return
-        if (await onAdd(value)) setValue('')
+        const name = value
+        if (!name.trim()) return
+        setValue('')
         input.current?.focus()
+        queue.current = queue.current.then(async () => {
+          if (!(await onAdd(name))) setValue((now) => now || name)
+        })
       }}
     >
       <input ref={input} autoFocus value={value} maxLength={50} onChange={(e) => setValue(e.target.value)} placeholder={placeholder ?? t.settings.lists.addPlaceholder} aria-label={label} className={`${INPUT} h-7.5`} />
       <span className="flex items-center gap-0.5 py-px">
-        <button type="submit" disabled={!value.trim() || busy} className={`${ACT} text-text`}>
+        <button type="submit" disabled={!value.trim()} className={`${ACT} text-text`}>
           {t.common.add}
         </button>
         <button type="button" onClick={onClose} className={ACT}>
