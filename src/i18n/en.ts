@@ -1798,7 +1798,12 @@ export const en: Dict = {
     emotion: 'Costliest emotion',
     inRow: '{n} in a row',
     tradesN: { one: '{n} trade', few: '{n} trades', many: '{n} trades' },
-    none: 'none',
+    noneGood: 'No winning trades this month.',
+    noneBad: 'No mistakes, no losing days — a clean month.',
+    lensHint: 'Hover the curve — days spread apart to show every trade',
+    lensLabel: 'Monthly PnL curve: {n}, total {pnl}',
+    sinceStart: 'Since the start of the month',
+    noTrades: 'no trades',
     insight: {
       mistake: 'Without the “{name}” mistake, this month would have been {amount} better.',
       noStop: 'Trades without a stop cost you {amount} — always set a stop.',
