@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/Button'
 import { Alert } from '@/components/ui/Alert'
 import { useTimeZone } from '@/lib/useTimeZone'
 import { previousRange, rangeFor, type CustomRange, type PeriodPreset } from '@/lib/period'
-import { formatPnl, formatUsd, pnlClass } from '@/lib/format'
+import { formatUsd } from '@/lib/format'
 import { compareKpis, kpiSnapshot } from '@/lib/calc/compare'
 import { MiniCalendar, RecentTrades } from './Blocks'
 import { barFor, closedTrades, downsampleEquity, drawdownPeriod, equityCurve, pnlBars, pnlByDay, rWinLoss, summarize, type StatTrade } from '@/lib/calc/stats'
@@ -189,11 +189,6 @@ export function DashboardPage() {
           <ChartCard
             i={9}
             title={bars.unit === 'month' ? t.dashboard.charts.monthly : bars.unit === 'week' ? t.dashboard.charts.weekly : t.dashboard.charts.daily}
-            aside={
-              <span data-shot="period-total" className={`num text-sm font-semibold whitespace-nowrap ${pnlClass(s.totalPnl)}`}>
-                {formatPnl(s.totalPnl)}
-              </span>
-            }
           >
             <DailyPnlChart days={bars.bars} unit={bars.unit} height={wide ? 300 : 220} highlight={highlight} />
           </ChartCard>
@@ -205,14 +200,10 @@ export function DashboardPage() {
   )
 }
 
-function ChartCard({ title, hint, aside, i = 0, children }: { title: string; hint?: string; aside?: ReactNode; i?: number; children: ReactNode }) {
+function ChartCard({ title, i = 0, children }: { title: string; i?: number; children: ReactNode }) {
   return (
     <Card className="rise !p-4" style={{ '--i': i } as CSSProperties}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="font-semibold">{title}</h2>
-        {aside}
-      </div>
-      {hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}
+      <h2 className="font-semibold">{title}</h2>
       <div className="mt-3 -ml-2">
         <Suspense fallback={<Skeleton className="ml-2 h-[180px]" />}>{children}</Suspense>
       </div>

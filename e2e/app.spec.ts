@@ -1083,7 +1083,7 @@ test('«Топ ошибок»: «Ср. убыток» и «Убытки» без
   await expect(page.locator('[data-bar="true"] i.bg-down.right-1\\/2').first()).toBeAttached()
 })
 
-test.describe('«Статистика»: сравнение с прошлым периодом, последние сделки, итог PnL по дням', () => {
+test.describe('«Статистика»: сравнение с прошлым периодом, последние сделки, цвета «PnL по дням»', () => {
   const at = (d: string) => new Date(`${d}T12:00:00Z`).toISOString()
   test.beforeEach(async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-11-12T12:00:00Z'))
@@ -1110,8 +1110,11 @@ test.describe('«Статистика»: сравнение с прошлым п
     await expect(kpi.locator('[data-delta]').nth(2)).toHaveText(/▲\s*было 0,75/)
     await expect(kpi.locator('[data-delta="up"]').first()).toHaveClass(/text-up/)
     await expect(kpi.locator('[data-delta="down"]').first()).toHaveClass(/text-down/)
-    // итог периода в шапке «PnL по дням»
-    await expect(page.locator('[data-shot="period-total"]')).toHaveText(/\+200,00\s\$/)
+    // «PnL по дням» (владелец 22.12.2026): суммы в шапке нет; плюс и минус — цвета палитры, как в календаре, а не цвет кнопок и серый
+    const daily = page.locator('section, div').filter({ has: page.getByRole('heading', { name: 'PnL по дням', exact: true }) }).last()
+    await expect(daily.getByText(/\+200,00/)).toHaveCount(0)
+    const fills = () => page.locator('.recharts-bar-rectangle path').evaluateAll((els) => els.map((e) => e.getAttribute('fill')))
+    await expect.poll(fills).toEqual(['var(--color-up)', 'var(--color-down)'])
   })
 
   test('нет сделок за прошлый период — сравнения нет', async ({ page, db }) => {
