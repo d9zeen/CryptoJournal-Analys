@@ -1,7 +1,8 @@
 /**
  * «Итоги месяца» (владелец 12.12.2026): кнопка в шапке «Статистики» справа от заголовка; в первые дни месяца
  * окно с выжимкой прошлого месяца открывается само — один раз (localStorage). На телефоне не показываем (владелец).
- * Внутри — вариант A владельца: результат и кривая, сделки / винрейт / PF / дни, «Что сработало», «Во что обошлось», вывод.
+ * Внутри: результат и сделки / винрейт / PF / дни, кривая-«Линза» во всю ширину (MonthLens, вариант C владельца 22.12.2026),
+ * «Что сработало», «Во что обошлось» (строки без данных не показываем), вывод.
  * Basic — итог и одна ошибка, остальное — Pro / Pro Plus (UpgradeLine).
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -20,6 +21,7 @@ import { RecapIntro } from './RecapIntro'
 import { Button } from '@/components/ui/Button'
 import { UpgradeLine } from '@/components/UpgradeLine'
 import { CoinChip } from '@/features/portfolio/CoinChip'
+import { MonthLens } from './MonthLens'
 
 const SEEN_KEY = 'cj-recap-seen'
 /** месяц, заставку которого уже показали (полный показ — один раз на месяц, потом — кнопкой «Заставка») */
@@ -45,7 +47,7 @@ const readSeen = () => read(SEEN_KEY)
 const writeSeen = (month: string) => write(SEEN_KEY, month)
 
 /** Сделки месяца и двух прошлых (сравнение + сделки, открытые раньше и закрытые в этом месяце) */
-function useRecap(month: string, enabled: boolean): { recap: MonthRecap | null; curve: number[]; days: RecapDay[]; loading: boolean } {
+function useRecap(month: string, enabled: boolean): { recap: MonthRecap | null; monthTrades: RecapTrade[]; days: RecapDay[]; loading: boolean } {
   const tz = useTimeZone()
   const range = useMemo(
     () => ({ from: zonedMidnight(`${prevMonth(prevMonth(month))}-01`, tz).toISOString(), to: zonedMidnight(`${nextMonth(month)}-01`, tz).toISOString() }),
@@ -58,9 +60,8 @@ function useRecap(month: string, enabled: boolean): { recap: MonthRecap | null; 
       ...tr,
       hasStop: !noStop.has(tr.id),
     }))
-    let cum = 0
-    const curve = [0, ...closed.filter((tr) => monthOf(tr.exit_at, tz) === month).map((tr) => (cum += tr.pnl))]
-    return { recap: monthRecap(closed, month, tz), curve, days: monthDays(closed, month, tz), loading: isLoading }
+    const monthTrades = closed.filter((tr) => monthOf(tr.exit_at, tz) === month)
+    return { recap: monthRecap(closed, month, tz), monthTrades, days: monthDays(closed, month, tz), loading: isLoading }
   }, [data, isLoading, month, tz])
 }
 
@@ -113,7 +114,9 @@ function RecapDialog({ initial, current, onClose }: { initial: string; current: 
   const r = t.recap
   const ref = useRef<HTMLDialogElement>(null)
   const [month, setMonth] = useState(initial)
-  const { recap, curve, days, loading } = useRecap(month, true)
+  const { recap, monthTrades, days, loading } = useRecap(month, true)
+  // итог под пером, пока кривая рисуется
+  const [pen, setPen] = useState<number | null>(null)
   // заставка: первый раз за месяц — сама, потом — кнопкой «Заставка»; «уменьшить движение» — без неё
   const [intro, setIntro] = useState(() => !prefersReducedMotion() && read(INTRO_KEY) !== initial)
   // после заставки итоги проявляются по очереди (rise), без неё — сразу
@@ -184,6 +187,34 @@ function RecapDialog({ initial, current, onClose }: { initial: string; current: 
     )
 
   const rise = (i: number) => (afterIntro ? { className: 'rise', style: { ['--i' as string]: i } } : {})
+  const money = (v: number) => <span className={`num ${pnlClass(v)}`}>{formatPnl(v)}</span>
+  // строки без данных не показываем — вместо «нет» (владелец 22.12.2026)
+  type Row = [label: string, value: ReactNode | null]
+  const good: Row[] = recap
+    ? [
+        [r.bestTrade, recap.bestTrade && (<><CoinChip symbol={recap.bestTrade.symbol} size="xs" /> · {money(recap.bestTrade.pnl)}</>)],
+        [r.bestDay, recap.bestDay && (<>{day(recap.bestDay.date)} · {money(recap.bestDay.pnl)}</>)],
+        [r.bestSetup, recap.topSetup && (<>{name(setups, recap.topSetup.key)} · {money(recap.topSetup.pnl)}</>)],
+        [r.bestPair, recap.bestPair && (<><CoinChip symbol={recap.bestPair.key} size="xs" /> · {money(recap.bestPair.pnl)}</>)],
+        [r.winStreak, recap.winStreak && recap.winStreak.len > 1 && (<>{fmt(r.inRow, { n: recap.winStreak.len })} · {money(recap.winStreak.pnl)}</>)],
+        [r.sides, recap.sides.some((g) => g.count > 0) && (<>{money(recap.sides[0].pnl)} / {money(recap.sides[1].pnl)}</>)],
+      ]
+    : []
+  const bad: Row[] = recap
+    ? [
+        [r.costlyMistake, recap.mistake && (<>{name(tags, recap.mistake.key)} · {money(recap.mistake.lossSum)}</>)],
+        ...(full
+          ? ([
+              [r.frequentMistake, recap.frequentMistake && `${name(tags, recap.frequentMistake.key)} · ${trades(recap.frequentMistake.count)}`],
+              [r.noStop, recap.noStop.count > 0 && (<>{trades(recap.noStop.count)} · {money(recap.noStop.loss)}</>)],
+              [r.worstDay, recap.worstDay && (<>{day(recap.worstDay.date)} · {money(recap.worstDay.pnl)}</>)],
+              [r.lossStreak, recap.lossStreak && recap.lossStreak.len > 1 && (<>{fmt(r.inRow, { n: recap.lossStreak.len })} · {money(recap.lossStreak.pnl)}</>)],
+              [r.emotion, recap.worstEmotion && (<>{name(emotions, recap.worstEmotion.key)} · {money(recap.worstEmotion.pnl)}</>)],
+            ] as Row[])
+          : []),
+      ]
+    : []
+  const rows = (list: Row[]) => list.filter((x) => x[1]).map(([label, value]) => <Line key={label} label={label}>{value}</Line>)
 
   return (
     <dialog
@@ -192,7 +223,7 @@ function RecapDialog({ initial, current, onClose }: { initial: string; current: 
       onClose={(e) => e.target === e.currentTarget && onClose()}
       onClick={(e) => e.target === ref.current && performance.now() - endedAt.current > 500 && ref.current.close()}
       aria-labelledby="recap-title"
-      className="m-auto max-h-[90vh] w-[min(1120px,calc(100%-32px))] overflow-y-auto rounded-2xl border border-border bg-surface p-6 text-text shadow-2xl backdrop:bg-bg/70"
+      className="m-auto max-h-[92vh] w-[min(1180px,calc(100%-32px))] overflow-x-hidden overflow-y-auto rounded-2xl border border-border bg-surface p-6 text-text shadow-2xl backdrop:bg-bg/70"
     >
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-center gap-2">
@@ -222,150 +253,57 @@ function RecapDialog({ initial, current, onClose }: { initial: string; current: 
       </div>
 
       {loading ? (
-        <div className="skeleton mt-6 h-72 rounded-xl" />
+        <div className="skeleton mt-6 h-[480px] rounded-xl" />
       ) : !recap ? (
         <p data-recap-empty className="mt-8 mb-4 text-center text-muted">
           {r.empty}
         </p>
       ) : (
         <>
-          <div className="mt-5 grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="mt-5 flex flex-wrap items-start justify-between gap-x-10 gap-y-4">
             <section aria-label={r.result} {...rise(0)}>
               <p className="text-xs text-muted">{r.result}</p>
-              <p data-recap-total className={`num text-4xl font-bold tracking-tight ${pnlClass(recap.summary.totalPnl)}`}>
-                {formatPnl(recap.summary.totalPnl)}
+              <p data-recap-total className={`num mt-1 text-5xl leading-none font-bold tracking-tight ${pnlClass(pen ?? recap.summary.totalPnl)}`}>
+                {formatPnl(pen ?? recap.summary.totalPnl)}
               </p>
               {recap.prev && (
-                <p className={`num text-sm ${pnlClass(recap.summary.totalPnl - recap.prev.pnl)}`}>
-                  {recap.summary.totalPnl >= recap.prev.pnl ? '▲' : '▼'} {formatPnl(recap.summary.totalPnl - recap.prev.pnl)}{' '}
+                <p className="mt-2.5 text-sm text-muted">
+                  <span className={`num ${pnlClass(recap.summary.totalPnl - recap.prev.pnl)}`}>
+                    {recap.summary.totalPnl >= recap.prev.pnl ? '▲' : '▼'} {formatPnl(recap.summary.totalPnl - recap.prev.pnl)}
+                  </span>{' '}
                   {t.dashboard.kpi.vs.month[Number(prevMonth(month).slice(5, 7)) - 1]}
                 </p>
               )}
-              <dl className="mt-4 flex flex-wrap gap-x-7 gap-y-3">
-                <Kpi label={r.trades} value={String(recap.summary.closed)} />
-                <Kpi label={r.winrate} value={formatPercent(recap.summary.winrate, 0)} />
-                <Kpi label={r.pf} value={formatRatio(recap.summary.profitFactor)} />
-                <Kpi label={r.days} value={String(recap.tradedDays)} />
-              </dl>
-              <Curve points={curve} />
             </section>
+            <dl className="flex flex-wrap gap-x-8 gap-y-3 pt-1" {...rise(1)}>
+              <Kpi label={r.trades} value={String(recap.summary.closed)} />
+              <Kpi label={r.winrate} value={formatPercent(recap.summary.winrate, 0)} />
+              <Kpi label={r.pf} value={formatRatio(recap.summary.profitFactor)} />
+              <Kpi label={r.days} value={String(recap.tradedDays)} />
+            </dl>
+          </div>
 
+          <MonthLens key={month} month={month} trades={monthTrades} days={days} animate={!afterIntro} onProgress={setPen} />
+
+          <div className="mt-3 grid gap-x-12 gap-y-5 lg:grid-cols-2">
             {full ? (
-              <section aria-label={r.good} {...rise(1)}>
+              <section aria-label={r.good} {...rise(2)}>
                 <h3 className="mb-1 text-xs font-bold tracking-wide text-profit uppercase">{r.good}</h3>
-                <Line label={r.bestTrade}>
-                  {recap.bestTrade ? (
-                    <>
-                      <CoinChip symbol={recap.bestTrade.symbol} size="xs" /> · <Money v={recap.bestTrade.pnl} />
-                    </>
-                  ) : (
-                    r.none
-                  )}
-                </Line>
-                <Line label={r.bestDay}>
-                  {recap.bestDay ? (
-                    <>
-                      {day(recap.bestDay.date)} · <Money v={recap.bestDay.pnl} />
-                    </>
-                  ) : (
-                    r.none
-                  )}
-                </Line>
-                <Line label={r.bestSetup}>
-                  {recap.topSetup ? (
-                    <>
-                      {name(setups, recap.topSetup.key)} · <Money v={recap.topSetup.pnl} />
-                    </>
-                  ) : (
-                    r.none
-                  )}
-                </Line>
-                <Line label={r.bestPair}>
-                  {recap.bestPair ? (
-                    <>
-                      <CoinChip symbol={recap.bestPair.key} size="xs" /> · <Money v={recap.bestPair.pnl} />
-                    </>
-                  ) : (
-                    r.none
-                  )}
-                </Line>
-                <Line label={r.winStreak}>
-                  {recap.winStreak && recap.winStreak.len > 1 ? (
-                    <>
-                      {fmt(r.inRow, { n: recap.winStreak.len })} · <Money v={recap.winStreak.pnl} />
-                    </>
-                  ) : (
-                    r.none
-                  )}
-                </Line>
-                <Line label={r.sides}>
-                  <Money v={recap.sides[0].pnl} /> / <Money v={recap.sides[1].pnl} />
-                </Line>
+                {rows(good).length ? rows(good) : <p className="py-2 text-sm text-muted">{r.noneGood}</p>}
               </section>
             ) : (
               <section className="flex items-center">
                 <UpgradeLine text={r.upgrade} />
               </section>
             )}
-
-            <section aria-label={r.bad} {...rise(2)}>
+            <section aria-label={r.bad} {...rise(3)}>
               <h3 className="mb-1 text-xs font-bold tracking-wide text-loss uppercase">{r.bad}</h3>
-              <Line label={r.costlyMistake}>
-                {recap.mistake ? (
-                  <>
-                    {name(tags, recap.mistake.key)} · <Money v={recap.mistake.lossSum} />
-                  </>
-                ) : (
-                  r.none
-                )}
-              </Line>
-              {full && (
-                <>
-                  <Line label={r.frequentMistake}>{recap.frequentMistake ? `${name(tags, recap.frequentMistake.key)} · ${trades(recap.frequentMistake.count)}` : r.none}</Line>
-                  <Line label={r.noStop}>
-                    {recap.noStop.count ? (
-                      <>
-                        {trades(recap.noStop.count)} · <Money v={recap.noStop.loss} />
-                      </>
-                    ) : (
-                      r.none
-                    )}
-                  </Line>
-                  <Line label={r.worstDay}>
-                    {recap.worstDay ? (
-                      <>
-                        {day(recap.worstDay.date)} · <Money v={recap.worstDay.pnl} />
-                      </>
-                    ) : (
-                      r.none
-                    )}
-                  </Line>
-                  <Line label={r.lossStreak}>
-                    {recap.lossStreak && recap.lossStreak.len > 1 ? (
-                      <>
-                        {fmt(r.inRow, { n: recap.lossStreak.len })} · <Money v={recap.lossStreak.pnl} />
-                      </>
-                    ) : (
-                      r.none
-                    )}
-                  </Line>
-                  <Line label={r.emotion}>
-                    {recap.worstEmotion ? (
-                      <>
-                        {name(emotions, recap.worstEmotion.key)} · <Money v={recap.worstEmotion.pnl} />
-                      </>
-                    ) : (
-                      r.none
-                    )}
-                  </Line>
-                </>
-              )}
+              {rows(bad).length ? rows(bad) : <p className="py-2 text-sm text-muted">{r.noneBad}</p>}
             </section>
           </div>
 
           {recap.insight && (
-            <p data-recap-insight className="mt-6 rounded-xl border border-primary/30 bg-primary/8 px-4 py-3 text-sm">
-              <span aria-hidden>→ </span>
+            <p data-recap-insight className="mt-5 rounded-xl bg-primary/8 px-4 py-3 text-sm">
               {recap.insight.kind === 'mistake'
                 ? fmt(r.insight.mistake, { name: name(tags, recap.insight.key), amount: formatPnl(recap.insight.amount).replace(/^\+/, '') })
                 : recap.insight.kind === 'noStop'
@@ -385,7 +323,7 @@ function Kpi({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className="num text-lg font-bold">{value}</dd>
+      <dd className="num text-xl font-bold">{value}</dd>
     </div>
   )
 }
@@ -396,31 +334,5 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
       <span className="shrink-0 text-muted">{label}</span>
       <span className="num inline-flex min-w-0 flex-wrap items-center justify-end gap-x-1.5 text-right font-semibold">{children}</span>
     </div>
-  )
-}
-
-const Money = ({ v }: { v: number }) => <span className={pnlClass(v)}>{formatPnl(v)}</span>
-
-/** Кривая PnL месяца — одна фиолетовая линия с заливкой, как кривая капитала (без осей) */
-function Curve({ points }: { points: number[] }) {
-  if (points.length < 2) return null
-  const W = 300
-  const H = 80
-  const min = Math.min(...points)
-  const max = Math.max(...points)
-  const span = max - min || 1
-  const xy = points.map((v, i) => `${((i / (points.length - 1)) * W).toFixed(1)} ${(H - 4 - ((v - min) / span) * (H - 8)).toFixed(1)}`)
-  const line = `M${xy.join(' L')}`
-  return (
-    <svg data-recap-curve viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="mt-5 h-24 w-full" aria-hidden>
-      <defs>
-        <linearGradient id="recap-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--color-primary)" stopOpacity="0.18" />
-          <stop offset="1" stopColor="var(--color-primary)" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={`${line} L${W} ${H} L0 ${H}Z`} fill="url(#recap-fill)" />
-      <path d={line} fill="none" stroke="var(--color-primary)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
-    </svg>
   )
 }
