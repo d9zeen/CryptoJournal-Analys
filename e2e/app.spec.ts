@@ -456,13 +456,13 @@ test.describe('оформление', () => {
     await expect(html).toHaveAttribute('data-theme', 'light')
   })
 
-  test('оттенки: по три у светлой и тёмной, выбор помнится у каждого режима и ставится до загрузки', async ({ page, db }) => {
+  test('оттенки: по шесть у светлой и тёмной, выбор помнится у каждого режима и ставится до загрузки', async ({ page, db }) => {
     await fakeSupabase(page, db)
     await page.goto('settings#appearance')
     const html = page.locator('html')
     const shades = page.getByRole('radiogroup', { name: 'Оттенок' })
-    // светлая: три превью без названий, первый (основной) выбран, атрибута оттенка нет
-    await expect(shades.getByRole('radio')).toHaveCount(3)
+    // светлая: шесть превью без названий, первый (основной) выбран, атрибута оттенка нет
+    await expect(shades.getByRole('radio')).toHaveCount(6)
     await expect(shades.getByRole('radio', { name: 'Светлая, оттенок 1' })).toHaveAttribute('aria-checked', 'true')
     await expect(html).not.toHaveAttribute('data-variant')
     await shades.getByRole('radio', { name: 'Светлая, оттенок 2' }).click()
@@ -470,7 +470,7 @@ test.describe('оформление', () => {
     await expect(html).toHaveAttribute('data-theme', 'light')
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
     expect(bg).toBe('rgb(245, 247, 251)')
-    // тёмная: свои три, выбираем третий (чёрный)
+    // тёмная: свои шесть, выбираем третий (чёрный)
     await page.getByRole('radiogroup', { name: 'Тема' }).getByRole('radio', { name: 'Тёмная' }).click()
     await expect(html).not.toHaveAttribute('data-variant')
     await shades.getByRole('radio', { name: 'Тёмная, оттенок 3' }).click()
@@ -483,6 +483,21 @@ test.describe('оформление', () => {
     await page.getByRole('radiogroup', { name: 'Тема' }).getByRole('radio', { name: 'Светлая' }).click()
     await expect(html).toHaveAttribute('data-variant', 'white')
     await expect(shades.getByRole('radio', { name: 'Светлая, оттенок 2' })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  test('янтарь: свои плюс и минус, тёмный текст на кнопке; выбранная палитра плюса и минуса главнее оттенка', async ({ page, db }) => {
+    await fakeSupabase(page, db)
+    await page.goto('settings#look')
+    const html = page.locator('html')
+    const token = (name: string) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name)
+    await page.getByRole('radiogroup', { name: 'Оттенок' }).getByRole('radio', { name: 'Светлая, оттенок 6' }).click()
+    await expect(html).toHaveAttribute('data-variant', 'honey')
+    expect(await token('--color-profit')).toBe('#058461')
+    expect(await token('--color-on-primary')).toBe('#1c140c')
+    // ссылки темнее кнопки: янтарный текст на белом был бы бледным
+    expect(await token('--text-color-primary')).toBe('#844b07')
+    await page.evaluate(() => (document.documentElement.dataset.palette = 'sky_coral'))
+    expect(await token('--color-profit')).toBe('#1f78b4')
   })
 
   test('главная: тема переключается в шапке, без вспышки после перезагрузки', async ({ page, db }) => {
@@ -1488,9 +1503,18 @@ test('логотип — живой глаз из кода: рисуется, д
       for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 300) n++
       return n
     })
+  // глаз моргает в случайный момент (0,26 с), и один кадр может попасть на моргание — «открыт» меряем по самому яркому из четырёх кадров
+  const brightest = async () => {
+    let best = 0
+    for (let i = 0; i < 4; i++) {
+      best = Math.max(best, await bright())
+      await page.clock.runFor(120)
+    }
+    return best
+  }
   await page.mouse.move(700, 500)
   await page.clock.runFor(800)
-  const open = await bright()
+  const open = await brightest()
   expect(open).toBeGreaterThan(20)
   const a = await eye.evaluate((c: HTMLCanvasElement) => c.toDataURL())
   await page.clock.runFor(300)
@@ -1498,12 +1522,12 @@ test('логотип — живой глаз из кода: рисуется, д
   // мышь стоит больше 5 с — веко закрыто; на сенсорном экране глаз не засыпает
   const touch = await page.evaluate(() => window.matchMedia('(hover: none)').matches)
   await page.clock.runFor(7000)
-  if (touch) expect(await bright()).toBeGreaterThan(open * 0.6)
+  if (touch) expect(await brightest()).toBeGreaterThan(open * 0.6)
   else expect(await bright()).toBeLessThan(open / 2)
   // шевельнули — открылся
   await page.mouse.move(300, 600)
   await page.clock.runFor(800)
-  expect(await bright()).toBeGreaterThan(open * 0.6)
+  expect(await brightest()).toBeGreaterThan(open * 0.6)
 })
 
 test('логотип-глаз при «уменьшить движение» в системе работает как обычно (владелец 06.12.2026: у человека с выключенными анимациями Windows глаз «стоял»)', async ({ page, db, isMobile }) => {
