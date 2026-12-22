@@ -63,8 +63,11 @@ export async function okxGet<T>(call: CexCall, path: string, params: Record<stri
   return r.data ?? []
 }
 
-/** Полностью закрытые (в том числе ликвидацией и ADL); частичные закрытия придут позже — целой позицией */
-const FULL = new Set(['2', '3', '5'])
+/**
+ * Полностью закрытые: 2 — закрыта целиком, 3 — ликвидация, 6 — ADL целиком. Частичные (1, 4 — часть ликвидирована, 5 — ADL не до конца)
+ * придут позже целой позицией с тем же posId — записать их раньше нельзя: итог отсеялся бы как дубль (проверка 21.12.2026)
+ */
+const FULL = new Set(['2', '3', '6'])
 
 /** Одна закрытая позиция OKX → сделка (null — неполная запись или неизвестный инструмент) */
 export function okxPositionToTrade(p: OkxPosition, inst: OkxInstrument | undefined): ImportedTrade | null {

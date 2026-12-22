@@ -8,7 +8,8 @@ import type { ImportedTrade } from '@/lib/import/types'
 /** Подписанный GET к бирже; ответ — JSON биржи как есть (в том числе с ошибкой) */
 export type CexCall = (path: string, params: Record<string, string | number>) => Promise<unknown>
 
-export type ExchangeErrorKind = 'KEY_INVALID' | 'KEY_NO_PERMISSION' | 'KEY_IP' | 'RATE_LIMIT' | 'EXCHANGE'
+/** KEY_… останавливает автосинхронизацию, пока человек не поправит ключ; временный отказ биржи — RATE_LIMIT или EXCHANGE_DOWN */
+export type ExchangeErrorKind = 'KEY_INVALID' | 'KEY_NO_PERMISSION' | 'KEY_IP' | 'RATE_LIMIT' | 'EXCHANGE_DOWN' | 'EXCHANGE'
 
 export class ExchangeError extends Error {
   constructor(
@@ -22,6 +23,9 @@ export class ExchangeError extends Error {
 /** uid — номер аккаунта на бирже: один аккаунт — одно подключение (0025; нет у биржи такого — не передаём) */
 export type KeyInfo = { readOnly: boolean; expiresAt?: string | null; uid?: string | null }
 
+/** error — биржа отказала посередине: загруженное всё равно записываем, ошибку показываем, курсор не двигаем (cursor: null) */
+export type FetchedTrades = { trades: ImportedTrade[]; cursor: number | null; error?: ExchangeError }
+
 export type CexModule = {
   /** первая синхронизация — за столько дней (сколько хранит биржа) */
   historyDays: number
@@ -30,7 +34,7 @@ export type CexModule = {
   /** ключ рабочий и только для чтения */
   check: (call: CexCall) => Promise<KeyInfo>
   /** закрытые сделки с from по to (мс) и с какого места продолжить (null — с того же) */
-  fetch: (call: CexCall, from: number, to: number) => Promise<{ trades: ImportedTrade[]; cursor: number | null }>
+  fetch: (call: CexCall, from: number, to: number) => Promise<FetchedTrades>
 }
 
 export const DAY = 86_400_000
@@ -58,6 +62,25 @@ export function windows(from: number, to: number, size: number): [number, number
 /** Задачи по `parallel` одновременно (биржи ограничивают число запросов в секунду) */
 export async function inBatches<T>(items: T[], parallel: number, fn: (item: T) => Promise<void>): Promise<void> {
   for (let i = 0; i < items.length; i += parallel) await Promise.all(items.slice(i, i + parallel).map(fn))
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+/** Не больше `perSecond` запросов за любую секунду — для бирж, которые за превышение блокируют (BingX — на 5 минут) */
+export function paced(call: CexCall, perSecond: number, wait = sleep, now = Date.now): CexCall {
+  const starts: number[] = []
+  let queue: Promise<unknown> = Promise.resolve()
+  return (path, params) => {
+    const turn = queue.then(async () => {
+      if (starts.length >= perSecond) {
+        const left = starts[starts.length - perSecond] + 1000 - now()
+        if (left > 0) await wait(left)
+      }
+      starts.push(now())
+    })
+    queue = turn
+    return turn.then(() => call(path, params))
+  }
 }
 
 /** BTC-USDT, BTC-USDT-SWAP, BTC_USDT → BTCUSDT (как у Bybit) */

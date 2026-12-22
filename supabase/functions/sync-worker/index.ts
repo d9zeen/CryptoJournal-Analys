@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
 
   const { data: conn } = await admin
     .from('exchange_connections')
-    .select('id, user_id, exchange, label, api_key, cursor_at, last_sync_at')
+    .select('id, user_id, exchange, label, api_key, cursor_at, last_sync_at, last_error')
     .eq('id', connectionId)
     .maybeSingle()
   if (!conn) return json({ error: 'NOT_FOUND' }, 404)
@@ -121,7 +121,7 @@ Deno.serve(async (req) => {
 
   try {
     const result = await runSync(
-      { id: conn.id as string, exchange: conn.exchange as string, label: conn.label as string | null, api_key: conn.api_key as string, cursor_at: conn.cursor_at as string | null, last_sync_at: conn.last_sync_at as string | null },
+      { id: conn.id as string, exchange: conn.exchange as string, label: conn.label as string | null, api_key: conn.api_key as string, cursor_at: conn.cursor_at as string | null, last_sync_at: conn.last_sync_at as string | null, last_error: conn.last_error as string | null },
       {
         cexCall,
         // какие сделки уже есть у пользователя на этой бирже
@@ -174,6 +174,28 @@ Deno.serve(async (req) => {
         fixEntryTimes: async (exchange, items) => {
           for (const it of items) {
             const { error } = await admin.from('trades').update({ entry_at: it.entry_at }).eq('user_id', userId).eq('exchange', exchange).eq('external_id', it.external_id).eq('entry_at', it.was)
+            if (error) throw error
+          }
+        },
+        // Polymarket (21.12.2026): тот же исход открыли и закрыли ещё раз — обновляем итог записанной сделки
+        storedTrades: async (exchange, ids) => {
+          const rows: Row[] = []
+          for (const part of chunks(ids, ID_CHUNK)) {
+            const { data, error } = await admin
+              .from('trades')
+              .select('external_id, entry_price, exit_price, exit_at, size_usd, pnl, pnl_manual, stop_loss')
+              .eq('user_id', userId)
+              .eq('exchange', exchange)
+              .in('external_id', part)
+            if (error) throw error
+            rows.push(...((data ?? []) as Row[]))
+          }
+          return rows as never
+        },
+        // только если выход всё ещё прежний и PnL не правили руками
+        updateTrades: async (exchange, items) => {
+          for (const it of items) {
+            const { error } = await admin.from('trades').update(it.set).eq('user_id', userId).eq('exchange', exchange).eq('external_id', it.external_id).eq('exit_at', it.was).eq('pnl_manual', false)
             if (error) throw error
           }
         },

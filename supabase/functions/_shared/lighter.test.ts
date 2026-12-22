@@ -35,7 +35,8 @@ describe('Lighter через exchange-proxy и sync-worker', () => {
         expect(init?.redirect).toBe('error')
         return Response.json({ code: 401, message: token })
       })
-    expect(result).toEqual({ code: 401 })
+    // token — отказали при сохранённом токене: сайт попросит проверить его
+    expect(result).toEqual({ code: 401, token: true })
     const echoed = await callLighter(key, 'positionFunding', range, reserve, token,
       async () => Response.json({ code: 200, next_cursor: token, position_fundings: [] }))
     expect(echoed).toEqual({ code: 502 })
@@ -44,9 +45,13 @@ describe('Lighter через exchange-proxy и sync-worker', () => {
   it('отказывает до запроса для токена другого счёта, истёкшего или с неподходящими правами', async () => {
     const never = async (): Promise<number> => { throw new Error('unexpected request') }
     for (const bad of [token.replace('22:', '23:'), token.replace('4102444800', '1000000000'), 'not-read-only']) {
-      expect(await callLighter(key, 'positionFunding', range, never, bad)).toEqual({ code: 401 })
+      expect(await callLighter(key, 'positionFunding', range, never, bad)).toEqual({ code: 401, token: true })
     }
     await expect(callLighter(key, 'sendTx', {}, never, token)).rejects.toThrow('NOT_ALLOWED')
+  })
+
+  it('отказ без токена — не сломанный ключ: пометки token нет', async () => {
+    expect(await callLighter(key, 'positionFunding', range, reserve, null, async () => new Response('', { status: 403 }))).toEqual({ code: 403 })
   })
 
   it('каждому запросу нужен слот в очереди, даже после 429', async () => {

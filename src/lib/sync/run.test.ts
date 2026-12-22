@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { runSync, type SyncDeps } from './run'
 import type { BybitClosedPnl } from './bybit'
+import type { PmStored } from './polymarket'
 
 const item = (orderId: string): BybitClosedPnl => ({
   symbol: 'BTCUSDT', orderId, side: 'Sell', closedSize: '0.01', cumEntryValue: '600', avgEntryPrice: '60000', cumExitValue: '610',
@@ -172,5 +173,173 @@ describe('runSync: биржи с ключом API (OKX, BingX, Bitget, Binance)'
   it('неизвестная биржа — UNSUPPORTED', async () => {
     const { d } = deps()
     await expect(runSync({ ...okxConn, exchange: 'mexc' }, d)).rejects.toMatchObject({ code: 'UNSUPPORTED' })
+  })
+})
+
+describe('runSync: Polymarket — тот же исход открыли ещё раз (21.12.2026)', () => {
+  const DAY_S = 86_400
+  const T = 1_793_000_000
+  const now = () => (T + 10 * DAY_S) * 1000
+  const row = (over: object) => ({ condition_id: '0xabcdef0123456789', title: 'BTC 150k?', outcome: 'Yes', avg_price: 0.4, total_size: 100, realized_pnl: 60, first_entry_at: T, last_event_at: T + DAY_S, ...over })
+  const id = 'pm:0xabcdef0123456789:Yes'
+  const was = new Date((T + DAY_S) * 1000).toISOString()
+  const stored = (over: Partial<PmStored> = {}): PmStored => ({ external_id: id, entry_price: 0.4, exit_price: 1, exit_at: was, size_usd: 40, pnl: 60, pnl_manual: false, stop_loss: null, ...over })
+  const conn = { id: 'c3', exchange: 'polymarket', label: null, api_key: '0x' + 'a'.repeat(40), cursor_at: new Date((T + 8 * DAY_S) * 1000).toISOString() }
+  const run = async (rows: object[], known: PmStored[], c: typeof conn | (Omit<typeof conn, 'cursor_at'> & { cursor_at: null }) = conn) => {
+    const updates: unknown[] = []
+    const { d, log } = deps({
+      now,
+      polymarketGet: async () => ({ data: rows, pagination: {} }),
+      existingIds: async (_e, ids) => new Set(ids.filter((x) => known.some((k) => k.external_id === x))),
+      storedTrades: async () => known,
+      updateTrades: async (_e, items) => void updates.push(...items),
+    })
+    const { updated = 0 } = await runSync(c, d)
+    return { updates, updated, inserted: log.inserted.flat() }
+  }
+
+  it('общий итог по исходу изменился — обновляем записанную сделку', async () => {
+    const r = await run([row({ total_size: 200, realized_pnl: 20, last_event_at: T + 9 * DAY_S })], [stored()])
+    expect(r.inserted).toEqual([])
+    expect(r.updated).toBe(1) // открытые страницы обновятся и без новых сделок
+    expect(r.updates).toMatchObject([{ external_id: id, was, set: { pnl: 20, size_usd: 80, exit_at: new Date((T + 9 * DAY_S) * 1000).toISOString() } }])
+  })
+  it('биржа отдала отдельную позицию (первая покупка — после прошлого закрытия) — новая сделка', async () => {
+    const r = await run([row({ first_entry_at: T + 8 * DAY_S, last_event_at: T + 9 * DAY_S, realized_pnl: -10 })], [stored()])
+    expect(r).toEqual({ updates: [], updated: 0, inserted: [`${id}:${T + 9 * DAY_S}`] })
+  })
+  it('ничего нового или PnL поправлен руками — не трогаем', async () => {
+    expect(await run([row({})], [stored()])).toEqual({ updates: [], updated: 0, inserted: [] })
+    expect(await run([row({ total_size: 200, last_event_at: T + 9 * DAY_S })], [stored({ pnl_manual: true })])).toEqual({ updates: [], updated: 0, inserted: [] })
+  })
+  it('кошелёк подключили заново — изменившийся итог тоже замечаем', async () => {
+    const r = await run([row({ total_size: 200, realized_pnl: 20, last_event_at: T + 5 * DAY_S })], [stored()], { ...conn, cursor_at: null })
+    expect(r.updates).toMatchObject([{ external_id: id, set: { pnl: 20 } }])
+  })
+  it('первая загрузка: две отдельные позиции по одному исходу — обе сделки', async () => {
+    const r = await run([row({ first_entry_at: T + 8 * DAY_S, last_event_at: T + 9 * DAY_S }), row({})], [], { ...conn, cursor_at: null })
+    expect(r.inserted.sort()).toEqual([id, `${id}:${T + 9 * DAY_S}`])
+  })
+})
+
+describe('runSync: биржа отказала посередине (21.12.2026)', () => {
+  it('BingX: загруженное записано, ошибка показана, курсор на месте', async () => {
+    const pos = { positionId: '1', symbol: 'A-USDT', positionSide: 'LONG', openTime: 1, updateTime: 2, avgPrice: '100', avgClosePrice: '110', realisedProfit: '10', netProfit: '9' }
+    const { d, log } = deps({
+      now: () => 5000,
+      cexCall: async (path, params) => {
+        if (path.endsWith('income')) return { code: 0, data: params.currency === 'USDT' ? [{ symbol: 'A-USDT' }, { symbol: 'B-USDT' }] : [] }
+        if (path.endsWith('positionHistory')) return params.symbol === 'A-USDT' ? { code: 0, data: { positionHistory: [pos] } } : { code: 100410, msg: 'limit' }
+        return { code: 0, data: { permissions: [2] } }
+      },
+      existingIds: async () => new Set(),
+    })
+    // курсор недавний — окон мало, тест быстрый
+    await expect(runSync({ id: 'c4', exchange: 'bingx', label: null, api_key: 'key-bingx-1234', cursor_at: new Date(4000).toISOString() }, d)).rejects.toMatchObject({ code: 'RATE_LIMIT' })
+    expect(log.inserted).toEqual([['bx:1']])
+    expect(log.touch.map((x) => x[0])).toEqual([null])
+    expect(log.touch[0][1]).toMatch(/^RATE_LIMIT/)
+  })
+})
+
+describe('runSync: Lighter — длинная история (21.12.2026)', () => {
+  const start = Date.UTC(2026, 0, 3)
+  const H = 3_600_000
+  const now = start + 300 * 24 * H
+  const N = 9000 // 4500 сделок по 2 исполнения, раз в 48 минут
+  const step = Math.floor((299 * 24 * H) / N)
+  const all = Array.from({ length: N }, (_, i) => ({
+    account_index: 12, market_id: 2, market_kind: 'perps', market_symbol: 'SOL', type: 'trade', first_trade_id: String(10_000 + i), last_trade_id: String(10_000 + i),
+    is_ask: i % 2 === 1, first_timestamp: start + i * step, last_timestamp: start + i * step, position_size_before: i % 2 ? '1' : '0', size: '1', average_price: i % 2 ? '101' : '100', pnl: i % 2 ? '1' : '0', fee: '0', integrator_fee: '0',
+  }))
+  const PAGE = 100 // биржа отдаёт меньше, чем просим
+  const conn = { id: 'c5', exchange: 'lighter', label: null, api_key: '0x' + 'a'.repeat(40) + ':12', cursor_at: null as string | null }
+  const setup = (over: Partial<SyncDeps> = {}) => {
+    const ids = new Set<string>()
+    let calls = 0
+    const { d, log } = deps({
+      now: () => now,
+      cexCall: async (path, p) => {
+        calls++
+        if (path === 'positionFunding') return { code: 200, position_fundings: [] }
+        const rows = all.filter((x) => x.first_timestamp >= Number(p.start_timestamp) && x.first_timestamp < Number(p.end_timestamp))
+        const at = Number(p.cursor ?? 0)
+        return { code: 200, trades: rows.slice(at, at + PAGE), ...(at + PAGE < rows.length ? { next_cursor: String(at + PAGE) } : {}) }
+      },
+      existingIds: async (_e, list) => new Set(list.filter((x) => ids.has(x))),
+      insert: async ({ trades }) => {
+        for (const t of trades) ids.add(t.external_id)
+        return { inserted: trades.length, error: null }
+      },
+      ...over,
+    })
+    return { d, log, ids, calls: () => calls }
+  }
+
+  it('грузится целиком за один заход: отрезок за отрезком, курсор двигается после каждого', async () => {
+    const { d, log, ids, calls } = setup()
+    const r = await runSync(conn, d)
+    expect(ids.size).toBe(N / 2)
+    expect(r).toEqual({ found: expect.any(Number), inserted: N / 2, overLimit: 0 })
+    const cursors = log.touch.map((x) => Date.parse(x[0]!))
+    expect(cursors.length).toBeGreaterThan(5)
+    expect(cursors).toEqual([...cursors].sort((a, b) => a - b))
+    expect(calls()).toBeLessThan(300) // запрос в секунду: не часы, а минуты
+  })
+  it('время вышло — сообщаем, до какого дня загружено; следующий заход продолжает', async () => {
+    const { d, log, ids } = setup({ budgetMs: 0 })
+    const first = await runSync(conn, d)
+    expect(first.until).toBeGreaterThan(start)
+    expect(first.until).toBeLessThan(now)
+    let cursor = log.touch.at(-1)![0]
+    for (let i = 0; i < 200; i++) {
+      const r = await runSync({ ...conn, cursor_at: cursor }, d)
+      cursor = log.touch.at(-1)![0]
+      if (r.until === undefined) break
+    }
+    expect(ids.size).toBe(N / 2)
+    expect(cursor).toBe(new Date(now).toISOString())
+  })
+  it('позиция длиннее отрезка — отрезок растёт вдвое, а не до всей истории', async () => {
+    const D = 24 * H
+    // вторая монета: позиция на 60 дней
+    const eth = { ...all[0], market_id: 1, market_symbol: 'ETH' }
+    const long = [
+      { ...eth, first_trade_id: '1', first_timestamp: start + 100 * D, last_timestamp: start + 100 * D },
+      { ...eth, first_trade_id: '2', first_timestamp: start + 160 * D, last_timestamp: start + 160 * D, is_ask: true, position_size_before: '1', average_price: '110', pnl: '10' },
+    ]
+    const rowsAll = [...all, ...long].sort((a, b) => a.first_timestamp - b.first_timestamp)
+    let wide = 0
+    const { d, ids } = setup({
+      cexCall: async (path, p) => {
+        if (path === 'positionFunding') return { code: 200, position_fundings: [] }
+        const at = Number(p.cursor ?? 0)
+        const rows = rowsAll.filter((x) => x.first_timestamp >= Number(p.start_timestamp) && x.first_timestamp < Number(p.end_timestamp))
+        if (at >= PAGE * 6) wide = Math.max(wide, Number(p.end_timestamp) - Number(p.start_timestamp))
+        return { code: 200, trades: rows.slice(at, at + PAGE), ...(at + PAGE < rows.length ? { next_cursor: String(at + PAGE) } : {}) }
+      },
+    })
+    await runSync(conn, d)
+    expect(ids.size).toBe(N / 2 + 1)
+    expect(wide).toBeGreaterThan(0)
+    expect(wide).toBeLessThan(130 * D)
+  })
+  it('пропущенная позиция — пометка PARTIAL, курсор всё равно двигается', async () => {
+    const bad = [all[0], { ...all[1], position_size_before: '3', size: '3' }]
+    const { d, log } = setup({ cexCall: async (path) => (path === 'positionFunding' ? { code: 200, position_fundings: [] } : { code: 200, trades: bad }) })
+    expect(await runSync(conn, d)).toMatchObject({ inserted: 0, skipped: ['SOLUSDC'] })
+    expect(log.touch).toEqual([[new Date(now).toISOString(), 'PARTIAL | SOLUSDC']])
+  })
+  it('пометка PARTIAL держится и после следующих синхронизаций, и после временного отказа; «Обновить» (last_error = null) её снимает', async () => {
+    const empty = async (path: string) => (path === 'positionFunding' ? { code: 200, position_fundings: [] } : { code: 200, trades: [] })
+    const run = async (last_error: string | null, cexCall: SyncDeps['cexCall']) => {
+      const { d, log } = setup({ cexCall })
+      await runSync({ ...conn, last_error }, d).catch(() => undefined)
+      return log.touch.at(-1)![1]
+    }
+    expect(await run('PARTIAL | SOLUSDC', empty)).toBe('PARTIAL | SOLUSDC')
+    expect(await run('PARTIAL | SOLUSDC', async () => { throw new Error('network') })).toBe('PARTIAL | SOLUSDC')
+    expect(await run(null, empty)).toBeNull()
+    expect(await run('EXCHANGE_DOWN | сеть', empty)).toBeNull()
   })
 })

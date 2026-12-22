@@ -225,6 +225,29 @@ test('Polymarket: подключение по адресу — закрытые 
   expect(db.connCalls!.some((c) => c.fn === 'exchange-proxy' && c.body.path === '/v2/positions')).toBe(true)
 })
 
+test('Polymarket: исход закрыт ещё раз — автосинхронизация обновляет итог, и открытый список показывает его без перезагрузки', async ({ page, db }) => {
+  db.usage = { plan: 'pro_plus', trades_created: 1, trade_limit: null }
+  const T = 1_793_000_000_000 // так закрыта позиция в ответе биржи
+  const at = (days: number) => new Date(T - days * 86_400_000).toISOString()
+  db.trades = [
+    makeTrade(1, { exchange: 'polymarket', market_type: 'prediction', symbol: 'PM-ABCDEF01-YES', title: 'Will BTC hit 150k in 2026? — Yes', side: 'long', external_id: 'pm:0xabcdef0123456789:Yes', entry_at: at(5), exit_at: at(3), entry_price: 0.4, exit_price: 0.6, size_usd: 20, pnl: 11, stop_loss: null }),
+  ]
+  db.connections = [{ id: 'c1', exchange: 'polymarket', label: 'pm', api_key: '0x9999999999999999999999999999999999999999', last_sync_at: at(2), cursor_at: at(2), last_error: null, created_at: at(9) }]
+  await fakeSupabase(page, db)
+  // биржа отвечает только после того, как прежний итог уже на экране
+  let answer = () => {}
+  const shown = new Promise<void>((r) => (answer = r))
+  await page.route('**/functions/v1/exchange-proxy', async (route) => {
+    await shown
+    await route.fallback()
+  })
+  await page.goto('trades?period=all')
+  await expect(page.getByText('+11,00 $').first()).toBeVisible()
+  answer()
+  await expect(page.getByText('+60,00 $').first()).toBeVisible()
+  expect(db.inserted.filter((x) => x.table === 'trades')).toHaveLength(0)
+})
+
 test('Polymarket: демо без подключения — пример сделок, в дневник ничего не пишется', async ({ page, db }) => {
   await fakeSupabase(page, db)
   await page.goto('import')
@@ -268,6 +291,33 @@ test('Карточка подключения: «Ошибка» с подска�
   await expect(page.locator('[data-soon]')).toHaveCount(0)
   await expect(page.locator('[data-exchanges] [data-exchange="lighter"]')).toBeVisible()
   await expect(page.getByText('Скоро по API: Binance')).toHaveCount(0)
+})
+
+test('Lighter: пропущена одна позиция — в списке бирж не «Ключ не работает»; «Обновить» снимает сообщение', async ({ page, db }) => {
+  db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
+  const now = new Date().toISOString()
+  db.connections = [
+    { id: 'c1', exchange: 'lighter', label: null, api_key: `${WALLET.toLowerCase()}:12`, last_sync_at: now, cursor_at: now, last_error: 'PARTIAL | SOLUSDC', key_expires_at: null, created_at: now },
+    { id: 'c2', exchange: 'okx', label: null, api_key: 'okx-key-123456', last_sync_at: now, cursor_at: null, last_error: 'KEY_INVALID | 50113', key_expires_at: null, created_at: now },
+  ]
+  await fakeSupabase(page, db)
+  await page.route(PROXY_URL, async (route) => {
+    const { path } = route.request().postDataJSON()
+    return route.fulfill({ json: path === 'positionFunding' ? { code: 200, position_fundings: [] } : { code: 200, trades: [] } })
+  })
+  await page.goto('import')
+  const row = (ex: string) => page.locator(`[data-linked-orbit] [data-brain-ex="${ex}"]`)
+  await row('okx').focus()
+  await expect(row('okx')).toContainText('Ключ не работает')
+  await row('lighter').focus()
+  await expect(row('lighter')).toContainText('Есть сообщение')
+  await expect(page.locator('[data-issue="lighter"]')).toContainText('Часть позиций пропущена')
+  const tile = await openConn(page, 'lighter')
+  await expect(tile).toContainText('SOLUSDC')
+  await tile.getByRole('button', { name: 'Обновить' }).click()
+  await expect(tile).toHaveAttribute('data-status', 'ok')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-issue="lighter"]')).toHaveCount(0)
 })
 
 test('Отключение подключения — только после подтверждения в окне', async ({ page, db }) => {
@@ -750,4 +800,50 @@ test('Lighter: тёмная тема, файл и сброс запасного 
   await panel.getByLabel('Адрес кошелька').fill('')
   await expect(panel.getByLabel('Счёт Lighter')).toHaveCount(0)
   expect(db.connCalls?.some((c) => c.fn === 'add_exchange_connection') ?? false).toBe(false)
+})
+
+test('Lighter: длинная история — видно, до какого дня загружено, остальное догружается само; пропущенная пара названа', async ({ page, db }, info) => {
+  db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
+  await fakeSupabase(page, db)
+  const start = Date.UTC(2026, 0, 3)
+  const DAY = 86_400_000
+  const row = (id: number, at: number, sell: boolean, over = {}) => ({
+    account_index: 12, market_id: 1, market_symbol: 'BTC', market_kind: 'perps', size: '0.1', fee: '0.1', is_ask: sell, first_trade_id: String(id),
+    first_timestamp: at, last_timestamp: at, position_size_before: sell ? '0.1' : '0', average_price: sell ? '60100' : '60000', ...(sell ? { pnl: '10' } : {}), ...over,
+  })
+  const eth = { market_id: 2, market_symbol: 'ETH' }
+  const all = [
+    row(91, start, false), row(92, start + 1000, true),
+    row(93, start + 2000, false, eth), row(94, start + 3000, true, { ...eth, position_size_before: '0.5' }), // исполнение потерялось
+    row(95, start + 200 * DAY, false), row(96, start + 200 * DAY + 1000, true),
+  ]
+  let shifted = false
+  await page.route(PROXY_URL, async (route) => {
+    const { path, params } = route.request().postDataJSON()
+    if (path === 'accountsByL1Address') return route.fulfill({ json: { code: 200, accounts: [{ index: 12, main: false }] } })
+    if (path === 'positionFunding') {
+      // первый отрезок загружен — «прошла минута»: время на один заход вышло
+      if (!shifted) await page.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 61_000 })
+      shifted = true
+      return route.fulfill({ json: { code: 200, position_fundings: [] } })
+    }
+    const [from, to] = [Number(params.start_timestamp), Number(params.end_timestamp)]
+    const long = to - from > 400 * DAY
+    return route.fulfill({ json: { code: 200, trades: all.filter((x) => x.first_timestamp >= from && x.first_timestamp < to), ...(long ? { next_cursor: String(Number(params.cursor ?? 0) + 1) } : {}) } })
+  })
+  await page.goto('import')
+  await page.locator('[data-exchanges] [data-exchange="lighter"]').click()
+  const panel = page.getByRole('dialog', { name: 'Lighter' })
+  await panel.getByLabel('Адрес кошелька').fill(WALLET)
+  await panel.getByRole('button', { name: 'Найти счета' }).click()
+  await panel.getByRole('button', { name: 'Подключить', exact: true }).click()
+  await expect(panel.locator('[data-bridge][data-stage="done"]')).toBeVisible()
+  await expect(panel.locator('[data-bridge] [data-loaded-until]')).toContainText('История длинная, грузим частями (готово до')
+  await expect(panel.locator('[data-bridge]')).toContainText('Пропущены позиции, где данные биржи не сошлись: ETHUSDC')
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/lighter-${info.project.name}.png` })
+  // остальное — автосинхронизацией, без ожидания 15 минут
+  await expect.poll(() => db.inserted.filter((x) => x.table === 'trades').flatMap((x) => (x.body as { external_id: string }[]).map((t) => t.external_id))).toEqual(
+    expect.arrayContaining(['lt:12:1:91:long', 'lt:12:1:95:long']),
+  )
 })

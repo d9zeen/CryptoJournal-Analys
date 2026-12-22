@@ -9,7 +9,7 @@ import type { ImportedTrade, ParsedRow } from '@/lib/import/types'
 import { BYBIT_HISTORY_DAYS, BybitError, DAY, OPTION_LOOKBACK_DAYS, checkBybitKey, fetchBybitOptions, fetchBybitTrades, fillBybitEntryTimes, findBybitEntryTimes, type BybitCall, type EntryQuery } from './bybit'
 import { fetchLighterTrades } from './lighter'
 import { fetchHlFills, hlFillsToTrades } from './hyperliquid'
-import { fetchPmClosed, pmDirectGet, pmPositionToTrade, type PmGet } from './polymarket'
+import { fetchPmClosed, pmDirectGet, pmDistinct, pmPositionToTrade, pmReentries, type PmChange, type PmGet, type PmStored } from './polymarket'
 import { ExchangeError, type CexCall, type CexModule } from './cex'
 import { bingxModule } from './bingx'
 import { okxModule } from './okx'
@@ -27,12 +27,27 @@ export type SyncConnection = {
   cursor_at: string | null
   /** прошлая синхронизация — поиск входа у старых сделок идёт только в первую за сутки (UTC) */
   last_sync_at?: string | null
+  /** прошлая ошибка или пометка: «PARTIAL | пары» держится, пока человек сам не нажмёт «Обновить» (тогда здесь null) */
+  last_error?: string | null
 }
 
 /** Закрытым не раньше скольких дней назад сделкам Bybit дописывать время входа */
 export const ENTRY_FIX_DAYS = 365
 
-export type SyncResult = { found: number; inserted: number; overLimit: number }
+export type SyncResult = {
+  found: number
+  inserted: number
+  overLimit: number
+  /** Lighter: длинная история грузится частями — загружено до этого времени (мс), остальное в следующий заход; нет — загружено всё */
+  until?: number
+  /** Lighter: пары, где данные биржи не сошлись и позиция пропущена */
+  skipped?: string[]
+  /** Polymarket: у стольких записанных сделок обновлён итог — новых может не быть, а списки обновить нужно */
+  updated?: number
+}
+
+/** Lighter: сколько подряд грузим длинную историю за одну синхронизацию (у серверной функции время ограничено) */
+export const HISTORY_BUDGET_MS = 60_000
 
 export type SyncDeps = {
   /** запросы к бирже (Bybit, BingX, OKX, Bitget, Binance), подписанные ключом подключения; только чтение */
@@ -58,6 +73,12 @@ export type SyncDeps = {
   sameTimeTrades?: (exchange: string, sinceIso: string) => Promise<EntryQuery[]>
   /** дописать им время входа; менять только если вход всё ещё = выход (was) — правку руками не трогаем */
   fixEntryTimes?: (exchange: string, items: { external_id: string; entry_at: string; was: string }[]) => Promise<void>
+  /** Polymarket: как записаны эти сделки — чтобы заметить, что позицию открыли и закрыли ещё раз */
+  storedTrades?: (exchange: string, ids: string[]) => Promise<PmStored[]>
+  /** и обновить их итог; менять, только если записанный выход всё ещё прежний (was) */
+  updateTrades?: (exchange: string, items: PmChange[]) => Promise<void>
+  /** HISTORY_BUDGET_MS для тестов */
+  budgetMs?: number
   now?: () => number
 }
 
@@ -110,12 +131,82 @@ async function fixOldEntries(conn: SyncConnection, deps: SyncDeps, now: number) 
   }
 }
 
+/** Записать новые из этих сделок: дубли, двойники и лимит тарифа — как при импорте файла */
+async function save(conn: SyncConnection, deps: SyncDeps, found: ImportedTrade[], now: number): Promise<SyncResult> {
+  // одна и та же сделка могла прийти дважды (окна, страницы) — оставляем одну
+  const trades = [...new Map(found.map((t) => [t.external_id, t])).values()]
+  const existing = await deps.existingIds(conn.exchange, trades.map((t) => t.external_id))
+  if (deps.twins) for (const id of await deps.twins(conn.exchange, trades.filter((t) => !existing.has(t.external_id)))) existing.add(id)
+  const rows: ParsedRow[] = trades.map((trade, i) => ({ line: i + 2, trade, error: null, warnings: [] }))
+  const plan = planImport(rows, existing, await deps.remaining())
+  // Bybit: новая сделка из долгой позиции — вход ищем дальше назад (первая загрузка и так читает всю историю)
+  if (conn.exchange === 'bybit' && conn.cursor_at) {
+    const long = plan.toInsert.filter((t) => t.entry_at === t.exit_at) as (ImportedTrade & { exit_at: string })[]
+    const starts = await findBybitEntryTimes(deps.cexCall as BybitCall, long, now)
+    for (const t of long) if (starts.has(t.external_id)) t.entry_at = new Date(starts.get(t.external_id)!).toISOString()
+  }
+  let inserted = 0
+  if (plan.toInsert.length) {
+    const res = await deps.insert({ exchange: conn.exchange, filename: `API · ${conn.label ?? shortKey(conn.api_key)}`, trades: plan.toInsert })
+    inserted = res.inserted
+    if (res.error) throw res.error
+  }
+  return { found: trades.length, inserted, overLimit: plan.counts.overLimit }
+}
+
+/** Polymarket: исходы, которые открыли и закрыли ещё раз (pmReentries). Смотрим закрытые после прошлой синхронизации, при новом подключении — все */
+async function findReentries(conn: SyncConnection, deps: SyncDeps, trades: ImportedTrade[]) {
+  if (!deps.storedTrades || !deps.updateTrades) return { trades, changes: [] }
+  const since = conn.cursor_at ? Date.parse(conn.cursor_at) - 2 * DAY : 0
+  const ids = trades.filter((t) => Date.parse(t.exit_at) >= since).map((t) => t.external_id)
+  return ids.length ? pmReentries(trades, await deps.storedTrades(conn.exchange, ids)) : { trades, changes: [] }
+}
+
+/**
+ * Lighter: длинная история — отрезками от старых сделок к новым. Каждый отрезок сразу записан и двигает курсор,
+ * поэтому закрытый сайт или отказ биржи посередине ничего не теряют. Не успели за HISTORY_BUDGET_MS — until: до какого времени загружено.
+ */
+async function syncLighter(conn: SyncConnection, deps: SyncDeps, now: number, noted: Set<string>): Promise<SyncResult> {
+  const started = Date.now()
+  const total: SyncResult = { found: 0, inserted: 0, overLimit: 0 }
+  const skipped = new Set<string>()
+  let cursor = conn.cursor_at ? Date.parse(conn.cursor_at) : null
+  let hint: number | undefined
+  for (;;) {
+    // Перечитываем край окна: последние агрегаты могут дополниться исполнениями.
+    const part = await fetchLighterTrades(deps.cexCall, conn.api_key, cursor === null ? 0 : cursor - 60_000, now, hint)
+    const res = await save(conn, deps, part.trades, now)
+    total.found += res.found
+    total.inserted += res.inserted
+    total.overLimit += res.overLimit
+    for (const s of part.skipped) {
+      skipped.add(s)
+      noted.add(s)
+    }
+    const full = res.overLimit > 0
+    await deps.touch(full ? null : new Date(part.cursor).toISOString(), partialNote(noted))
+    if (skipped.size) total.skipped = [...skipped]
+    if (full || part.done) return total
+    cursor = part.cursor
+    hint = part.next
+    if (Date.now() - started >= (deps.budgetMs ?? HISTORY_BUDGET_MS)) return { ...total, until: cursor }
+  }
+}
+
+const PARTIAL = 'PARTIAL | '
+const partialNote = (pairs: Set<string>) => (pairs.size ? `${PARTIAL}${[...pairs].join(', ')}`.slice(0, 500) : null)
+
 /** Скачать новые сделки подключения и записать их (дубли и лимит — как при импорте файла) */
 export async function runSync(conn: SyncConnection, deps: SyncDeps): Promise<SyncResult> {
   const now = (deps.now ?? Date.now)()
+  // пары, о пропущенных позициях которых человек ещё не видел (Lighter)
+  const noted = new Set(conn.last_error?.startsWith(PARTIAL) ? conn.last_error.slice(PARTIAL.length).split(', ') : [])
   try {
+    if (conn.exchange === 'lighter') return await syncLighter(conn, deps, now, noted)
     let trades: ImportedTrade[]
     let nextCursor: number | null
+    let stopped: ExchangeError | undefined
+    let changes: PmChange[] = []
     if (conn.exchange === 'bybit') {
       // ключ всё ещё «только чтение» и когда он истекает
       const call = deps.cexCall as BybitCall
@@ -154,12 +245,7 @@ export async function runSync(conn: SyncConnection, deps: SyncDeps): Promise<Syn
       const res = await m.fetch(deps.cexCall, Math.max(from, now - m.historyDays * DAY), now)
       trades = res.trades
       nextCursor = res.cursor
-    } else if (conn.exchange === 'lighter') {
-      // Перечитываем край окна: последние агрегаты могут дополниться исполнениями.
-      const from = conn.cursor_at ? Date.parse(conn.cursor_at) - 60_000 : 0
-      const result = await fetchLighterTrades(deps.cexCall, conn.api_key, from, now)
-      trades = result.trades
-      nextCursor = result.cursor
+      stopped = res.error
     } else if (conn.exchange === 'hyperliquid') {
       const from = conn.cursor_at ? Date.parse(conn.cursor_at) : 0
       const res = hlFillsToTrades(await fetchHlFills(conn.api_key, from, deps.fetchFn))
@@ -176,37 +262,25 @@ export async function runSync(conn: SyncConnection, deps: SyncDeps): Promise<Syn
         const t = pmPositionToTrade(p)
         return t ? [t] : []
       })
+      ;({ trades, changes } = await findReentries(conn, deps, pmDistinct(trades)))
       nextCursor = now
     } else {
       throw new SyncError('UNSUPPORTED')
     }
 
-    // одна и та же сделка могла прийти дважды (окна, страницы) — оставляем одну
-    trades = [...new Map(trades.map((t) => [t.external_id, t])).values()]
-    const existing = await deps.existingIds(conn.exchange, trades.map((t) => t.external_id))
-    if (deps.twins) for (const id of await deps.twins(conn.exchange, trades.filter((t) => !existing.has(t.external_id)))) existing.add(id)
-    const rows: ParsedRow[] = trades.map((trade, i) => ({ line: i + 2, trade, error: null, warnings: [] }))
-    const plan = planImport(rows, existing, await deps.remaining())
-    // Bybit: новая сделка из долгой позиции — вход ищем дальше назад (первая загрузка и так читает всю историю)
-    if (conn.exchange === 'bybit' && conn.cursor_at) {
-      const long = plan.toInsert.filter((t) => t.entry_at === t.exit_at) as (ImportedTrade & { exit_at: string })[]
-      const starts = await findBybitEntryTimes(deps.cexCall as BybitCall, long, now)
-      for (const t of long) if (starts.has(t.external_id)) t.entry_at = new Date(starts.get(t.external_id)!).toISOString()
-    }
-    let inserted = 0
-    if (plan.toInsert.length) {
-      const res = await deps.insert({ exchange: conn.exchange, filename: `API · ${conn.label ?? shortKey(conn.api_key)}`, trades: plan.toInsert })
-      inserted = res.inserted
-      if (res.error) throw res.error
-    }
+    const res = await save(conn, deps, trades, now)
     if (conn.exchange === 'bybit') await fixOldEntries(conn, deps, now)
+    if (changes.length) await deps.updateTrades?.(conn.exchange, changes)
+    // биржа отказала посередине: загруженное записано, ошибку показываем, курсор на месте
+    if (stopped) throw stopped
     // не всё влезло в лимит Free — курсор не двигаем: остальное подтянется в следующем месяце
-    const cursor = plan.counts.overLimit > 0 || nextCursor === null ? null : new Date(nextCursor).toISOString()
-    await deps.touch(cursor, null)
-    return { found: trades.length, inserted, overLimit: plan.counts.overLimit }
+    await deps.touch(res.overLimit > 0 || nextCursor === null ? null : new Date(nextCursor).toISOString(), null)
+    return changes.length ? { ...res, updated: changes.length } : res
   } catch (e) {
     const err = toSyncError(e)
-    await deps.touch(null, `${err.code}${err.detail ? ` | ${err.detail}` : ''}`.slice(0, 500))
+    // временный отказ пройдёт сам — пометку о пропущенных позициях он не стирает
+    const note = err.code === 'RATE_LIMIT' || err.code === 'EXCHANGE_DOWN' ? partialNote(noted) : null
+    await deps.touch(null, note ?? `${err.code}${err.detail ? ` | ${err.detail}` : ''}`.slice(0, 500))
     throw err
   }
 }

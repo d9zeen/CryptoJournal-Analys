@@ -6,7 +6,7 @@
  * Настоящий ответ v2 (сверено 05.11.2026): snake_case — condition_id, avg_price, total_size (доли), realized_pnl, title, outcome,
  * first_entry_at / last_event_at (секунды); { data: [...], pagination: { next_cursor, has_more } }. Старые camelCase-поля тоже понимаем.
  */
-import { round } from '@/lib/calc/trade'
+import { rMultiple, riskUsd, round } from '@/lib/calc/trade'
 import type { ImportedTrade } from '@/lib/import/types'
 
 export const PM_API = 'https://data-api.polymarket.com'
@@ -73,6 +73,54 @@ export function pmPositionToTrade(p: Obj): ImportedTrade | null {
     pnl_manual: false,
     external_id: `pm:${cond}:${outcome}`.slice(0, 200),
   }
+}
+
+/** Как сделка записана в дневнике (числа из базы приходят и строками) */
+export type PmStored = { external_id: string; entry_price: number; exit_price: number | null; exit_at: string | null; size_usd: number; pnl: number | null; pnl_manual: boolean; stop_loss: number | null }
+export type PmChange = {
+  external_id: string
+  /** записанное время выхода: обновляем, только если оно всё ещё такое */
+  was: string
+  set: { exit_at: string; entry_price: number; exit_price: number; size_usd: number; pnl: number; r_multiple: number | null }
+}
+
+const withCloseTime = (t: ImportedTrade): ImportedTrade => ({ ...t, external_id: `${t.external_id.slice(0, 188)}:${Math.floor(Date.parse(t.exit_at) / 1000)}` })
+
+/**
+ * Тот же исход открыли и закрыли ещё раз — номер у позиции прежний, раньше второй результат отсеивался как дубль.
+ * Биржа может отдать его двояко (в документации не сказано), различаем по первой покупке:
+ *  - первая покупка прежняя — это общий итог по исходу: обновляем записанную сделку (changes);
+ *  - первая покупка позже записанного выхода — отдельная позиция: пишем новой сделкой, время закрытия — в номер (trades).
+ * Сделку, где PnL поправлен руками, не меняем. Время входа остаётся: это первая покупка.
+ */
+export function pmReentries(trades: ImportedTrade[], stored: PmStored[]): { trades: ImportedTrade[]; changes: PmChange[] } {
+  const byId = new Map(stored.map((s) => [s.external_id, s]))
+  const differs = (a: unknown, b: number) => Math.abs(Number(a) - b) > 0.005
+  const changes: PmChange[] = []
+  const out = trades.map((t) => {
+    const s = byId.get(t.external_id)
+    if (!s?.exit_at || Date.parse(t.exit_at) <= Date.parse(s.exit_at) + 1000) return t
+    if (!differs(s.pnl, t.pnl) && !differs(s.size_usd, t.size_usd)) return t
+    // вход = выход — времени первой покупки нет: общий итог не бывает меньше прежнего по размеру
+    const separate = t.entry_at === t.exit_at ? t.size_usd < Number(s.size_usd) - 0.005 : Date.parse(t.entry_at) > Date.parse(s.exit_at)
+    if (separate) return withCloseTime(t)
+    if (s.pnl_manual) return t
+    const r = rMultiple(t.pnl, riskUsd({ entryPrice: t.entry_price, sizeUsd: t.size_usd, stopLoss: s.stop_loss === null ? null : Number(s.stop_loss) }))
+    changes.push({
+      external_id: t.external_id,
+      was: s.exit_at,
+      set: { exit_at: t.exit_at, entry_price: t.entry_price, exit_price: t.exit_price, size_usd: t.size_usd, pnl: t.pnl, r_multiple: r === null ? null : round(r, 4) },
+    })
+    return t
+  })
+  return { trades: out, changes }
+}
+
+/** Несколько отдельных закрытых позиций по одному исходу в одном ответе: первая — с обычным номером, остальные — со временем закрытия */
+export function pmDistinct(trades: ImportedTrade[]): ImportedTrade[] {
+  const first = new Map<string, string>()
+  for (const t of trades) if (!first.has(t.external_id) || t.exit_at < first.get(t.external_id)!) first.set(t.external_id, t.exit_at)
+  return trades.map((t) => (t.exit_at === first.get(t.external_id) ? t : withCloseTime(t)))
 }
 
 /** Все закрытые позиции кошелька: страницы по 50, курсор pagination.next_cursor (в v2 нет offset) */

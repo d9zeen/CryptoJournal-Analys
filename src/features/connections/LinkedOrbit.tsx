@@ -178,7 +178,8 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
     const now = Date.now()
     return ids.map((ex) => {
       const mine = conns.filter((cn) => cn.exchange === ex)
-      const error = mine.some((cn) => errorCodeOf(cn.last_error))
+      const codes = mine.flatMap((cn) => errorCodeOf(cn.last_error) ?? [])
+      const error = codes.length > 0
       const last = Math.max(0, ...mine.map((cn) => (cn.last_sync_at ? Date.parse(cn.last_sync_at) : 0)))
       const ago = last ? now - last : null
       const when = ago === null ? c.neverSynced : ago < 60_000 ? c.updatedNow : fmt(c.updatedAgo, { ago: formatDuration(ago) })
@@ -186,7 +187,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
       if (kind === 'demo') return { ex, name, error: false, status: c.linked.demoStatus }
       if (kind === 'own') return { ex, name, error: false, status: c.linked.ownStatus }
       if (kind === 'sample') return { ex, name, error: false, status: c.linked.sampleStatus }
-      return { ex, name, error, status: error ? c.planet.error : `${c.status.ok} · ${when.charAt(0).toLowerCase()}${when.slice(1)}` }
+      return { ex, name, error, status: error ? (codes.some((x) => x.startsWith('KEY_')) ? c.planet.error : c.planet.attention) : `${c.status.ok} · ${when.charAt(0).toLowerCase()}${when.slice(1)}` }
     })
   }, [ids, conns, c, kind])
 

@@ -102,4 +102,36 @@ describe('Lighter — бессрочные контракты', () => {
     await expect(fetchLighterTrades(async (p) => p === 'positionFunding' ? { code: 429 } : { code: 200, trades: [opening] }, key, 0, now)).rejects.toMatchObject({ kind: 'RATE_LIMIT' })
     await expect(fetchLighterTrades(history([{ ...opening, account_index: 13 }]), key, 0, now)).rejects.toThrow()
   })
+
+  describe('одна нестыковка не блокирует счёт (21.12.2026)', () => {
+    const eth = (i: number, before: number, qty: number, price: number, pnl = 0) => ({ ...fill(i, before, qty, price, pnl), market_id: 1, market_symbol: 'ETH' })
+    // ETH: исполнение на 1 монету потерялось — биржа говорит «было 3», а по истории 2
+    const gap = [eth(0, 0, 2, 100), eth(1, 3, -3, 110, 30), eth(3, 0, 1, 100), eth(4, 1, -1, 105, 5)]
+
+    it('пропускаем только испорченную позицию, остальные сделки на месте', async () => {
+      const r = await fetchLighterTrades(history([opening, closing, ...gap]), key, 0, now)
+      expect(r.trades.map((t) => [t.symbol, t.external_id]).sort()).toEqual([['ETHUSDC', 'lt:12:1:103:long'], ['SOLUSDC', 'lt:12:2:100:long']])
+      expect(r).toMatchObject({ skipped: ['ETHUSDC'], cursor: now, done: true })
+    })
+    it('свежая нестыковка — сутки ждём недостающее исполнение, курсор держим на её начале', async () => {
+      const r = await fetchLighterTrades(history([opening, closing, ...gap]), key, 0, start + 3_600_000)
+      expect(r.cursor).toBe(start)
+    })
+    it('битая строка пропускается; если не читается ни одна — ошибка', async () => {
+      const bad = { ...eth(5, 0, 1, 100), average_price: 'oops' }
+      expect(await fetchLighterTrades(history([opening, closing, bad]), key, 0, now)).toMatchObject({ trades: [{ symbol: 'SOLUSDC' }], skipped: ['ETHUSDC'] })
+      await expect(fetchLighterTrades(history([bad]), key, 0, now)).rejects.toMatchObject({ kind: 'EXCHANGE' })
+    })
+    it('сырые исполнения без токена не отдают — берём агрегаты', async () => {
+      const call: CexCall = async (path) => path === 'trades' ? { code: 403 } : path === 'positionFunding' ? { code: 200, position_fundings: [] } : { code: 200, trades: [
+        { ...opening, last_timestamp: start + 90_000 }, { ...closing, first_timestamp: start + 60_000 },
+      ] }
+      expect((await fetchLighterTrades(call, key, 0, now)).trades).toMatchObject([{ pnl: 19.8 }])
+    })
+  })
+
+  it('отказ 403: сломанный ключ — только если токен был, иначе временная ошибка (21.12.2026)', async () => {
+    await expect(fetchLighterTrades(async () => ({ code: 403 }), key, 0, now)).rejects.toMatchObject({ kind: 'EXCHANGE_DOWN' })
+    await expect(fetchLighterTrades(async () => ({ code: 401, token: true }), key, 0, now)).rejects.toMatchObject({ kind: 'KEY_INVALID' })
+  })
 })
