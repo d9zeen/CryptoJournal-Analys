@@ -167,7 +167,7 @@ function TopNav({ items }: { items: NavItem[] }) {
         <div className="flex min-w-0 items-center gap-2">
           <NavLink to="/dashboard" viewTransition aria-label={t.app.name} className="flex shrink-0 items-center rounded-xl p-1">
             <span className={iconOnly}>
-              <EyeMark className="size-8" />
+              <EyeMark className="h-8 w-12 lg:h-9 lg:w-13.5" />
             </span>
             <span className={labelOnly}>
               <Logo />
