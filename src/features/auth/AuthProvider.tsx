@@ -53,7 +53,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isGuest: session?.user?.is_anonymous === true,
     loading,
     signOut: async () => {
-      await supabase.auth.signOut()
+      // только это устройство: на всех сразу — отдельная кнопка «Выйти везде» (Настройки → Аккаунт)
+      await supabase.auth.signOut({ scope: 'local' })
       applyPalette('classic') // своя палитра — только внутри аккаунта
       queryClient.clear() // не оставляем чужие данные в памяти
     },

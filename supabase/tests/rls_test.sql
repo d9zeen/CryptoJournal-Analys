@@ -133,6 +133,27 @@ select pg_temp.check((select apply_default_fees(false)) = 0, '0039: второй
 reset role;
 select pg_temp.check((select fee = 0 and pnl = 100 from trades where id = 'cccccccc-0039-0000-0000-000000000007'), '0039: чужая сделка не изменилась');
 rollback;
+
+-- 0043: заработано до даты — только свои закрытые сделки
+begin;
+reset role;
+insert into trades (user_id, exchange, symbol, side, entry_at, exit_at, entry_price, exit_price, size_usd, pnl) values
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'PBUSDT', 'long', '2001-01-01', '2001-01-02', 100, 110, 1000, 700),
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'PBUSDT', 'long', '2001-01-03', '2001-01-05', 100, 90, 1000, -200),
+  ('bbbbbbbb-0000-0000-0000-000000000002', 'okx', 'PBUSDT', 'long', '2001-01-01', '2001-01-02', 100, 110, 1000, 5000);
+insert into trades (user_id, exchange, symbol, side, entry_at, entry_price, size_usd) values
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'PBUSDT', 'long', '2001-01-01', 100, 1000);
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+select pg_temp.check((select pnl_before('2001-01-05')) = 700, '0043: заработано до даты — без сделок этой даты, открытых и чужих');
+select pg_temp.check((select pnl_before('2001-01-06')) = 500, '0043: убытки вычитаются');
+select pg_temp.check((select pnl_before('2000-01-01')) = 0, '0043: сделок раньше не было — ноль');
+select pg_temp.check((select pnl_before()) = (select coalesce(sum(pnl), 0) from trades where exit_at is not null), '0043: без даты — за всё время');
+rollback;
+begin;
+set role anon;
+select pg_temp.expect_error('select public.pnl_before()', 'permission denied');
+rollback;
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
 -- Палитра (0015): на Basic — три бесплатные, остальные под замком
@@ -835,6 +856,8 @@ insert into coins (id, symbol, name, rank) values ('nillion', 'NIL', 'Nillion', 
 select pg_temp.check(not ('NIL' = any(array(select held_missing_symbols(50)))) and 'nillion' = any(array(select held_coin_ids())), 'нашлась монета из сделок — её цена и логотип обновляются');
 set role authenticated;
 set request.jwt.claim.sub = 'eeeeeeee-0000-0000-0000-000000000005';
+select pg_temp.check(coin_symbol('KPEPEUSDC') = 'PEPE' and coin_symbol('KBONKUSDC') = 'BONK' and coin_symbol('KAVAUSDC') = 'KAVA' and coin_symbol('KASUSDT') = 'KAS'
+  and coin_symbol('KAITOUSDC') = 'KAITO', '0043: kPEPE у Hyperliquid (в дневнике KPEPEUSDC) → PEPE, а монеты на K целы');
 select pg_temp.expect_error($$select * from tracked_coin_symbols()$$, 'permission denied');
 select pg_temp.check(true, 'список монет всех людей из браузера не получить');
 reset role;
@@ -1170,6 +1193,26 @@ values ('aaaaaaaa-0000-0000-0000-000000000001', 'pro', 1, 'base', 'USDT', 12.432
        ('bbbbbbbb-0000-0000-0000-000000000002', 'pro', 1, 'base', 'USDT', 13.4321, '0x1111111111111111111111111111111111111111');
 select pg_temp.check(pay_record_transfer('base', 'USDT', 'tx-amb', 0, '0xfrom', '0x1111111111111111111111111111111111111111', 12.9321, null) is null, 'подходят два счёта — не угадываем, ждёт админа');
 delete from payment_invoices where network = 'base' and token = 'USDT';
+-- 0043: оплатили поздно — счёт истёк, но ждёт перевод ещё 3 дня
+delete from payment_invoices where status = 'pending';
+select pg_temp.check(not pay_watch_due() and (select count(*) from pay_watch_targets()) = 0, '0043: неоплаченных счетов нет — сети не смотрим');
+insert into payment_invoices (id, user_id, plan, months, network, token, amount, address, created_at, expires_at)
+values ('43000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'pro_plus', 1, 'bsc', 'USDT', 19.0043, '0x1111111111111111111111111111111111111111', now() - interval '6 hours', now() - interval '5 hours');
+select pg_temp.check((select count(*) from pay_watch_targets() where network = 'bsc') = 1, '0043: счёт истёк 5 часов назад — перевод ещё ищем');
+select pg_temp.check(pay_watch_due(date_trunc('hour', now()) + interval '20 minutes') and not pay_watch_due(date_trunc('hour', now()) + interval '21 minutes'), '0043: старый счёт проверяем раз в 10 минут, а не каждую');
+select pg_temp.check(pay_record_transfer('bsc', 'USDT', 'tx-late', 0, '0xfrom', '0x1111111111111111111111111111111111111111', 19.0043, null) = '43000000-0000-0000-0000-000000000001', '0043: заплатил через 5 часов — тариф включился сам');
+insert into payment_invoices (id, user_id, plan, months, network, token, amount, address, created_at, expires_at)
+values ('43000000-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000001', 'pro_plus', 1, 'bsc', 'USDT', 19.0044, '0x1111111111111111111111111111111111111111', now() - interval '5 days', now() - interval '4 days');
+select pg_temp.check((select count(*) from pay_watch_targets()) = 0 and not pay_watch_due(date_trunc('hour', now()) + interval '20 minutes'), '0043: через 3 дня счёт больше не ждём');
+select pg_temp.check(pay_record_transfer('bsc', 'USDT', 'tx-old', 0, '0xfrom', '0x1111111111111111111111111111111111111111', 19.0044, null) is null, '0043: перевод позже 3 дней — к админу, а не сам');
+update payment_invoices set created_at = now() - interval '30 minutes', expires_at = now() + interval '30 minutes' where id = '43000000-0000-0000-0000-000000000002';
+select pg_temp.check(pay_watch_due(date_trunc('hour', now()) + interval '21 minutes'), '0043: свежий счёт — каждую минуту');
+delete from payment_invoices where status = 'pending';
+set role authenticated;
+select pg_temp.expect_error($$select pay_watch_due()$$, 'permission denied');
+select pg_temp.expect_error($$select pay_grace()$$, 'permission denied');
+select pg_temp.check(true, '0043: служебные функции оплаты из браузера не вызвать');
+reset role;
 -- гость не платит
 reset role;
 set role authenticated;

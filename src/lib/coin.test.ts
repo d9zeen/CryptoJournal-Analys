@@ -10,7 +10,12 @@ describe('baseCoin — монета из тикера пары', () => {
     ['HYPE-PERP', 'HYPE'],
     ['1000PEPEUSDT', 'PEPE'],
     ['kPEPEUSDC', 'PEPE'],
+    // так пара записана в дневнике (lib/sync/hyperliquid hlSymbol — заглавными)
+    ['KPEPEUSDC', 'PEPE'],
+    ['KBONKUSDC', 'BONK'],
     ['KAITOUSDT', 'KAITO'],
+    ['KAVAUSDC', 'KAVA'],
+    ['KASUSDC', 'KAS'],
     ['BTC_USDT', 'BTC'],
     ['XAUT', 'XAUT'],
     ['USDT', 'USDT'],

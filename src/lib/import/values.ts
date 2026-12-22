@@ -35,11 +35,12 @@ export function offsetFromHeader(header: string): number | null {
 
 /**
  * Дата/время из ячейки → ISO (UTC).
- * Понимает: 2026-11-03 14:05[:06], 2026/11/03 14:05, 03.11.2026 14:05, 11/03/2026 14:05 (м/д/г),
+ * Понимает: 2026-11-03 14:05[:06], 2026/11/03 14:05, 03.11.2026 14:05, 11/03/2026 14:05 (м/д/г или д/м/г),
  * ISO с «Z» или смещением, unix-время в секундах и миллисекундах.
  * offsetMinutes — пояс, в котором записано время без явного смещения (UTC+3 → 180).
+ * dayFirst — порядок в датах через косую черту: один на весь файл (slashDateOrder); не передали — по самой дате.
  */
-export function parseDateCell(raw: string | undefined, offsetMinutes = 0): string | null {
+export function parseDateCell(raw: string | undefined, offsetMinutes = 0, dayFirst?: boolean): string | null {
   if (!raw) return null
   const s = raw.trim()
   if (s === '') return null
@@ -68,16 +69,16 @@ export function parseDateCell(raw: string | undefined, offsetMinutes = 0): strin
   let m: RegExpExecArray | null
   // сначала время, потом дата (Bybit UTA: «12:00 2026-11-05»)
   const timeFirst = /^(\d{1,2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:\s*[AP]M)?)\s+(\S+)$/i.exec(s)
-  if (timeFirst) return parseDateCell(`${timeFirst[2]} ${timeFirst[1]}`, offsetMinutes)
+  if (timeFirst) return parseDateCell(`${timeFirst[2]} ${timeFirst[1]}`, offsetMinutes, dayFirst)
   if ((m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(.*)$/.exec(s))) {
     ;[y, mo, d, rest] = [Number(m[1]), Number(m[2]), Number(m[3]), m[4]]
   } else if ((m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})(.*)$/.exec(s))) {
     ;[d, mo, y, rest] = [Number(m[1]), Number(m[2]), Number(m[3]), m[4]]
   } else if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(.*)$/.exec(s))) {
-    // a/b/yyyy: если первое число > 12 — это день (д/м), иначе м/д (американский формат)
+    // a/b/yyyy: порядок — один на файл (dayFirst); число больше 12 месяцем быть не может
     const a = Number(m[1])
     const b = Number(m[2])
-    ;[d, mo] = a > 12 ? [a, b] : [b, a]
+    ;[d, mo] = a > 12 || (dayFirst && b <= 12) ? [a, b] : [b, a]
     y = Number(m[3])
     rest = m[4]
   } else return null
@@ -97,6 +98,58 @@ export function parseDateCell(raw: string | undefined, offsetMinutes = 0): strin
   const check = new Date(Date.UTC(y, mo - 1, d))
   if (check.getUTCDate() !== d) return null // 31.02 и т.п.
   return new Date(utc).toISOString()
+}
+
+/** Порядок в датах через косую черту; sure = false — по файлу точно не понять, человек может поправить */
+export type SlashDates = {
+  dayFirst: boolean
+  sure: boolean
+  /** дата из файла для подсказки: 03/11/2026 */
+  sample: string
+}
+
+/**
+ * 03/11/2026 — 3 ноября или 11 марта? По одной дате не понять, поэтому решаем один раз на весь файл (иначе месяцы перемешиваются):
+ *  1) где-то число больше 12 — это день;
+ *  2) при одном из порядков дата оказывается в будущем — значит, другой;
+ *  3) при одном порядке строки идут по времени, при другом — вразнобой (или заметно ровнее);
+ *  4) дни в файле меняются чаще, чем месяцы;
+ *  5) не помогло — месяц / день, как раньше.
+ * null — таких дат в файле нет.
+ */
+export function slashDateOrder(cells: readonly (string | undefined)[], now: Date = new Date()): SlashDates | null {
+  const dates: [number, number, number][] = []
+  for (const c of cells) {
+    const m = /(?:^|\s)(\d{1,2})\/(\d{1,2})\/(\d{4})(?!\d)/.exec(c ?? '')
+    if (m) dates.push([Number(m[1]), Number(m[2]), Number(m[3])])
+  }
+  if (!dates.length) return null
+  const over = (i: 0 | 1) => dates.filter((d) => d[i] > 12).length
+  const [a0, b0, y0] = dates.find(([a, b]) => a !== b) ?? dates[0]
+  const sample = `${String(a0).padStart(2, '0')}/${String(b0).padStart(2, '0')}/${y0}`
+  if (over(0) || over(1)) return { dayFirst: over(0) >= over(1), sure: true, sample }
+
+  const byDay = dates.map(([a, b, y]) => Date.UTC(y, b - 1, a))
+  const byMonth = dates.map(([a, b, y]) => Date.UTC(y, a - 1, b))
+  const limit = now.getTime() + 24 * 3600_000 // запас на часовые пояса
+  const future = (list: number[]) => list.some((t) => t > limit)
+  if (future(byDay) !== future(byMonth)) return { dayFirst: future(byMonth), sure: true, sample }
+
+  // сколько раз порядок строк нарушается (файл идёт либо от старых к новым, либо наоборот)
+  const disorder = (list: number[]) => {
+    let up = 0
+    let down = 0
+    for (let i = 1; i < list.length; i++) {
+      if (list[i] < list[i - 1]) up++
+      if (list[i] > list[i - 1]) down++
+    }
+    return Math.min(up, down)
+  }
+  const [dd, dm] = [disorder(byDay), disorder(byMonth)]
+  if (dd !== dm && Math.min(dd, dm) * 4 <= Math.max(dd, dm)) return { dayFirst: dd < dm, sure: Math.min(dd, dm) === 0, sample }
+
+  const kinds = (i: 0 | 1) => new Set(dates.map((d) => d[i])).size
+  return { dayFirst: kinds(0) > kinds(1), sure: dates.every(([a, b]) => a === b), sample }
 }
 
 /** Короткий стабильный хэш строки (FNV-1a 32 бита ×2) — для id строк без Order ID. */

@@ -6,7 +6,7 @@
  * - часы и дни недели — по времени входа в часовом поясе пользователя;
  * - кривая капитала и PnL по дням — по времени выхода.
  */
-import { capitalFn, type CashFlow } from './cashflow'
+import { capitalPath, type CashFlow } from './cashflow'
 import type { Side } from './trade'
 import { zonedParts } from '@/lib/tz'
 
@@ -61,6 +61,8 @@ export type Summary = {
   /** 0…1, null — нет закрытых сделок */
   winrate: number | null
   totalPnl: number
+  /** PnL к депозиту (доля): каждая сделка — к депозиту на её момент (0040); null — депозита нет */
+  pnlPct: number | null
   avgWin: number | null
   avgLoss: number | null
   /** Σ прибылей / |Σ убытков|; Infinity — убытков нет; null — нет ни прибылей, ни убытков */
@@ -78,7 +80,8 @@ export type Summary = {
   maxDrawdownPct: number | null
 }
 
-export function summarize(closed: ClosedTrade[], startingBalance?: number | null, flows: readonly CashFlow[] = []): Summary {
+/** earnedBefore — заработано до первой из этих сделок (просадка в % — от денег на счёте); null — ещё не знаем, просадка без процента */
+export function summarize(closed: ClosedTrade[], startingBalance?: number | null, flows: readonly CashFlow[] = [], earnedBefore: number | null = 0): Summary {
   let grossWin = 0
   let grossLoss = 0
   let total = 0
@@ -106,7 +109,8 @@ export function summarize(closed: ClosedTrade[], startingBalance?: number | null
     worst = worst === null ? t.pnl : Math.min(worst, t.pnl)
   }
   const n = closed.length
-  const dd = drawdown(closed, startingBalance, flows)
+  const dd = drawdown(closed, startingBalance, flows, earnedBefore)
+  const path = capitalPath(closed, startingBalance, flows, earnedBefore ?? 0)
   return {
     closed: n,
     wins,
@@ -114,6 +118,7 @@ export function summarize(closed: ClosedTrade[], startingBalance?: number | null
     breakeven: n - wins - losses,
     winrate: n ? wins / n : null,
     totalPnl: total,
+    pnlPct: path ? closed.reduce((sum, t, i) => sum + t.pnl / path[i].base, 0) : null,
     avgWin: wins ? grossWin / wins : null,
     avgLoss: losses ? grossLoss / losses : null,
     profitFactor: grossLoss < 0 ? grossWin / -grossLoss : grossWin > 0 ? Infinity : null,
@@ -128,42 +133,67 @@ export function summarize(closed: ClosedTrade[], startingBalance?: number | null
 }
 
 /**
- * Наибольшее падение от пика накопленного PnL. Отсчёт пика — с нуля (до первой сделки).
- * В % — от капитала на пике: стартовый депозит + пополнения − выводы к моменту пика (0040) + PnL до пика.
- * Сами выводы просадкой не считаются: кривая — только по PnL.
+ * Наибольшее падение от пика. В $ — по накопленному PnL, отсчёт с нуля (до первой сделки).
+ * В % — от денег на счёте в пик: депозит + заработанное, в том числе до этого периода (earnedBefore; null — ещё не знаем, процента нет).
+ * Пополнения и выводы просадкой не считаются и пик не двигают: перемножаем доходность каждой сделки (сколько стало / сколько было),
+ * поэтому больше 100 % не бывает — раньше после пополнения и у месяца с прошлой прибылью выходило 200 %.
  */
-export function drawdown(closed: ClosedTrade[], startingBalance?: number | null, flows: readonly CashFlow[] = []): { usd: number; pct: number | null } {
-  const base = capitalFn(startingBalance, flows)
+export function drawdown(
+  closed: ClosedTrade[],
+  startingBalance?: number | null,
+  flows: readonly CashFlow[] = [],
+  earnedBefore: number | null = 0,
+): { usd: number; pct: number | null } {
   let cum = 0
   let peak = 0
-  let peakAt: string | null = closed[0]?.exit_at ?? null
   let usd = 0
-  let pct = 0
   for (const t of closed) {
     cum += t.pnl
-    if (cum > peak) {
-      peak = cum
-      peakAt = t.exit_at
-    }
+    peak = Math.max(peak, cum)
     usd = Math.max(usd, peak - cum)
-    if (base !== null) {
-      const peakEquity = (base(peakAt) ?? 0) + peak
-      if (peakEquity > 0) pct = Math.max(pct, (peak - cum) / peakEquity)
-    }
   }
-  return { usd, pct: base === null ? null : pct }
+  const path = earnedBefore === null ? null : capitalPath(closed, startingBalance, flows, earnedBefore)
+  if (!path) return { usd, pct: null }
+  let index = 1
+  let top = 1
+  let pct = 0
+  closed.forEach((t, i) => {
+    const { equity } = path[i]
+    if (equity > 0) index *= Math.max(0, (equity + t.pnl) / equity)
+    top = Math.max(top, index)
+    pct = Math.max(pct, 1 - index / top)
+  })
+  return { usd, pct }
 }
 
 /** Точка кривой: n — номер сделки (0 — старт), at — время закрытия, symbol / id — для подсказки и перехода к сделке */
-export type EquityPoint = { n: number; at: string | null; pnl: number; cum: number; symbol?: string; id?: string }
+export type EquityPoint = {
+  n: number
+  at: string | null
+  pnl: number
+  cum: number
+  /** то же в % к депозиту на момент каждой сделки (нет депозита — нет полей) */
+  pnlPct?: number
+  cumPct?: number
+  symbol?: string
+  id?: string
+}
 
-/** Кривая накопленного PnL: точка 0 — старт, далее по сделке на точку. */
-export function equityCurve(closed: ClosedTrade[]): EquityPoint[] {
-  const points: EquityPoint[] = [{ n: 0, at: null, pnl: 0, cum: 0 }]
+/**
+ * Кривая накопленного PnL: точка 0 — старт, далее по сделке на точку.
+ * В % — каждая сделка к депозиту на её момент, нарастающим итогом: пополнение уже набранные проценты не меняет
+ * (раньше делили весь итог на новый депозит — после пополнения кривая «падала» с +50 % до +5 %, хотя убытка не было).
+ */
+export function equityCurve(closed: ClosedTrade[], startingBalance?: number | null, flows: readonly CashFlow[] = [], earnedBefore = 0): EquityPoint[] {
+  const path = capitalPath(closed, startingBalance, flows, earnedBefore)
+  const points: EquityPoint[] = [{ n: 0, at: null, pnl: 0, cum: 0, ...(path && { pnlPct: 0, cumPct: 0 }) }]
   let cum = 0
+  let cumPct = 0
   closed.forEach((t, i) => {
     cum += t.pnl
-    points.push({ n: i + 1, at: t.exit_at, pnl: t.pnl, cum, symbol: t.symbol, id: t.id })
+    const pnlPct = path ? (t.pnl / path[i].base) * 100 : 0
+    cumPct += pnlPct
+    points.push({ n: i + 1, at: t.exit_at, pnl: t.pnl, cum, ...(path && { pnlPct, cumPct }), symbol: t.symbol, id: t.id })
   })
   return points
 }

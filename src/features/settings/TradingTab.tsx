@@ -23,6 +23,7 @@ import { dailyLossLimitUsd, defaultFeeRatePct, defaultFeeUsd, maxLossPerTradeUsd
 import type { Profile } from '@/types/db'
 import { Block, GRID, TWO } from './parts'
 import { CashFlows } from './CashFlows'
+import { useCapitalNow } from './cashflowApi'
 
 type Kind = 'maker' | 'taker'
 type Form = {
@@ -71,6 +72,7 @@ export function TradingTab() {
   const s = t.settings.trading
   const { data: profile } = useProfile()
   const update = useUpdateProfile()
+  const capitalNow = useCapitalNow()
   const [form, setForm] = useState<Form | null>(null)
   const [errors, setErrors] = useState<Errors>({})
   const [status, setStatus] = useState<Status>(null)
@@ -91,7 +93,8 @@ export function TradingTab() {
 
   // живой пересчёт по тому, что сейчас в полях
   const num = (v: string) => (v.trim() === '' ? null : parseDecimal(v))
-  const deposit = num(form.deposit)
+  // депозит — с пополнениями и выводами, как считают лимит и правила (иначе подсказка обещала 30 $ при настоящих 300 $)
+  const deposit = capitalNow(num(form.deposit))
   const live: Profile = {
     ...profile,
     starting_balance: deposit,

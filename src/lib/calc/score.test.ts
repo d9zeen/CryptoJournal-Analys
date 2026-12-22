@@ -19,6 +19,7 @@ const base: Summary = {
   worst: -200,
   maxDrawdown: 400,
   maxDrawdownPct: null,
+  pnlPct: null,
 }
 const day = (date: string, pnl: number): DayPnl => ({ date, pnl, count: 1 })
 const days = [day('2026-11-01', 400), day('2026-11-02', 300), day('2026-11-03', -100), day('2026-11-04', 500), day('2026-11-05', -100)]

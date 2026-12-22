@@ -515,6 +515,8 @@ function feeCoinOf(feeCell, coinCell) {
 	const m = /([A-Za-z]{2,10})\s*$/.exec(feeCell ?? "");
 	return m ? m[1].toUpperCase() : null;
 }
+/** Комиссия — самой монетой пары (BTC у BTCUSDT)? */
+const isBaseCoin = (coin, symbol) => Boolean(coin) && !USD_COINS.has(coin) && symbol.startsWith(coin);
 /**
 * Комиссия → USD. Валюта-доллар — как есть; базовая монета пары (BTC у BTCUSDT, BTC у BTCUSD) — × цену;
 * посторонняя монета (BNB и т.п.) — перевести нельзя: null.
@@ -523,7 +525,7 @@ function feeToUsd(amount, coin, symbol, price, market) {
 	const a = Math.abs(amount);
 	if (!coin) return market === "inverse" ? a * price : a;
 	if (USD_COINS.has(coin)) return a;
-	if (symbol.startsWith(coin)) return a * price;
+	if (isBaseCoin(coin, symbol)) return a * price;
 	return null;
 }
 
@@ -557,11 +559,12 @@ function offsetFromHeader(header) {
 }
 /**
 * Дата/время из ячейки → ISO (UTC).
-* Понимает: 2026-11-03 14:05[:06], 2026/11/03 14:05, 03.11.2026 14:05, 11/03/2026 14:05 (м/д/г),
+* Понимает: 2026-11-03 14:05[:06], 2026/11/03 14:05, 03.11.2026 14:05, 11/03/2026 14:05 (м/д/г или д/м/г),
 * ISO с «Z» или смещением, unix-время в секундах и миллисекундах.
 * offsetMinutes — пояс, в котором записано время без явного смещения (UTC+3 → 180).
+* dayFirst — порядок в датах через косую черту: один на весь файл (slashDateOrder); не передали — по самой дате.
 */
-function parseDateCell(raw, offsetMinutes = 0) {
+function parseDateCell(raw, offsetMinutes = 0, dayFirst) {
 	if (!raw) return null;
 	const s = raw.trim();
 	if (s === "") return null;
@@ -583,7 +586,7 @@ function parseDateCell(raw, offsetMinutes = 0) {
 	let rest;
 	let m;
 	const timeFirst = /^(\d{1,2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:\s*[AP]M)?)\s+(\S+)$/i.exec(s);
-	if (timeFirst) return parseDateCell(`${timeFirst[2]} ${timeFirst[1]}`, offsetMinutes);
+	if (timeFirst) return parseDateCell(`${timeFirst[2]} ${timeFirst[1]}`, offsetMinutes, dayFirst);
 	if (m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(.*)$/.exec(s)) [y, mo, d, rest] = [
 		Number(m[1]),
 		Number(m[2]),
@@ -599,7 +602,7 @@ function parseDateCell(raw, offsetMinutes = 0) {
 	else if (m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(.*)$/.exec(s)) {
 		const a = Number(m[1]);
 		const b = Number(m[2]);
-		[d, mo] = a > 12 ? [a, b] : [b, a];
+		[d, mo] = a > 12 || dayFirst && b <= 12 ? [a, b] : [b, a];
 		y = Number(m[3]);
 		rest = m[4];
 	} else return null;
@@ -616,6 +619,65 @@ function parseDateCell(raw, offsetMinutes = 0) {
 	const utc = Date.UTC(y, mo - 1, d, hh, mm, ss, msec) - offsetMinutes * 6e4;
 	if (new Date(Date.UTC(y, mo - 1, d)).getUTCDate() !== d) return null;
 	return new Date(utc).toISOString();
+}
+/**
+* 03/11/2026 — 3 ноября или 11 марта? По одной дате не понять, поэтому решаем один раз на весь файл (иначе месяцы перемешиваются):
+*  1) где-то число больше 12 — это день;
+*  2) при одном из порядков дата оказывается в будущем — значит, другой;
+*  3) при одном порядке строки идут по времени, при другом — вразнобой (или заметно ровнее);
+*  4) дни в файле меняются чаще, чем месяцы;
+*  5) не помогло — месяц / день, как раньше.
+* null — таких дат в файле нет.
+*/
+function slashDateOrder(cells, now = /* @__PURE__ */ new Date()) {
+	const dates = [];
+	for (const c of cells) {
+		const m = /(?:^|\s)(\d{1,2})\/(\d{1,2})\/(\d{4})(?!\d)/.exec(c ?? "");
+		if (m) dates.push([
+			Number(m[1]),
+			Number(m[2]),
+			Number(m[3])
+		]);
+	}
+	if (!dates.length) return null;
+	const over = (i) => dates.filter((d) => d[i] > 12).length;
+	const [a0, b0, y0] = dates.find(([a, b]) => a !== b) ?? dates[0];
+	const sample = `${String(a0).padStart(2, "0")}/${String(b0).padStart(2, "0")}/${y0}`;
+	if (over(0) || over(1)) return {
+		dayFirst: over(0) >= over(1),
+		sure: true,
+		sample
+	};
+	const byDay = dates.map(([a, b, y]) => Date.UTC(y, b - 1, a));
+	const byMonth = dates.map(([a, b, y]) => Date.UTC(y, a - 1, b));
+	const limit = now.getTime() + 864e5;
+	const future = (list) => list.some((t) => t > limit);
+	if (future(byDay) !== future(byMonth)) return {
+		dayFirst: future(byMonth),
+		sure: true,
+		sample
+	};
+	const disorder = (list) => {
+		let up = 0;
+		let down = 0;
+		for (let i = 1; i < list.length; i++) {
+			if (list[i] < list[i - 1]) up++;
+			if (list[i] > list[i - 1]) down++;
+		}
+		return Math.min(up, down);
+	};
+	const [dd, dm] = [disorder(byDay), disorder(byMonth)];
+	if (dd !== dm && Math.min(dd, dm) * 4 <= Math.max(dd, dm)) return {
+		dayFirst: dd < dm,
+		sure: Math.min(dd, dm) === 0,
+		sample
+	};
+	const kinds = (i) => new Set(dates.map((d) => d[i])).size;
+	return {
+		dayFirst: kinds(0) > kinds(1),
+		sure: dates.every(([a, b]) => a === b),
+		sample
+	};
 }
 /** Короткий стабильный хэш строки (FNV-1a 32 бита ×2) — для id строк без Order ID. */
 function stableHash(s) {
@@ -647,8 +709,11 @@ function prepareImport(source, parser, overrides = {}) {
 	const utcOffsetMinutes = overrides.utcOffsetMinutes ?? fromHeader ?? 0;
 	const missing = parser.missing(mapping);
 	const mode = parser.mode(mapping);
+	const timeCells = (i) => i >= 0 ? table.rows.map((r) => r[i]) : [];
+	const slashDates = slashDateOrder(timeCells(timeCol)) ?? slashDateOrder(timeCells(mapping.openTime ?? -1));
 	const base = {
 		utcOffsetMinutes,
+		dayFirst: overrides.dayFirst ?? slashDates?.dayFirst,
 		market: overrides.market ?? "auto"
 	};
 	let rows = missing.length ? [] : parser.parse(table, mapping, base);
@@ -700,6 +765,7 @@ function prepareImport(source, parser, overrides = {}) {
 		mapping,
 		utcOffsetMinutes,
 		offsetDetected: fromHeader !== null,
+		slashDates,
 		missing,
 		mode,
 		rows,
@@ -1724,7 +1790,7 @@ function sideFromPnl(grossLong, pnl, fees) {
 	if (pnl === null || grossLong === 0) return null;
 	return Math.abs(grossLong - fees - pnl) <= Math.abs(-grossLong - fees - pnl) ? "long" : "short";
 }
-function parsePositions(table, mapping, { utcOffsetMinutes, market: marketChoice }, exchange, sideMeaning) {
+function parsePositions(table, mapping, { utcOffsetMinutes, dayFirst, market: marketChoice }, exchange, sideMeaning) {
 	const seen = /* @__PURE__ */ new Map();
 	const has = (f) => mapping[f] >= 0;
 	const byRecord = has("rowType") && normalizeHeader(table.headers[mapping.rowType]) === "recordtype";
@@ -1767,11 +1833,11 @@ function parsePositions(table, mapping, { utcOffsetMinutes, market: marketChoice
 		}), pnlForSide === null ? null : pnlForSide * coinToUsd, feesRaw * coinToUsd);
 		if (!side) return fail("side", cell("side"));
 		if (market === "spot" && side === "short") return fail("side");
-		const exitAt = parseDateCell(cell("closeTime"), utcOffsetMinutes);
+		const exitAt = parseDateCell(cell("closeTime"), utcOffsetMinutes, dayFirst);
 		if (!exitAt) return fail("time");
 		let entryAt = exitAt;
 		if (has("openTime")) {
-			const parsed = parseDateCell(cell("openTime"), utcOffsetMinutes);
+			const parsed = parseDateCell(cell("openTime"), utcOffsetMinutes, dayFirst);
 			if (!parsed) return fail("time");
 			entryAt = parsed;
 		} else warnings.push("noEntryTime");
@@ -1867,6 +1933,11 @@ function parsePositions(table, mapping, { utcOffsetMinutes, market: marketChoice
 */
 const EPS$1 = 1e-9;
 /**
+* Спот: хвост, который не продать, — комиссия монетой и округление до шага биржи (0,001 BTC − 0,1 % = 0,000999, продаётся 0,00099).
+* Такая покупка — уже закрытая сделка: не больше 0,2 % купленного или дешевле 5 $ (минимальный ордер бирж) и не больше 5 %.
+*/
+const isDust = (left, total, price) => left <= total * .002 || left * price < 5 && left <= total * .05;
+/**
 * Long / Short без PnL и без «открытие / закрытие»: какие исполнения закрывают позицию?
 * Перебираем варианты (лучевой поиск) и берём тот, где позиция чаще всего возвращается ровно в ноль:
 * случайно объёмы в ноль не сходятся, поэтому это надёжный признак настоящих закрытий.
@@ -1930,7 +2001,7 @@ function guessCloses(fills, keyOf) {
 	}
 	return closes;
 }
-function parseFills(table, mapping, { utcOffsetMinutes, market: marketChoice, sideFallback }, exchange) {
+function parseFills(table, mapping, { utcOffsetMinutes, dayFirst, market: marketChoice, sideFallback }, exchange) {
 	const has = (f) => mapping[f] >= 0;
 	const out = [];
 	const fills = [];
@@ -1950,7 +2021,7 @@ function parseFills(table, mapping, { utcOffsetMinutes, market: marketChoice, si
 		const symbol = normalizeSymbol(cell("symbol"));
 		if (!symbol) return fail("symbol");
 		if (/fund|фандинг|资金/i.test(cell("rowType") ?? "")) {
-			const at = parseDateCell(cell("closeTime"), utcOffsetMinutes);
+			const at = parseDateCell(cell("closeTime"), utcOffsetMinutes, dayFirst);
 			const amount = n("fee") ?? n("funding");
 			if (at && amount !== null) fundings.push({
 				line,
@@ -1977,18 +2048,23 @@ function parseFills(table, mapping, { utcOffsetMinutes, market: marketChoice, si
 		}
 		const qty = Math.abs(qtyRaw ?? (value !== null ? market === "inverse" ? value : value / price : 0));
 		if (!(qty > 0)) return fail("size");
-		const at = parseDateCell(cell("closeTime"), utcOffsetMinutes);
+		const at = parseDateCell(cell("closeTime"), utcOffsetMinutes, dayFirst);
 		if (!at) return fail("time");
 		let fee = 0;
 		let feeUnknown = false;
+		let feeCoins = 0;
 		if (has("fee")) {
-			const usd = feeToUsd(n("fee") ?? 0, feeCoinOf(cell("fee"), cell("feeCoin")), symbol, price, market);
+			const amount = Math.abs(n("fee") ?? 0);
+			const coin = feeCoinOf(cell("fee"), cell("feeCoin"));
+			const usd = feeToUsd(amount, coin, symbol, price, market);
 			if (usd === null) feeUnknown = true;
 			else fee = usd;
+			if (market === "spot" && sign === 1 && isBaseCoin(coin, symbol) && amount < qty * .05) feeCoins = amount;
 		}
 		const pnlRaw = n("pnl");
 		const pnl = pnlRaw === null ? null : market === "inverse" ? pnlRaw * price : pnlRaw;
 		const key = (cell("orderId") ?? "").trim() || `${price}|${qty}`;
+		const closing = /clos|закр|平/i.test(`${cell("side") ?? ""} ${cell("sideHint") ?? ""}`);
 		fills.push({
 			line,
 			symbol,
@@ -1999,7 +2075,9 @@ function parseFills(table, mapping, { utcOffsetMinutes, market: marketChoice, si
 			at,
 			fee,
 			feeUnknown,
+			feeCoins,
 			pnl,
+			closing,
 			posDir,
 			key
 		});
@@ -2016,7 +2094,8 @@ function parseFills(table, mapping, { utcOffsetMinutes, market: marketChoice, si
 		symbol: f.symbol,
 		market: f.market,
 		sign: f.sign,
-		open: qty,
+		open: qty - f.feeCoins,
+		openCost: (qty - f.feeCoins) * f.price,
 		entryQty: qty,
 		entryNotional: qty * f.price,
 		entryCoins: qty / f.price,
@@ -2110,10 +2189,21 @@ function parseFills(table, mapping, { utcOffsetMinutes, market: marketChoice, si
 			}
 		}
 	};
+	const closesOlder = (f, p) => {
+		if (f.closing) return true;
+		if (!realized(f) || f.market !== "linear") return false;
+		const expected = p.sign * (f.price * p.open - p.openCost);
+		return Math.abs(f.pnl - expected) > p.fee + f.fee + .005 * f.price * p.open;
+	};
 	for (const f of fills) {
 		applyFunding(f.at);
 		const k = posKey(f);
-		const p = open.get(k);
+		let p = open.get(k);
+		if (p && p.market === "spot" && p.exitQty > 0 && f.sign === p.sign && isDust(p.open, p.entryQty, f.price)) {
+			emit(p);
+			open.delete(k);
+			p = void 0;
+		}
 		if (f.posDir) {
 			const closing = isClose(f, p);
 			if (!p && byPnl && realized(f)) {
@@ -2130,6 +2220,15 @@ function parseFills(table, mapping, { utcOffsetMinutes, market: marketChoice, si
 			if (closing && p && f.qty > p.open) f.qty = p.open;
 		}
 		if (!p) {
+			if (!f.posDir && f.market !== "spot" && (f.closing || realized(f))) {
+				out.push({
+					line: f.line,
+					trade: null,
+					error: "closeNoOpen",
+					warnings: []
+				});
+				continue;
+			}
 			if (f.market === "spot" && f.sign === -1) {
 				out.push({
 					line: f.line,
@@ -2146,7 +2245,8 @@ function parseFills(table, mapping, { utcOffsetMinutes, market: marketChoice, si
 		p.lastLine = Math.max(p.lastLine, f.line);
 		p.feeUnknown ||= f.feeUnknown;
 		if (f.sign === p.sign) {
-			p.open += f.qty;
+			p.open += f.qty - f.feeCoins;
+			p.openCost += (f.qty - f.feeCoins) * f.price;
 			p.entryQty += f.qty;
 			p.entryNotional += f.qty * f.price;
 			p.entryCoins += f.qty / f.price;
@@ -2154,14 +2254,16 @@ function parseFills(table, mapping, { utcOffsetMinutes, market: marketChoice, si
 			continue;
 		}
 		const close = Math.min(f.qty, p.open);
-		const part = close / f.qty;
+		const part = f.market === "spot" && isDust(f.qty - close, f.qty, f.price) ? 1 : close / f.qty;
+		const older = !f.posDir && f.market !== "spot" && f.qty - close > EPS$1 * f.qty && closesOlder(f, p);
+		p.openCost *= 1 - close / p.open;
 		p.open -= close;
 		p.exitQty += close;
 		p.exitNotional += close * f.price;
 		p.exitCoins += close / f.price;
 		p.fee += f.fee * part;
 		if (f.pnl !== null) {
-			p.pnl += f.pnl;
+			p.pnl += older ? f.pnl * part : f.pnl;
 			p.pnlSeen = true;
 		}
 		p.exitAt = f.at;
@@ -2170,10 +2272,17 @@ function parseFills(table, mapping, { utcOffsetMinutes, market: marketChoice, si
 			open.delete(k);
 			const rest = f.qty - close;
 			if (rest > EPS$1 * f.qty) {
-				if (f.market === "spot") out.push({
+				if (f.market === "spot") {
+					if (part < 1) out.push({
+						line: f.line,
+						trade: null,
+						error: "spotNoBuy",
+						warnings: []
+					});
+				} else if (older) out.push({
 					line: f.line,
 					trade: null,
-					error: "spotNoBuy",
+					error: "closeNoOpen",
 					warnings: []
 				});
 				else open.set(k, start(f, rest, f.fee * (1 - part)));
@@ -2181,7 +2290,8 @@ function parseFills(table, mapping, { utcOffsetMinutes, market: marketChoice, si
 		}
 	}
 	applyFunding(null);
-	for (const p of open.values()) out.push({
+	for (const p of open.values()) if (p.market === "spot" && p.exitQty > 0 && isDust(p.open, p.entryQty, p.exitNotional / p.exitQty)) emit(p);
+	else out.push({
 		line: p.firstLine,
 		lineTo: p.lastLine,
 		trade: null,

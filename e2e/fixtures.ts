@@ -154,7 +154,10 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
     if (path === '/auth/v1/resend' || path === '/auth/v1/recover') return json({})
     if (path === '/auth/v1/factors' && method === 'POST')
       return json({ id: 'f-new', type: 'totp', friendly_name: 'x', totp: { qr_code: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>', secret: 'JBSWY3DPEHPK3PXP', uri: 'otpauth://totp/x' } })
-    if (path === '/auth/v1/logout') return route.fulfill({ status: 204 })
+    if (path === '/auth/v1/logout') {
+      ;(db.authCalls ??= []).push({ path: path + url.search, body: null })
+      return route.fulfill({ status: 204 })
+    }
     // комиссия к старым сделкам (0039): подходят сделки без комиссии; p_dry — только посчитать
     if (path.endsWith('/rpc/apply_default_fees')) {
       const dry = (body() as { p_dry?: boolean }).p_dry !== false
@@ -162,6 +165,10 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       const fit = db.trades.filter((t) => Number(t.fee) === 0 && t.exit_at)
       if (!dry) for (const t of fit) Object.assign(t, { fee: 1, pnl: Number(t.pnl) - 1 })
       return json(fit.length)
+    }
+    if (path.endsWith('/rpc/pnl_before')) {
+      const at = (body() as { p_at: string | null }).p_at
+      return json(db.trades.filter((t) => t.exit_at && (!at || String(t.exit_at) < at)).reduce((s, t) => s + Number(t.pnl ?? 0), 0))
     }
     if (path.endsWith('/rpc/get_my_usage')) return json({ ...db.usage, month: '2026-11-01' })
     if (path.endsWith('/rpc/is_admin')) return json(Boolean(db.isAdmin && !db.guest))
@@ -391,6 +398,9 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       return json(rows.map((r, i) => ({ ...r, user_id: UID, sort_order: i, created_at: '' })))
     }
     if (path === '/rest/v1/trades') {
+      // связи с тегами своих групп нет (0041 не применена) — настоящий Supabase отвечает так на весь запрос
+      if (db.tagGroups === null && (url.searchParams.get('select') ?? '').includes('trade_group_tags'))
+        return json({ code: 'PGRST200', message: "Could not find a relationship between 'trades' and 'trade_group_tags' in the schema cache" }, 400)
       if (method === 'GET' || method === 'HEAD') {
         // проверка дублей при импорте и синхронизации: какие из этих номеров уже записаны
         const known = url.searchParams.get('external_id')

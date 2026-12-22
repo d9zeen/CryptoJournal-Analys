@@ -1,10 +1,10 @@
 /** Пополнения и выводы (0040): список, добавить, удалить; капитал для процентов и риска «% от депозита» */
-import { useMemo } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useMemo } from 'react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useProfile } from '@/features/settings/api'
-import { capitalAt, type CashFlow } from '@/lib/calc/cashflow'
+import { capitalAt, flowTotals, type CashFlow } from '@/lib/calc/cashflow'
 import type { CashFlowRow, Profile } from '@/types/db'
 
 /** Наибольшая длина заметки (то же — check в базе) */
@@ -34,13 +34,54 @@ export function useFlows(): CashFlow[] {
 }
 
 /**
+ * Заработано по дневнику до момента before (null — до сих пор), $: закрытые сделки, считает база (pnl_before, 0043) — не грузим все сделки ради одной суммы.
+ * Функции ещё нет (миграция не применена) — 0, как раньше. Ключ начинается с 'trades': поменялись сделки — пересчитается.
+ */
+export function useEarned(before: string | null, enabled = true) {
+  const { user } = useAuth()
+  return useQuery({
+    queryKey: ['trades', user?.id, 'earned', before],
+    enabled: Boolean(user) && enabled,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('pnl_before', { p_at: before })
+      if (error) {
+        if (error.code === 'PGRST202' || error.code === '42883') return 0
+        throw error
+      }
+      return Number(data ?? 0)
+    },
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Заработано к этому моменту — нужно, только если были выводы (вывод прибыли депозит не уменьшает); пока грузится — считаем, что выводили прибыль */
+function useEarnedNow(flows: readonly CashFlow[]): number {
+  const { data } = useEarned(null, flows.some((f) => f.amount < 0))
+  return data ?? Infinity
+}
+
+/** Депозит сейчас от стартового: + пополнения − выводы (кроме выводов прибыли). Стартовый — аргументом: в настройках он ещё не сохранён */
+export function useCapitalNow(): (start: number | null) => number | null {
+  const flows = useFlows()
+  const earned = useEarnedNow(flows)
+  return useCallback((start) => (flows.length ? capitalAt(start, flows, null, earned) : start), [flows, earned])
+}
+
+/** Итоги пополнений и выводов для «Настройки → Торговля → Счёт» */
+export function useFlowTotals(start: number | null) {
+  const flows = useFlows()
+  const earned = useEarnedNow(flows)
+  return useMemo(() => flowTotals(start, flows, earned), [start, flows, earned])
+}
+
+/**
  * Профиль, в котором «депозит» для процентов уже с пополнениями и выводами: риск «% от депозита», дневной лимит и правила
- * считаются от денег на счёте сейчас (стартовый + пополнения − выводы)
+ * считаются от депозита сейчас
  */
 export function useCapitalProfile(): Profile | undefined {
   const { data: profile } = useProfile()
-  const flows = useFlows()
-  return useMemo(() => (profile && flows.length ? { ...profile, starting_balance: capitalAt(profile.starting_balance, flows) } : profile), [profile, flows])
+  const capital = useCapitalNow()
+  return useMemo(() => profile && { ...profile, starting_balance: capital(profile.starting_balance) }, [profile, capital])
 }
 
 export function useAddCashFlow() {

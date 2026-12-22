@@ -433,3 +433,12 @@ test('настройки: на 2560 каждая вкладка — на оди�
     }
   }
 })
+
+test('«Выйти» — только на этом устройстве, «Выйти везде» — на всех', async ({ page, db }, info) => {
+  test.skip(info.project.name !== 'desktop', 'кнопка «Выйти» в верхней полосе — от 768px')
+  await fakeSupabase(page, db)
+  await page.goto('dashboard')
+  await page.locator('[data-shot="topnav"]').getByRole('button', { name: 'Выйти' }).click()
+  await expect(page).not.toHaveURL(/dashboard/)
+  expect((db.authCalls ?? []).filter((c) => c.path.startsWith('/auth/v1/logout')).map((c) => c.path)).toEqual(['/auth/v1/logout?scope=local'])
+})
