@@ -10,16 +10,16 @@
   if (!dark) document.documentElement.dataset.theme = 'light'
   // оттенок режима (04.12.2026; ключи и значения — как VARIANTS в src/lib/theme.ts, фоны — --color-bg из theme.css)
   var BG = dark
-    ? { graphite: '#17181b', blue: '#0e1016', black: '#000000', cobalt: '#101113', ink: '#0c0c0b', honey: '#12110f' }
-    : { warm: '#efe9dc', white: '#f5f7fb', sage: '#e9ece6', cobalt: '#f2f4f7', ink: '#f6f6f5', honey: '#f5f4f2' }
-  var variant = dark ? 'graphite' : 'warm'
+    ? { blue: '#0e1016', cobalt: '#101113', ink: '#0c0c0b', honey: '#12110f' }
+    : { warm: '#efe9dc', cobalt: '#f2f4f7', ink: '#f6f6f5', honey: '#f5f4f2' }
+  var variant = dark ? 'blue' : 'warm'
   try {
     var v = localStorage.getItem(dark ? 'cj-theme-dark' : 'cj-theme-light')
     if (v && Object.prototype.hasOwnProperty.call(BG, v)) variant = v
   } catch (e) {
     // хранилище недоступно — основной оттенок
   }
-  if (variant !== 'warm' && variant !== 'graphite') document.documentElement.dataset.variant = variant
+  if (variant !== 'warm' && variant !== 'blue') document.documentElement.dataset.variant = variant
   var m = document.querySelector('meta[name="theme-color"]')
   if (m) m.setAttribute('content', BG[variant])
 })()

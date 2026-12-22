@@ -84,7 +84,7 @@ test('карта тарифа: в светлой теме белая, в тём�
   await fakeSupabase(page, db)
   await page.goto('settings#account')
   const bg = () => page.locator('[data-plan-pass="paid"]').evaluate((el) => getComputedStyle(el).backgroundColor)
-  for (const [theme, want] of [['light', 'rgb(255, 255, 255)'], ['dark', 'rgb(20, 20, 24)']] as const) {
+  for (const [theme, want] of [['light', 'rgb(255, 255, 255)'], ['dark', 'rgb(11, 13, 18)']] as const) {
     await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme)
     expect(await bg()).toBe(want)
   }
