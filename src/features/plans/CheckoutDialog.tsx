@@ -2,10 +2,11 @@
  * Окно «Купить» (вкладка «Подписка», 01.12.2026): тариф, срок (можно поменять тут же), в месяц, экономия и сумма к оплате (прокручивается при смене срока).
  * Оплата (0029): владелец включил оплату и указал кошельки — ниже «Чем платишь» (features/pay/PayFlow PayMethods), «Перейти к оплате» → create_invoice
  * → в этом же окне точная сумма с хвостом, адрес, QR, ожидание → «Оплачено!» (InvoiceView). Оплата не включена — кнопка неактивна и «скоро».
+ * Действует Pro, покупают Pro Plus — строка «Остаток Pro: +15 дней» и пояснение (0044: остаток не сгорает); обратно — предупреждение, что остаток пропадёт (lib/plans planSwitch).
  * <dialog>, как ConfirmDialog: Esc и клик вне окна закрывают.
  */
 import { useEffect, useId, useRef, useState } from 'react'
-import { useT } from '@/i18n'
+import { fmt, plural, useT } from '@/i18n'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { availableMethods, fetchOpenInvoice, useCreateInvoice, usePaySettings } from '@/features/pay/api'
 import { Link } from 'react-router'
@@ -15,15 +16,18 @@ import { dbErrorMessage } from '@/lib/errors'
 import { Button } from '@/components/ui/Button'
 import { RollNumber } from '@/components/RollNumber'
 import { formatPlanPrice } from '@/lib/format'
-import { periodMonthly, periodSaving, periodTotal, type Months, type PlanInfo } from '@/lib/plans'
+import { periodMonthly, periodSaving, periodTotal, planSwitch, type Months, type PlanInfo, type PlanTerm } from '@/lib/plans'
 import { PeriodSwitch } from './PeriodSwitch'
 
 export function CheckoutDialog({
   order,
+  term,
   onMonths,
   onClose,
 }: {
   order: { plan: PlanInfo; months: Months } | null
+  /** срок нынешнего тарифа — что станет с остатком */
+  term: PlanTerm | null
   onMonths: (m: Months) => void
   onClose: () => void
 }) {
@@ -71,6 +75,9 @@ export function CheckoutDialog({
       setError(dbErrorMessage(e, t))
     }
   }
+  // «15 дней» не разрываем переносом строки
+  const days = (n: number) => plural(n, p.daysN).replace(' ', '\u00a0')
+  const change = order ? planSwitch(term, order.plan.id) : null
   const save = order ? periodSaving(order.plan, order.months) : 0
   return (
     <dialog
@@ -115,6 +122,14 @@ export function CheckoutDialog({
                 </dd>
               </>
             )}
+            {change?.kind === 'credit' && (
+              <>
+                <dt className="text-muted">{c.leftover}</dt>
+                <dd data-pay-credit className="num font-semibold text-accent">
+                  +{days(change.days)}
+                </dd>
+              </>
+            )}
           </dl>
           <div className="mt-4 flex items-baseline justify-between border-t border-border pt-4">
             <span className="font-semibold">{c.total}</span>
@@ -140,7 +155,13 @@ export function CheckoutDialog({
               <Button className="mt-3 w-full" onClick={() => void onPay()} loading={create.isPending}>
                 {c.pay}
               </Button>
-              <p className="mt-2 text-center text-xs text-muted">{t.pay.upgradeNote}</p>
+              <p data-pay-switch={change?.kind ?? 'none'} className={`mt-2 text-center text-xs ${change?.kind === 'burn' ? 'font-medium text-warning' : 'text-muted'}`}>
+                {!change
+                  ? t.pay.upgradeNote
+                  : change.kind === 'credit'
+                    ? fmt(t.pay.creditNote, { left: days(change.left), days: days(change.days) })
+                    : fmt(t.pay.burnNote, { left: days(change.left) })}
+              </p>
               <p data-pay-agree className="mt-2 text-center text-xs text-muted">
                 {t.legal.agree.split(/(\{terms\}|\{refund\})/).map((part, i) =>
                   part === '{terms}' ? (
