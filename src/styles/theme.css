@@ -123,6 +123,18 @@
   --hero-down-a: 0.75;
   --hero-wick-a: 0.7;
 
+  /* краска монет в «Воронке» главной (fx/TradeFunnel) — цвета из логотипов, одни на обе темы */
+  --coin-btc: #f7931a;
+  --coin-eth: #7387f0;
+  --coin-sol: #17d6a3;
+  --coin-ton: #1fa7f0;
+  --coin-xrp: #8b9bb0;
+  --coin-doge: #d3ab3a;
+  --coin-bnb: #f0b90b;
+  --coin-sui: #5cb4ff;
+  --coin-link: #3565e8;
+  --coin-avax: #ea4547;
+
   /* бумага чека на главной (MistakeReceipts): в тёмной — светлая, как настоящая; в светлой — белее страницы */
   --color-paper: var(--color-text);
   --color-paper-ink: var(--color-bg);
