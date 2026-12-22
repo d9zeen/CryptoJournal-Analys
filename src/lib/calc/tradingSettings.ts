@@ -13,6 +13,10 @@ export type TradingSettings = {
   fee_taker: number | null
   fee_entry: 'maker' | 'taker'
   fee_exit: 'maker' | 'taker'
+  /** 0039; нет миграции — undefined */
+  breakeven_usd?: number | null
+  max_loss_per_trade?: number | null
+  max_leverage?: number | null
 }
 
 const pos = (n: number | string | null | undefined): number | null => {
@@ -37,6 +41,11 @@ export function riskPerTradeUsd(s: TradingSettings | null | undefined): number |
 /** Дневной лимит убытка в $ (положительное число) */
 export function dailyLossLimitUsd(s: TradingSettings | null | undefined): number | null {
   return s ? toUsd(s, s.daily_loss_limit) : null
+}
+
+/** Убыток на сделку не больше, $ (0039) */
+export function maxLossPerTradeUsd(s: TradingSettings | null | undefined): number | null {
+  return s ? toUsd(s, s.max_loss_per_trade ?? null) : null
 }
 
 /** Ставка комиссии в % за вход (+ выход, если сделка закрыта); null — комиссии в настройках не заданы */
@@ -83,6 +92,53 @@ export function withAssumedR<T extends RTrade>(trades: T[], riskUsd: number | nu
     return { ...t, r_multiple: Math.round((pnl / riskUsd) * 10000) / 10000, r_assumed: true }
   })
   return changed ? out : trades
+}
+
+/**
+ * Безубыток (0039): сделка с |PnL| не больше порога — ни плюс, ни минус (even: true). Дальше по этому признаку считают
+ * винрейт, Profit Factor, серии и фильтр «Плюс / Минус» (outcomeOf в stats.ts); сам PnL в суммах остаётся как есть.
+ */
+export function withEven<T extends { pnl: number | string | null; even?: boolean }>(trades: T[], breakevenUsd: number | string | null | undefined): T[] {
+  const limit = pos(breakevenUsd)
+  if (limit === null) return trades
+  let changed = false
+  const out = trades.map((t) => {
+    if (t.pnl === null || t.pnl === '' || !(Math.abs(Number(t.pnl)) <= limit)) return t
+    changed = true
+    return { ...t, even: true }
+  })
+  return changed ? out : trades
+}
+
+/** Какие правила риска сделка нарушила (0039): убыток больше разрешённого, плечо больше разрешённого */
+export type RuleBreak = 'loss' | 'leverage'
+export type RiskRules = { maxLossUsd: number | null; maxLeverage: number | null }
+export function riskRules(s: TradingSettings | null | undefined): RiskRules {
+  return { maxLossUsd: maxLossPerTradeUsd(s), maxLeverage: pos(s?.max_leverage) }
+}
+export function ruleBreaks(t: { pnl: number | string | null; leverage: number | string | null; market_type: string }, rules: RiskRules): RuleBreak[] {
+  const out: RuleBreak[] = []
+  const pnl = t.pnl === null || t.pnl === '' ? null : Number(t.pnl)
+  // полцента — запас на округление: убыток ровно в лимит — не нарушение
+  if (rules.maxLossUsd !== null && pnl !== null && -pnl > rules.maxLossUsd + 0.005) out.push('loss')
+  // у спота, предсказаний и опционов плеча нет
+  if (rules.maxLeverage !== null && (t.market_type === 'linear' || t.market_type === 'inverse') && Number(t.leverage) > rules.maxLeverage) out.push('leverage')
+  return out
+}
+
+/**
+ * Стоп или тейк новой сделки: pct % от цены входа (0039). Округление — как у самой цены: не меньше 5 значащих цифр
+ * и не грубее, чем введённая цена. null — процент не задан, цены нет или стоп ушёл бы за ноль.
+ */
+export function priceAtPct(entry: number | null, side: 'long' | 'short', pct: number | string | null | undefined, kind: 'stop' | 'take'): number | null {
+  const p = pos(pct)
+  if (p === null || entry === null || !(entry > 0)) return null
+  const up = (kind === 'take') === (side === 'long')
+  const price = entry * (1 + ((up ? 1 : -1) * p) / 100)
+  if (!(price > 0)) return null
+  const decimals = (String(entry).split('.')[1] ?? '').length
+  const digits = Math.min(12, Math.max(decimals, 4 - Math.floor(Math.log10(price)), 0))
+  return Number(price.toFixed(digits))
 }
 
 /** Итог закрытых сделок за день day ('YYYY-MM-DD') по дню закрытия в поясе пользователя — для дневного лимита убытка */

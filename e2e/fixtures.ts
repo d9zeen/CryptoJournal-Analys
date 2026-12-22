@@ -22,6 +22,8 @@ export type FakeDb = {
   /** названия сетапов / эмоций / тегов (по умолчанию — один «Пробой уровня») */
   listNames?: string[]
   /** админка: пользователь — админ; список пользователей; вызванные действия */
+  /** сетапы / ошибки / эмоции по таблицам (setups, mistake_tags, emotions); нет — из listNames; правки «Тегов» меняют их */
+  lists?: Record<string, { id: string; name: string; archived: boolean }[]>
   isAdmin?: boolean
   adminUsers?: Row[]
   adminRequests?: string[]
@@ -39,6 +41,8 @@ export type FakeDb = {
   palette?: string
   /** «Настройки → Торговля» (0028): поля профиля поверх значений по умолчанию; PATCH профиля пишет сюда же */
   trading?: Row
+  /** вызовы apply_default_fees: true — только посчитать */
+  feeCalls?: boolean[]
   profilePatches?: Row[]
   /** оплата криптой (0029): адреса кошельков владельца, счета, переводы без счёта; payCalls — вызовы create_invoice / admin_* */
   pay?: { tron_address: string | null; evm_address: string | null; enabled: boolean }
@@ -142,6 +146,14 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
     if (path === '/auth/v1/factors' && method === 'POST')
       return json({ id: 'f-new', type: 'totp', friendly_name: 'x', totp: { qr_code: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>', secret: 'JBSWY3DPEHPK3PXP', uri: 'otpauth://totp/x' } })
     if (path === '/auth/v1/logout') return route.fulfill({ status: 204 })
+    // комиссия к старым сделкам (0039): подходят сделки без комиссии; p_dry — только посчитать
+    if (path.endsWith('/rpc/apply_default_fees')) {
+      const dry = (body() as { p_dry?: boolean }).p_dry !== false
+      ;(db.feeCalls ??= []).push(dry)
+      const fit = db.trades.filter((t) => Number(t.fee) === 0 && t.exit_at)
+      if (!dry) for (const t of fit) Object.assign(t, { fee: 1, pnl: Number(t.pnl) - 1 })
+      return json(fit.length)
+    }
     if (path.endsWith('/rpc/get_my_usage')) return json({ ...db.usage, month: '2026-11-01' })
     if (path.endsWith('/rpc/is_admin')) return json(Boolean(db.isAdmin && !db.guest))
     if (path.includes('/rpc/admin_')) {
@@ -192,6 +204,8 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
     }
     // ---------- портфель (0019) ----------
     if (path.startsWith('/storage/v1/object/public/coin-icons/')) return route.fulfill({ status: 200, contentType: 'image/png', body: PNG })
+    // папка скриншотов пустая («Начать с нуля», удаление аккаунта)
+    if (path === '/storage/v1/object/list/screenshots') return json([])
     if (path === '/rest/v1/portfolio_shares') return json(db.share ? [db.share] : [])
     if (path.endsWith('/rpc/share_portfolio')) {
       const b = (body() ?? {}) as { p_show_amounts?: boolean; p_new_token?: boolean }
@@ -342,12 +356,25 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       return json({
         id: UID, display_name: null, plan: db.usage.plan, plan_until: db.planUntil ?? null, plan_trial: db.planTrial ?? false, timezone: 'Europe/Moscow', starting_balance: 5000, locale: 'ru', palette: db.palette ?? 'classic',
         risk_unit: 'pct', risk_per_trade: null, daily_loss_limit: null, fee_maker: null, fee_taker: null, fee_entry: 'taker', fee_exit: 'taker', default_exchange: null, default_leverage: null,
+        breakeven_usd: null, max_loss_per_trade: null, max_leverage: null, default_stop_pct: null, default_take_pct: null,
         ...db.trading,
       })
     }
     if (['/rest/v1/setups', '/rest/v1/emotions', '/rest/v1/mistake_tags'].includes(path)) {
+      const kind = path.split('/').pop()!
       const names = db.listNames ?? ['Пробой уровня']
-      return json(names.map((name, i) => ({ id: i === 0 ? 's1' : `s${i + 1}`, user_id: UID, name, archived: false, sort_order: i, created_at: '' })))
+      const lists = (db.lists ??= {})
+      const rows = (lists[kind] ??= names.map((name, i) => ({ id: i === 0 ? 's1' : `s${i + 1}`, name, archived: false })))
+      const id = url.searchParams.get('id')?.replace('eq.', '')
+      if (method === 'POST') {
+        const row = { id: `${kind}-${rows.length + 1}`, name: String(body().name), archived: false }
+        rows.push(row)
+        return json(row, 201)
+      }
+      if (method === 'PATCH') Object.assign(rows.find((r) => r.id === id) ?? {}, body())
+      if (method === 'DELETE') lists[kind] = rows.filter((r) => r.id !== id)
+      if (method !== 'GET') return route.fulfill({ status: 204, body: '' })
+      return json(rows.map((r, i) => ({ ...r, user_id: UID, sort_order: i, created_at: '' })))
     }
     if (path === '/rest/v1/trades') {
       if (method === 'GET' || method === 'HEAD') {
@@ -397,6 +424,8 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       // правка одной сделки по номеру биржи (синхронизация: новый итог Polymarket)
       const ext = url.searchParams.get('external_id')
       if (method === 'PATCH' && ext?.startsWith('eq.')) db.trades = db.trades.map((t) => (`eq.${t.external_id}` === ext ? { ...t, ...body() } : t))
+      // «Начать с нуля»: DELETE ?user_id=eq.… — все сделки
+      if (method === 'DELETE' && url.searchParams.get('user_id') === `eq.${UID}`) db.trades = []
       if (method === 'DELETE' && ids.length) db.trades = db.trades.filter((t) => !ids.includes(String(t.id)))
       return route.fulfill({ status: 204, body: '' })
     }

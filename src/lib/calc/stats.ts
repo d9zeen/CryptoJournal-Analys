@@ -22,10 +22,16 @@ export type StatTrade = {
   tagIds: string[]
   /** плечо (для «Разбор → Плечо»); нет — считаем 1× */
   leverage?: number | string | null
+  /** в безубыток по настройке (tradingSettings.ts withEven): ни плюс, ни минус */
+  even?: boolean
 }
 
 /** Закрытая сделка с числовыми pnl / r */
 export type ClosedTrade = Omit<StatTrade, 'pnl' | 'r_multiple' | 'exit_at'> & { exit_at: string; pnl: number; r: number | null }
+
+/** Итог одной сделки: в плюс, в минус или в ноль (в безубыток — по настройке, 0039) */
+export type Outcome = 'win' | 'loss' | 'even'
+export const outcomeOf = (t: { pnl: number; even?: boolean }): Outcome => (t.even || t.pnl === 0 ? 'even' : t.pnl > 0 ? 'win' : 'loss')
 
 const num = (v: number | string | null): number | null => {
   if (v === null || v === '') return null
@@ -72,6 +78,7 @@ export type Summary = {
 export function summarize(closed: ClosedTrade[], startingBalance?: number | null): Summary {
   let grossWin = 0
   let grossLoss = 0
+  let total = 0
   let wins = 0
   let losses = 0
   let rSum = 0
@@ -79,10 +86,12 @@ export function summarize(closed: ClosedTrade[], startingBalance?: number | null
   let best: number | null = null
   let worst: number | null = null
   for (const t of closed) {
-    if (t.pnl > 0) {
+    const o = outcomeOf(t)
+    total += t.pnl
+    if (o === 'win') {
       wins++
       grossWin += t.pnl
-    } else if (t.pnl < 0) {
+    } else if (o === 'loss') {
       losses++
       grossLoss += t.pnl
     }
@@ -94,7 +103,6 @@ export function summarize(closed: ClosedTrade[], startingBalance?: number | null
     worst = worst === null ? t.pnl : Math.min(worst, t.pnl)
   }
   const n = closed.length
-  const total = grossWin + grossLoss
   const dd = drawdown(closed, startingBalance)
   return {
     closed: n,
@@ -183,7 +191,7 @@ export function rWinLoss(closed: ClosedTrade[]): { avgWinR: number | null; avgLo
   let loss = 0
   let lossN = 0
   for (const t of closed) {
-    if (t.r === null) continue
+    if (t.r === null || t.even) continue
     if (t.r > 0) {
       win += t.r
       winN++
@@ -245,8 +253,9 @@ export function groupBy<K>(closed: ClosedTrade[], keysOf: (t: ClosedTrade) => K[
       }
       g.count++
       g.pnl += t.pnl
-      if (t.pnl > 0) g.wins++
-      if (t.pnl < 0) g.lossSum += t.pnl
+      const o = outcomeOf(t)
+      if (o === 'win') g.wins++
+      if (o === 'loss') g.lossSum += t.pnl
       if (t.r !== null) {
         g.rSum += t.r
         g.rCount++
@@ -393,9 +402,6 @@ export function barFor(bars: { date: string }[], date: string): string | null {
   return found
 }
 
-/** Итог одной сделки без денег: в плюс, в минус или в ноль */
-export type Outcome = 'win' | 'loss' | 'even'
-
 export type RecentForm = {
   /** последние n сделок по порядку закрытия, самая новая — последней */
   items: Outcome[]
@@ -407,13 +413,12 @@ export type RecentForm = {
 }
 
 /** «Форма» за последние n сделок: сколько побед и поражений, без сумм. Порядок — как на кривой капитала. */
-export function recentForm(closed: { pnl: number }[], n: number): RecentForm {
-  const items: Outcome[] = closed.slice(-n).map((t) => (t.pnl > 0 ? 'win' : t.pnl < 0 ? 'loss' : 'even'))
+export function recentForm(closed: { pnl: number; even?: boolean }[], n: number): RecentForm {
+  const items: Outcome[] = closed.slice(-n).map(outcomeOf)
   let streak: RecentForm['streak'] = null
   for (let i = closed.length - 1; i >= 0; i--) {
-    const p = closed[i].pnl
-    if (p === 0) continue
-    const kind = p > 0 ? 'win' : 'loss'
+    const kind = outcomeOf(closed[i])
+    if (kind === 'even') continue
     if (!streak) streak = { kind, length: 1 }
     else if (streak.kind === kind) streak.length++
     else break

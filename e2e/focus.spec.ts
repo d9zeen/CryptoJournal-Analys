@@ -46,7 +46,7 @@ test('меню тарифа: Esc — фокус на пилюле тарифа',
 test('подсказка поля связана с полем (aria-describedby) — диктор читает её вместе с полем', async ({ page, db }) => {
   await fakeSupabase(page, db)
   await page.goto('settings#profile')
-  await expect(page.getByLabel('Часовой пояс')).toHaveAccessibleDescription('Используется для статистики по часам и дням недели.')
+  await expect(page.getByLabel('Часовой пояс')).toHaveAccessibleDescription('По нему считаются дни и часы')
 })
 
 test('окно скриншота: есть название, фокус внутри, Esc — фокус обратно на миниатюру', async ({ page, db }) => {
@@ -111,10 +111,10 @@ test('удаление сделки — своё окно подтвержден
 test('подсказки — примеры, а не значения; депозит «−5» подсвечен (аудит 04.12.2026, п. 38)', async ({ page, db }) => {
   await fakeSupabase(page, db)
   await page.goto('settings#trading')
-  await expect(page.getByLabel('Maker (лимитный ордер), %')).toHaveAttribute('placeholder', 'например, 0,02')
+  await expect(page.getByLabel('Лимитный ордер, %')).toHaveAttribute('placeholder', 'например, 0,02')
   await page.goto('trades/new')
   await expect(page.getByLabel('Пара')).toHaveAttribute('placeholder', 'например, BTCUSDT')
-  await page.goto('settings#profile')
+  await page.goto('settings#trading')
   const dep = page.getByLabel('Стартовый депозит, $')
   for (const bad of ['-5', '1e3']) {
     await dep.fill(bad)
@@ -128,7 +128,7 @@ test.describe('на английском', () => {
   test('подсказки с точкой, а не русской запятой', async ({ page, db }) => {
     await fakeSupabase(page, db)
     await page.goto('settings#trading')
-    await expect(page.getByLabel('Maker (limit order), %')).toHaveAttribute('placeholder', 'e.g. 0.02')
+    await expect(page.getByLabel('Limit order, %')).toHaveAttribute('placeholder', 'e.g. 0.02')
   })
 })
 

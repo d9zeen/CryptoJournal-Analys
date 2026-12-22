@@ -12,7 +12,7 @@ import { useQuery } from '@tanstack/react-query'
 import { fmt, useT } from '@/i18n'
 import { Card } from '@/components/ui/Card'
 import { SideBadge } from '@/components/SideBadge'
-import { formatDateShort, formatPnl, pnlClass } from '@/lib/format'
+import { formatDateShort, formatPnl, tradePnlClass } from '@/lib/format'
 import { prefersReducedMotion } from '@/lib/motion'
 import { screenshotUrls } from '@/features/trades/screenshot'
 import type { TradeWithTags } from '@/types/db'
@@ -175,7 +175,7 @@ export function GroupTrades({ name, trades, onReset, canPick = true }: Props) {
                   <span className="min-w-0 truncate font-medium" title={tr.title ?? tr.symbol}>
                     <CoinChip symbol={tr.symbol} title={tr.title} />
                   </span>
-                  <span className={`num shrink-0 font-semibold ${pnlClass(pnl)}`}>{formatPnl(pnl)}</span>
+                  <span className={`num shrink-0 font-semibold ${tradePnlClass(tr)}`}>{formatPnl(pnl)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-1.5 px-1 pb-0.5 text-xs text-muted">
                   <SideBadge side={tr.side} />

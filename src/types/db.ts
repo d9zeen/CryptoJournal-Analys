@@ -28,6 +28,14 @@ export type Profile = {
   fee_exit: 'maker' | 'taker'
   default_exchange: string | null
   default_leverage: number | null
+  /** 0039: |PnL| не больше этой суммы — сделка в безубыток (ни плюс, ни минус); null / 0 — только ровно ноль */
+  breakeven_usd: number | null
+  /** 0039: правила — убыток на сделку (в risk_unit) и плечо не больше; нарушившие сделки отмечаются в списке */
+  max_loss_per_trade: number | null
+  max_leverage: number | null
+  /** 0039: стоп и тейк новой сделки, % от цены входа */
+  default_stop_pct: number | null
+  default_take_pct: number | null
   created_at: string
   updated_at: string
 }
@@ -67,6 +75,8 @@ export type Trade = {
   r_multiple: number | null
   /** R посчитан на сайте от риска из настроек — у сделки нет стопа (lib/calc/tradingSettings.ts, не из базы) */
   r_assumed?: boolean
+  /** сделка в безубыток по настройке breakeven_usd (0039) — ставит useTrades (withEven), не из базы */
+  even?: boolean
   setup_id: string | null
   emotion_id: string | null
   note: string | null

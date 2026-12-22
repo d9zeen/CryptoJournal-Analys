@@ -89,7 +89,7 @@ export function ProfitCalendar({ timeZone }: { timeZone: string }) {
   const dayTrades: DayTrade[] = openDay
     ? trades
         .filter((tr) => tr.exit_at && tr.pnl !== null && zonedParts(tr.exit_at, timeZone).date === openDay)
-        .map((tr) => ({ id: tr.id, symbol: tr.symbol, title: tr.title, side: tr.side, exit_at: tr.exit_at!, pnl: tr.pnl! }))
+        .map((tr) => ({ id: tr.id, symbol: tr.symbol, title: tr.title, side: tr.side, exit_at: tr.exit_at!, pnl: tr.pnl!, even: tr.even }))
         .sort((a, b) => a.exit_at.localeCompare(b.exit_at))
     : []
   // №14: первая загрузка — заготовка сетки вместо пустоты
@@ -417,7 +417,7 @@ function PairsCard({ data, fill }: { data: MonthPairs; fill: boolean }) {
   const max = Math.max(1e-9, ...all.map((p) => Math.abs(p.pnl)))
   const restPnl = rest.reduce((a, p) => a + p.pnl, 0)
   const cur = data.current
-  const word = (v: number) => (v > 0 ? f.win : v < 0 ? f.loss : f.even)
+  const word = { win: f.win, loss: f.loss, even: f.even }
   return (
     <section data-shot="month-pairs" style={{ '--i': 5 } as CSSProperties} className="rise flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 xl:flex-1">
       {/* на xl блок пар влияет на высоту колонки только тремя строками (minHeight), остальное — из свободного места */}
@@ -446,16 +446,16 @@ function PairsCard({ data, fill }: { data: MonthPairs; fill: boolean }) {
           <span className="text-xs text-muted">{f.order}</span>
         </div>
         <ol className="mt-2 grid grid-cols-[repeat(10,minmax(0,1fr))] gap-1">
-          {data.recent.map((v, i) => (
+          {data.recent.map(({ pnl, outcome: o }, i) => (
             <li
               key={i}
-              title={`${word(v)}: ${formatPnl(v)}`}
-              aria-label={`${word(v)}: ${formatPnl(v)}`}
+              title={`${word[o]}: ${formatPnl(pnl)}`}
+              aria-label={`${word[o]}: ${formatPnl(pnl)}`}
               className={`num flex aspect-square items-center justify-center rounded-md text-xs font-bold ${
-                v > 0 ? 'bg-up/15 text-up' : v < 0 ? 'bg-down/15 text-down' : 'border border-dashed border-border text-muted'
+                o === 'win' ? 'bg-up/15 text-up' : o === 'loss' ? 'bg-down/15 text-down' : 'border border-dashed border-border text-muted'
               }`}
             >
-              {v > 0 ? f.winLetter : v < 0 ? f.lossLetter : f.evenLetter}
+              {o === 'win' ? f.winLetter : o === 'loss' ? f.lossLetter : f.evenLetter}
             </li>
           ))}
         </ol>

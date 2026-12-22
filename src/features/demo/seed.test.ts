@@ -55,7 +55,7 @@ describe('демо-счёт гостя', () => {
     expect(trades).toHaveLength(60)
     expect(trades.map((x) => x.pnl)).toEqual(demo.trades.map((x) => x.pnl))
     const total = trades.reduce((s, x) => s + x.pnl, 0)
-    expect(Math.round(total * 100) / 100).toBe(demo.summary.totalPnl)
+    expect(total).toBeCloseTo(demo.summary.totalPnl, 6)
     for (const t of trades) {
       expect(t.entry_price).toBeGreaterThan(0)
       expect(t.exit_price).toBeGreaterThan(0)
