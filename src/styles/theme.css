@@ -123,6 +123,11 @@
   --hero-down-a: 0.75;
   --hero-wick-a: 0.7;
 
+  /* бумага чека на главной (MistakeReceipts): в тёмной — светлая, как настоящая; в светлой — белее страницы */
+  --color-paper: var(--color-text);
+  --color-paper-ink: var(--color-bg);
+  --receipt-shadow: none;
+
 
   /* Анимации (образец — docs/animations-showcase.html). Только transform и opacity (+ stroke-dashoffset в SVG) */
   --ease-snap: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -282,6 +287,9 @@
   --hero-up-a: 0.7;
   --hero-down-a: 0.8;
   --hero-wick-a: 0.75;
+  --color-paper: #fffefb;
+  --color-paper-ink: var(--color-text);
+  --receipt-shadow: drop-shadow(0 1px 1px rgb(0 0 0 / 0.16)) drop-shadow(0 8px 14px rgb(0 0 0 / 0.09));
   /* блик лежит поверх текста: «мягкий свет» осветляет фон, а тёмный текст под ним остаётся читаемым */
   --sheen-blend: soft-light;
 }
@@ -876,7 +884,29 @@
 
 /* ——— Анимации «следующего уровня» (16.11.2026, образцы 21st.dev; components/fx) ——— */
 
-/* №1 «Поток в дневник» (BeamHub) заменён «Воронкой» (fx/ExchangeVortex, 20.11.2026): она двигает элементы из JS — CSS не нужен */
+/* №1 «Поток в дневник» (BeamHub) → «Воронка» (22.12.2026 — fx/TradeFunnel с каплями): рисуется на canvas, CSS ей не нужен */
+
+/* Чеки за ошибки на главной (MistakeReceipts): рваный нижний край, печать из прорези по строчкам */
+.receipt {
+  --tooth: 9px;
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth)) no-repeat,
+    conic-gradient(from -45deg at bottom, #000 90deg, #0000 0) bottom center / calc(var(--tooth) * 2) var(--tooth) repeat-x;
+}
+.receipt-shadow {
+  filter: var(--receipt-shadow);
+}
+[data-receipts='wait'] .receipt {
+  transform: translateY(-101%);
+}
+[data-receipts='print'] .receipt {
+  animation: receipt-print 2.6s steps(15, end) backwards;
+}
+@keyframes receipt-print {
+  from {
+    transform: translateY(-101%);
+  }
+}
 
 /* №2 «Луч по рамке» (.beam-run): за карточкой вращается конус света (transform), сама карточка закрывает середину — виден только край */
 /* у элемента должна быть своя позиция (relative / fixed) — правило её не задаёт, чтобы не сбить окошко в углу */

@@ -3,7 +3,7 @@
  * пока иконки нет или она не загрузилась — буквы монеты на плашке (как значки бирж на «Биржах»).
  */
 import { useState } from 'react'
-import { coinIconUrl } from './api'
+import { coinIconUrl } from '@/lib/coinIconUrl'
 
 /** letter = false — без буквы (кружок меньше 12 px: буква туда не влезет, а тикер и так написан рядом) */
 export function CoinIcon({ symbol, icon, size = 32, letter = true }: { symbol: string; icon: string | null | undefined; size?: number; letter?: boolean }) {

@@ -1558,32 +1558,16 @@ export const en: Dict = {
     exchanges: {
       title: 'Works with',
       api: 'Trades arrive on their own',
-      apiText: "Paste a read-only exchange key (for Hyperliquid and Polymarket, just a wallet address) and the journal pulls new trades by itself. The key can't trade or withdraw money. On Pro and Pro Plus.",
+      apiText: "Paste a read-only exchange key or a wallet address, and the journal pulls new trades by itself. The key can't trade or withdraw money. On Pro and Pro Plus.",
       file: 'Or upload a file',
-      fileText: 'Export your trade history from the exchange as CSV or Excel and drop the file into the journal; the trades appear right away. Any plan, any exchange.',
-      other: 'any other exchange',
-      vortexCount: 'trades in the journal: {n}',
+      fileText: 'CSV or Excel from any exchange, on any plan.',
+      feed: 'Example: latest trades',
     },
-    path: {
-      title: 'The path of one trade',
-      trade: {
-        text: 'Logged the trade and tagged what went wrong.',
-        mistake: 'Mistake',
-        emotion: 'Emotion',
-        emotionValue: 'FOMO',
-      },
-      analysis: {
-        text: 'Review added up these trades for the month.',
-        cols: { name: 'Mistake', trades: 'Trades', pnl: 'PnL' },
-        rows: { late: 'Late entry', nostop: 'No stop loss', hold: 'Held a loser' },
-      },
-      calendar: {
-        text: 'The calendar shows how the day ended.',
-        week: 'Week total',
-        caption: '{date}: {pnl}, {trades} {mistake}',
-        trades: { one: 'one trade', few: '{n} trades', many: '{n} trades' },
-        mistake: { late: 'with a late entry', nostop: 'without a stop', hold: 'holding a loser' },
-      },
+    receipts: {
+      title: 'A receipt for every mistake',
+      text: 'Close a trade, tag what went wrong. Review prints the bill for the month.',
+      mistakes: { late: 'Late entry', nostop: 'No stop loss', hold: 'Held a loser' },
+      total: 'Total',
     },
     inside: {
       title: 'What the journal looks like inside',
