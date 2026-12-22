@@ -14,7 +14,9 @@ import { useAuth } from '@/features/auth/AuthProvider'
 import { GuestLine } from '@/features/demo/DemoBanner'
 import type { TradeScreenshot } from '@/types/db'
 import { useProfile, useUsage } from '@/features/settings/api'
-import { defaultFeeRatePct, riskPerTradeUsd } from '@/lib/calc/tradingSettings'
+import { defaultFeeRatePct, priceAtPct, riskPerTradeUsd } from '@/lib/calc/tradingSettings'
+import { parseDecimal, toInput } from '@/lib/parse'
+import { RuleBadge } from './RuleBadge'
 import type { Profile } from '@/types/db'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -93,6 +95,21 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
     () => ({ feeRatePct: isNew ? defaultFeeRatePct(profile, form.isClosed) : null, riskUsd: riskPerTradeUsd(profile) }),
     [isNew, profile, form.isClosed],
   )
+  // стоп и тейк новой сделки — в % от цены входа из настроек (0039): пока человек сам не тронул поле, оно следует за ценой и стороной.
+  // Опционы и предсказания не берём: там цена — премия или вероятность
+  const [touched, setTouched] = useState({ stopLoss: false, takeProfit: false })
+  const pctMarket = form.marketType === 'linear' || form.marketType === 'inverse' || form.marketType === 'spot'
+  const autoStop = isNew && !touched.stopLoss && pctMarket && Boolean(profile?.default_stop_pct)
+  const autoTake = isNew && !touched.takeProfit && pctMarket && Boolean(profile?.default_take_pct)
+  useEffect(() => {
+    if (!autoStop && !autoTake) return
+    const entry = parseDecimal(form.entryPrice)
+    setForm((f) => ({
+      ...f,
+      ...(autoStop ? { stopLoss: toInput(priceAtPct(entry, f.side, profile!.default_stop_pct, 'stop')) } : {}),
+      ...(autoTake ? { takeProfit: toInput(priceAtPct(entry, f.side, profile!.default_take_pct, 'take')) } : {}),
+    }))
+  }, [autoStop, autoTake, form.entryPrice, form.side, profile])
   const [errors, setErrors] = useState<FormErrors>({})
   const [addShots, setAddShots] = useState<Blob[]>([])
   const [removeShots, setRemoveShots] = useState<TradeScreenshot[]>([])
@@ -206,6 +223,8 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
         </div>
       </div>
 
+      {existing && <RuleBadge trade={existing} full />}
+
       {limitReached && (
         <div className="flex flex-col gap-1">
           <Alert tone="error">{fmt(t.tradeForm.limitBanner, { used: usage!.trades_created, limit: usage!.trade_limit! })}</Alert>
@@ -282,21 +301,31 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
               <NumberField
                 label={t.tradeForm.stopLoss}
                 value={form.stopLoss}
-                onChange={(e) => set('stopLoss', e.target.value)}
+                onChange={(e) => {
+                  setTouched((x) => ({ ...x, stopLoss: true }))
+                  set('stopLoss', e.target.value)
+                }}
                 error={err('stopLoss')}
                 hint={
                   stopWrong ? (
                     <span className="text-warning">{t.tradeForm.stopWrongSide}</span>
                   ) : d.risk !== null ? (
-                    fmt(d.riskAssumed ? t.tradeForm.riskAssumed : t.tradeForm.risk, { risk: formatUsd(d.risk) })
+                    fmt(d.riskAssumed ? t.tradeForm.riskAssumed : t.tradeForm.risk, { risk: formatUsd(d.risk) }) +
+                    (autoStop && form.stopLoss ? ` ${fmt(t.tradeForm.pctFromSettings, { pct: formatNumber(profile!.default_stop_pct, 2) })}` : '')
+                  ) : autoStop ? (
+                    fmt(t.tradeForm.pctFromSettings, { pct: formatNumber(profile!.default_stop_pct, 2) })
                   ) : undefined
                 }
               />
               <NumberField
                 label={t.tradeForm.takeProfit}
                 value={form.takeProfit}
-                onChange={(e) => set('takeProfit', e.target.value)}
+                onChange={(e) => {
+                  setTouched((x) => ({ ...x, takeProfit: true }))
+                  set('takeProfit', e.target.value)
+                }}
                 error={err('takeProfit')}
+                hint={autoTake ? fmt(t.tradeForm.pctFromSettings, { pct: formatNumber(profile!.default_take_pct, 2) }) : undefined}
               />
               <NumberField
                 label={t.tradeForm.fee}

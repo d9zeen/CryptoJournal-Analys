@@ -6,6 +6,7 @@
  */
 import { monthGrid, ymd } from '@/lib/period'
 import { zonedParts } from '@/lib/tz'
+import { outcomeOf, type Outcome } from './stats'
 import { getLang, type Lang } from '@/lib/locale'
 
 export type CalCell = { pnl: number; count: number; wins: number }
@@ -16,14 +17,14 @@ export type CalMonth = CalCell & { best: number | null; worst: number | null }
 export type ProfitCalendar = { weeks: CalWeek[]; month: CalMonth }
 
 const empty = (): CalCell => ({ pnl: 0, count: 0, wins: 0 })
-const add = (c: CalCell, pnl: number) => {
-  c.pnl += pnl
+const add = (c: CalCell, t: { pnl: number; even?: boolean }) => {
+  c.pnl += t.pnl
   c.count++
-  if (pnl > 0) c.wins++
+  if (outcomeOf(t) === 'win') c.wins++
 }
 
 /** month — 0…11 */
-export function profitCalendar(closed: { exit_at: string; pnl: number }[], year: number, month: number, timeZone: string): ProfitCalendar {
+export function profitCalendar(closed: { exit_at: string; pnl: number; even?: boolean }[], year: number, month: number, timeZone: string): ProfitCalendar {
   const byDate = new Map<string, CalCell>()
   const ym = `${year}-${String(month + 1).padStart(2, '0')}`
   let best: number | null = null
@@ -31,7 +32,7 @@ export function profitCalendar(closed: { exit_at: string; pnl: number }[], year:
   for (const t of closed) {
     const { date } = zonedParts(t.exit_at, timeZone)
     const c = byDate.get(date) ?? empty()
-    add(c, t.pnl)
+    add(c, t)
     byDate.set(date, c)
     if (date.startsWith(ym)) {
       if (t.pnl > 0 && (best === null || t.pnl > best)) best = t.pnl
@@ -166,7 +167,7 @@ export function monthWeeks(cal: ProfitCalendar, mode: WeekMode): WeekRow[] {
 export type PairRow = { symbol: string; pnl: number; count: number }
 export type Streak = { n: number; win: boolean }
 /** Пары месяца и серии: pairs — от самой прибыльной к самой убыточной; recent — PnL последних сделок месяца (старые → новые) */
-export type MonthPairs = { pairs: PairRow[]; recent: number[]; current: Streak | null; bestWin: number; worstLoss: number }
+export type MonthPairs = { pairs: PairRow[]; recent: { pnl: number; outcome: Outcome }[]; current: Streak | null; bestWin: number; worstLoss: number }
 
 /**
  * «Пары месяца» и «Серия» для правой колонки календаря: сделки месяца (день — дата закрытия в часовом поясе пользователя),
@@ -174,7 +175,7 @@ export type MonthPairs = { pairs: PairRow[]; recent: number[]; current: Streak |
  * current — серия на конце месяца, bestWin / worstLoss — самые длинные серии плюсов / минусов за месяц.
  */
 export function monthPairs(
-  closed: { exit_at: string; pnl: number; symbol: string; title?: string | null }[],
+  closed: { exit_at: string; pnl: number; symbol: string; title?: string | null; even?: boolean }[],
   year: number,
   month: number,
   timeZone: string,
@@ -194,9 +195,10 @@ export function monthPairs(
   let worstLoss = 0
   let current: Streak | null = null
   for (const t of list) {
-    if (t.pnl === 0) current = null
+    const outcome = outcomeOf(t)
+    if (outcome === 'even') current = null
     else {
-      const win = t.pnl > 0
+      const win = outcome === 'win'
       current = current && current.win === win ? { n: current.n + 1, win } : { n: 1, win }
       if (win) bestWin = Math.max(bestWin, current.n)
       else worstLoss = Math.max(worstLoss, current.n)
@@ -204,7 +206,7 @@ export function monthPairs(
   }
   return {
     pairs: [...by.values()].sort((a, b) => b.pnl - a.pnl || b.count - a.count),
-    recent: list.slice(-recentN).map((t) => t.pnl),
+    recent: list.slice(-recentN).map((t) => ({ pnl: t.pnl, outcome: outcomeOf(t) })),
     current,
     bestWin,
     worstLoss,

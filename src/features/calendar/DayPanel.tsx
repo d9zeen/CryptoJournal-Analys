@@ -14,12 +14,12 @@ import { SideBadge } from '@/components/SideBadge'
 import { UpgradeLine } from '@/components/UpgradeLine'
 import { useUsage } from '@/features/settings/api'
 import { dbErrorMessage } from '@/lib/errors'
-import { formatDay, formatPnl, formatTimeIn, pnlClass } from '@/lib/format'
+import { formatDay, formatPnl, formatTimeIn, pnlClass, tradePnlClass } from '@/lib/format'
 import { NOTE_MAX, useDayNote, useSaveDayNote } from './notesApi'
 import { CoinChip } from '@/features/portfolio/CoinChip'
 import { useReturnFocus } from '@/lib/focus'
 
-export type DayTrade = { id: string; symbol: string; title?: string | null; side: 'long' | 'short'; exit_at: string; pnl: number }
+export type DayTrade = { id: string; symbol: string; title?: string | null; side: 'long' | 'short'; exit_at: string; pnl: number; even?: boolean }
 
 export function DayPanel({ day, trades, timeZone, onClose }: { day: string; trades: DayTrade[]; timeZone: string; onClose: () => void }) {
   const t = useT()
@@ -74,7 +74,7 @@ export function DayPanel({ day, trades, timeZone, onClose }: { day: string; trad
                     <CoinChip symbol={tr.symbol} title={tr.title} className="truncate font-medium" />
                     <SideBadge side={tr.side} />
                   </span>
-                  <span className={`num shrink-0 font-semibold ${pnlClass(tr.pnl)}`}>{formatPnl(tr.pnl)}</span>
+                  <span className={`num shrink-0 font-semibold ${tradePnlClass(tr)}`}>{formatPnl(tr.pnl)}</span>
                 </Link>
               </li>
             ))}

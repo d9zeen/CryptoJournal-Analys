@@ -105,3 +105,15 @@ describe('вкладки рынка', () => {
     expect(hiddenFiltersCount({ ...EMPTY_FILTERS, market: 'spot' })).toBe(0)
   })
 })
+
+describe('фильтр «Плюс / Минус» и безубыток (0039)', () => {
+  const rows = [
+    { ...base, id: 'w', pnl: 10 },
+    { ...base, id: 'l', pnl: -10 },
+    { ...base, id: 'e', pnl: 2, even: true },
+  ] as unknown as TradeWithTags[]
+  it('сделка в безубыток не попадает ни в плюс, ни в минус', () => {
+    expect(applyFilters(rows, { ...EMPTY_FILTERS, result: 'win' }).map((t) => t.id)).toEqual(['w'])
+    expect(applyFilters(rows, { ...EMPTY_FILTERS, result: 'loss' }).map((t) => t.id)).toEqual(['l'])
+  })
+})

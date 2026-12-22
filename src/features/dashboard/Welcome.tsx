@@ -64,7 +64,7 @@ function StartSteps() {
       ...w.steps.balance,
       actions: (
         <div className="mt-3">
-          <Button variant="secondary" onClick={() => navigate('/settings#profile')}>
+          <Button variant="secondary" onClick={() => navigate('/settings#trading')}>
             {w.settings}
           </Button>
         </div>

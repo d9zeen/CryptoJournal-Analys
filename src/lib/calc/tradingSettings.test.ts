@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dailyLossLimitUsd, dayPnl, defaultFeeRatePct, defaultFeeUsd, lossLimitHit, riskPerTradeUsd, withAssumedR, type TradingSettings } from './tradingSettings'
+import { dailyLossLimitUsd, dayPnl, defaultFeeRatePct, defaultFeeUsd, lossLimitHit, maxLossPerTradeUsd, priceAtPct, riskPerTradeUsd, riskRules, ruleBreaks, withAssumedR, withEven, type TradingSettings } from './tradingSettings'
 
 const base: TradingSettings = {
   starting_balance: 5000,
@@ -95,5 +95,56 @@ describe('дневной лимит убытка', () => {
     expect(lossLimitHit(-149.99, 150)).toBe(false)
     expect(lossLimitHit(200, 150)).toBe(false)
     expect(lossLimitHit(-500, null)).toBe(false)
+  })
+})
+
+describe('безубыток (0039)', () => {
+  const list = [{ pnl: 5 }, { pnl: -5 }, { pnl: 5.01 }, { pnl: 0 }, { pnl: null }]
+  it('|PnL| не больше порога — even, граница входит; открытую не трогаем', () => {
+    expect(withEven(list, 5).map((t) => (t as { even?: boolean }).even ?? false)).toEqual([true, true, false, true, false])
+    expect(withEven([{ pnl: '-4.9' }], '5')[0]).toMatchObject({ even: true })
+  })
+  it('порог не задан или ноль — тот же список', () => {
+    expect(withEven(list, null)).toBe(list)
+    expect(withEven(list, 0)).toBe(list)
+  })
+})
+
+describe('правила риска (0039)', () => {
+  const rules = riskRules({ ...base, max_loss_per_trade: 2, max_leverage: 10 })
+  const t = (pnl: number | null, leverage: number, market_type = 'linear') => ({ pnl, leverage, market_type })
+  it('убыток на сделку в % — от депозита', () => {
+    expect(rules).toEqual({ maxLossUsd: 100, maxLeverage: 10 })
+    expect(maxLossPerTradeUsd({ ...base, risk_unit: 'usd', max_loss_per_trade: 70 })).toBe(70)
+  })
+  it('ровно лимит — не нарушение, больше — нарушение', () => {
+    expect(ruleBreaks(t(-100, 10), rules)).toEqual([])
+    expect(ruleBreaks(t(-100.5, 10), rules)).toEqual(['loss'])
+    expect(ruleBreaks(t(300, 20), rules)).toEqual(['leverage'])
+    expect(ruleBreaks(t(-300, 20), rules)).toEqual(['loss', 'leverage'])
+  })
+  it('открытая сделка — только плечо; у спота и опционов плеча нет; правил нет — ничего', () => {
+    expect(ruleBreaks(t(null, 20), rules)).toEqual(['leverage'])
+    expect(ruleBreaks(t(10, 20, 'option'), rules)).toEqual([])
+    expect(ruleBreaks(t(-1000, 100), riskRules(base))).toEqual([])
+  })
+})
+
+describe('стоп и тейк в % от входа (0039)', () => {
+  it('лонг и шорт — в разные стороны', () => {
+    expect(priceAtPct(100, 'long', 2, 'stop')).toBe(98)
+    expect(priceAtPct(100, 'long', 4, 'take')).toBe(104)
+    expect(priceAtPct(100, 'short', 2, 'stop')).toBe(102)
+    expect(priceAtPct(100, 'short', 4, 'take')).toBe(96)
+  })
+  it('точность — не грубее цены входа и не меньше 5 значащих цифр', () => {
+    expect(priceAtPct(67123.4, 'long', 1, 'stop')).toBe(66452.2)
+    expect(priceAtPct(0.00001234, 'long', 3, 'stop')).toBe(0.00001197)
+    expect(priceAtPct(0.5, 'long', 3, 'stop')).toBe(0.485)
+  })
+  it('нет цены, процента или стоп ушёл за ноль — null', () => {
+    expect(priceAtPct(null, 'long', 2, 'stop')).toBeNull()
+    expect(priceAtPct(100, 'long', null, 'stop')).toBeNull()
+    expect(priceAtPct(100, 'short', 100, 'take')).toBeNull()
   })
 })

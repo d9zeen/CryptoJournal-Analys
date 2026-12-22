@@ -12,7 +12,7 @@ import { SideBadge } from '@/components/SideBadge'
 import { useTrades } from '@/features/trades/api'
 import { closedTrades } from '@/lib/calc/stats'
 import { calendarSpan, profitCalendar } from '@/lib/calc/calendar'
-import { formatDay, formatDayShort, formatPnl, pnlClass } from '@/lib/format'
+import { formatDay, formatDayShort, formatPnl, tradePnlClass } from '@/lib/format'
 import { intlLocale } from '@/lib/locale'
 import { parseYmd } from '@/lib/period'
 import { zonedParts } from '@/lib/tz'
@@ -45,7 +45,7 @@ export function RecentTrades({ trades, timeZone, i = 0 }: { trades: TradeWithTag
                 <CoinChip symbol={tr.symbol} title={tr.title} className="truncate font-medium" />
                 <SideBadge side={tr.side} />
               </span>
-              <span className={`num shrink-0 font-semibold whitespace-nowrap ${pnlClass(Number(tr.pnl))}`}>{formatPnl(Number(tr.pnl))}</span>
+              <span className={`num shrink-0 font-semibold whitespace-nowrap ${tradePnlClass(tr)}`}>{formatPnl(Number(tr.pnl))}</span>
             </Link>
           </li>
         ))}

@@ -53,6 +53,10 @@
   --color-logo-tile: #141418;
   --color-logo-tile-border: transparent;
   --color-logo: var(--color-primary);
+  /* карта тарифа (settings/PlanPass): тёмная в тёмной теме, белая в светлой */
+  --color-pass: var(--color-logo-tile);
+  --color-pass-border: var(--color-border);
+  --color-pass-line: var(--color-primary);
 
   /* Живой глаз из кода в логотипе (22.11.2026, владелец — вариант A): плитка тёмная в обеих темах (на светлой глаз не виден),
      белок, радужка (центр → цвет → край), веко, зрачок, свечение. Простые #hex — их читает canvas (components/EyeMark) */
@@ -231,6 +235,8 @@
   --color-logo-tile: var(--color-surface);
   --color-logo-tile-border: var(--color-border);
   --color-logo: var(--color-primary);
+  --color-pass: #ffffff;
+  --color-pass-border: color-mix(in srgb, var(--color-primary) 40%, var(--color-border));
   /* глаз — на тёмной плитке и в светлой теме: те же цвета */
   --color-eye-tile: #141418;
   /* QR-код оплаты (features/pay/QrCode): тёмные модули на белом в обеих темах — инвертированный QR многие кошельки не читают */
@@ -750,6 +756,10 @@
 [data-glare] {
   transition: transform 0.25s ease;
 }
+/* на белой карте тарифа белый блик не виден — там он фиолетовый */
+:root[data-theme='light'] .plan-pass {
+  --color-glare: color-mix(in srgb, var(--color-primary) 14%, transparent);
+}
 .glare-shine {
   position: absolute;
   inset: -40%;
@@ -969,6 +979,13 @@
   }
   .tilt {
     transform: none !important;
+  }
+}
+
+/* «Настройки» на большом мониторе (2560px): блоки, поля и текст крупнее — иначе страница мельчит (владелец 21.12.2026) */
+@media (min-width: 2200px) {
+  .settings-body {
+    zoom: 1.22;
   }
 }
 

@@ -66,16 +66,31 @@ async function listFilesDeep(folder: string): Promise<string[]> {
   }
 }
 
-/**
- * Удалить аккаунт навсегда: сначала скриншоты (через Storage API — SQL их удалить не может),
- * затем пользователя (функция delete_my_account, всё остальное удаляется каскадом в базе).
- */
-export async function deleteMyAccount(userId: string): Promise<void> {
+/** Удалить все файлы пользователя (скриншоты) из хранилища — через Storage API, SQL их удалить не может */
+async function removeAllFiles(userId: string): Promise<void> {
   const paths = await listFilesDeep(userId)
   for (let i = 0; i < paths.length; i += 100) {
     const { error } = await supabase.storage.from(BUCKET).remove(paths.slice(i, i + 100))
     if (error) throw error
   }
+}
+
+/**
+ * «Начать с нуля»: удалить все сделки и их скриншоты; аккаунт, настройки, теги, заметки дня и подключения бирж остаются.
+ * Сначала сделки: если файлы удалить не вышло, повторное нажатие их доберёт.
+ */
+export async function deleteAllTrades(userId: string): Promise<void> {
+  const { error } = await supabase.from('trades').delete().eq('user_id', userId)
+  if (error) throw error
+  await removeAllFiles(userId)
+}
+
+/**
+ * Удалить аккаунт навсегда: сначала скриншоты (через Storage API — SQL их удалить не может),
+ * затем пользователя (функция delete_my_account, всё остальное удаляется каскадом в базе).
+ */
+export async function deleteMyAccount(userId: string): Promise<void> {
+  await removeAllFiles(userId)
   const { error } = await supabase.rpc('delete_my_account')
   if (error) throw error
   // Пользователя на сервере больше нет — выходим только локально и чистим кэш
