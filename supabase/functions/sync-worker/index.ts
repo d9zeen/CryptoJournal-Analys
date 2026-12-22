@@ -134,6 +134,16 @@ Deno.serve(async (req) => {
           }
           return found
         },
+        // какие из них человек удалил в дневнике (0040) — не возвращаем
+        deletedIds: async (exchange, ids) => {
+          const found = new Map<string, string>()
+          for (const part of chunks([...new Set(ids)], ID_CHUNK)) {
+            const { data, error } = await admin.from('deleted_trades').select('external_id, deleted_at').eq('user_id', userId).eq('exchange', exchange).in('external_id', part)
+            if (error) throw error
+            for (const r of data as { external_id: string; deleted_at: string }[]) found.set(r.external_id, r.deleted_at)
+          }
+          return found
+        },
         // та же сделка с другим номером (файлом — а теперь по API): пара, сторона, время закрытия ±3 мин, PnL
         twins: async (exchange, list) => {
           const range = twinRange(list)

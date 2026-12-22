@@ -80,6 +80,10 @@ export type FakeDb = {
   /** демо без регистрации (0024): вошли гостем (signInAnonymously); анонимный вход выключен в Supabase */
   guest?: boolean
   anonDisabled?: boolean
+  /** удалённые сделки биржи (0040): пишет DELETE, читает синхронизация */
+  deletedTrades?: Row[]
+  /** загрузка скриншота в хранилище не удаётся */
+  storageFails?: boolean
   /** график сделки: какие биржи отдают свечи (по умолчанию все); куда ходил сайт */
   candleHosts?: string[]
   candleCalls?: string[]
@@ -204,6 +208,11 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
     }
     // ---------- портфель (0019) ----------
     if (path.startsWith('/storage/v1/object/public/coin-icons/')) return route.fulfill({ status: 200, contentType: 'image/png', body: PNG })
+    // загрузка скриншота: storageFails — хранилище не ответило
+    if (method === 'POST' && path.startsWith('/storage/v1/object/screenshots/')) {
+      if (db.storageFails) return json({ statusCode: '500', error: 'Internal', message: 'storage down' }, 500)
+      return json({ Id: 'f1', Key: path.replace('/storage/v1/object/', '') })
+    }
     // папка скриншотов пустая («Начать с нуля», удаление аккаунта)
     if (path === '/storage/v1/object/list/screenshots') return json([])
     if (path === '/rest/v1/portfolio_shares') return json(db.share ? [db.share] : [])
@@ -385,15 +394,17 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
         // как настоящий Supabase: не больше 1000 строк за раз (offset/limit) и общее число в Content-Range
         const offset = Number(url.searchParams.get('offset') ?? 0)
         const limit = Math.min(Number(url.searchParams.get('limit') ?? 1000), 1000)
-        // фильтр по дате входа, как у настоящего Supabase: entry_at=gte.… и entry_at=lt.…
-        const conds = url.searchParams.getAll('entry_at')
-        const rows = db.trades.filter((t) =>
-          conds.every((c) => {
-            const [op, v] = [c.slice(0, c.indexOf('.')), c.slice(c.indexOf('.') + 1)]
-            const at = Date.parse(String(t.entry_at))
-            return op === 'gte' ? at >= Date.parse(v) : op === 'lt' ? at < Date.parse(v) : true
-          }),
+        // период, как у настоящего Supabase: or=(and(exit_at.gte."…",exit_at.lt."…"),and(exit_at.is.null,entry_at.gte."…",…)) — lib/tradeDate.ts
+        const groups = [...(url.searchParams.get('or') ?? '').matchAll(/and\(([^)]*)\)/g)].map((g) =>
+          g[1].split(',').map((c) => /^(\w+)\.(gte|lt|is)\.(.*)$/.exec(c)!.slice(1) as [string, string, string]),
         )
+        const fits = (t: Row, [col, op, v]: [string, string, string]) => {
+          if (op === 'is') return t[col] === null
+          const at = t[col] ? Date.parse(String(t[col])) : NaN
+          const lim = Date.parse(v.replaceAll('"', ''))
+          return op === 'gte' ? at >= lim : at < lim
+        }
+        const rows = db.trades.filter((t) => !groups.length || groups.some((g) => g.every((c) => fits(t, c))))
         const page = rows.slice(offset, offset + limit)
         const total = rows.length
         return route.fulfill({
@@ -409,13 +420,18 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       }
       if (method === 'POST') {
         const b = body()
+        // номер сделки уже занят — как первичный ключ в базе
+        const row = b as Row
+        if (!Array.isArray(b) && row.id && db.trades.some((t) => t.id === row.id))
+          return json({ code: '23505', message: 'duplicate key value violates unique constraint "trades_pkey"' }, 409)
         db.inserted.push({ table: 'trades', body: b })
         for (const row of Array.isArray(b) ? b : [b]) db.trades.push(makeTrade(db.trades.length + 100, row))
         return route.fulfill({ status: 201, body: '' })
       }
       // массовые действия: PATCH / DELETE с ?id=in.(a,b,…) — применяем к db.trades, как база
-      const m = /^in\.\((.*)\)$/.exec(url.searchParams.get('id') ?? '')
-      const ids = m ? m[1].split(',').map((x) => x.replace(/"/g, '')) : []
+      const idParam = url.searchParams.get('id') ?? ''
+      const m = /^in\.\((.*)\)$/.exec(idParam)
+      const ids = m ? m[1].split(',').map((x) => x.replace(/"/g, '')) : idParam.startsWith('eq.') ? [idParam.slice(3)] : []
       ;(db.tradeWrites ??= []).push({ method, body: body(), ids })
       if (method === 'PATCH' && ids.length) {
         const b = body() as Record<string, unknown>
@@ -424,11 +440,15 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       // правка одной сделки по номеру биржи (синхронизация: новый итог Polymarket)
       const ext = url.searchParams.get('external_id')
       if (method === 'PATCH' && ext?.startsWith('eq.')) db.trades = db.trades.map((t) => (`eq.${t.external_id}` === ext ? { ...t, ...body() } : t))
+      // удалённую сделку биржи база запоминает (0040)
+      if (method === 'DELETE')
+        for (const t of db.trades) if (t.external_id && ids.includes(String(t.id))) (db.deletedTrades ??= []).push({ external_id: t.external_id, deleted_at: new Date().toISOString() })
       // «Начать с нуля»: DELETE ?user_id=eq.… — все сделки
       if (method === 'DELETE' && url.searchParams.get('user_id') === `eq.${UID}`) db.trades = []
       if (method === 'DELETE' && ids.length) db.trades = db.trades.filter((t) => !ids.includes(String(t.id)))
       return route.fulfill({ status: 204, body: '' })
     }
+    if (path === '/rest/v1/deleted_trades') return json(db.deletedTrades ?? [])
     if (path === '/rest/v1/day_notes') {
       const notes = (db.dayNotes ??= {})
       const row = (day: string) => ({ id: `note-${day}`, user_id: UID, day, text: notes[day], created_at: '', updated_at: '' })

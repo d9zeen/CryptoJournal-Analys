@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { invalidateTrades } from '@/lib/queryClient'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/features/auth/AuthProvider'
 import type { ListItem, ListKind, Profile, Usage } from '@/types/db'
@@ -48,8 +49,7 @@ export function useApplyDefaultFees() {
     },
     onSuccess: (_n, dry) => {
       if (dry) return
-      void qc.invalidateQueries({ queryKey: ['trades'] })
-      void qc.invalidateQueries({ queryKey: ['trade'] })
+      invalidateTrades(qc)
     },
   })
 }
@@ -113,7 +113,7 @@ export function useListMutations(kind: ListKind) {
     },
     onSuccess: () => {
       invalidate()
-      qc.invalidateQueries({ queryKey: ['trades'] })
+      invalidateTrades(qc)
     },
   })
 

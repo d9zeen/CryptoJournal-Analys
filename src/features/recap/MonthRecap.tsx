@@ -38,11 +38,11 @@ const writeSeen = (month: string) => {
   }
 }
 
-/** Сделки месяца и двух прошлых (сравнение + сделки, открытые раньше и закрытые в этом месяце) */
+/** Сделки месяца и прошлого — для сравнения (по дате закрытия) */
 function useRecap(month: string, enabled: boolean): { recap: MonthRecap | null; curve: number[]; loading: boolean } {
   const tz = useTimeZone()
   const range = useMemo(
-    () => ({ from: zonedMidnight(`${prevMonth(prevMonth(month))}-01`, tz).toISOString(), to: zonedMidnight(`${nextMonth(month)}-01`, tz).toISOString() }),
+    () => ({ from: zonedMidnight(`${prevMonth(month)}-01`, tz).toISOString(), to: zonedMidnight(`${nextMonth(month)}-01`, tz).toISOString() }),
     [month, tz],
   )
   const { data, isLoading } = useTrades(range, enabled)

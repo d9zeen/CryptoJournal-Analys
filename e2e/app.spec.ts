@@ -1157,7 +1157,7 @@ test.describe('«Сделки»: быстрые фильтры, сортиров
     await page.goto('trades')
     const pnls = () => page.locator('tbody td[data-pnl]').allTextContents()
     // по умолчанию — дата, новые сверху
-    await expect(page.locator('th[aria-sort="descending"]')).toContainText('Дата входа')
+    await expect(page.locator('th[aria-sort="descending"]')).toContainText('Дата')
     await page.getByRole('button', { name: 'Сортировать: PnL' }).click()
     await expect(page.locator('th[aria-sort="descending"]')).toContainText('PnL')
     expect((await pnls()).map((x) => x.replace(/\s/g, ''))).toEqual(['+300,00$', '+120,00$', '−10,00$', '−60,00$'])
