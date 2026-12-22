@@ -1267,3 +1267,24 @@
   animation: var(--animate-fade-in);
   animation-delay: 1.2s;
 }
+
+/* Телефон и планшет (аудит 22.12.2026): поле мельче 16px — iPhone при нажатии сам увеличивает страницу и не возвращает обратно.
+   Вне @layer — поэтому главнее text-sm / text-xs у самих полей; на компьютере всё как было */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Окно открыто — страница под ним стоит (аудит телефона 22.12.2026: на телефоне палец прокручивал и окно, и страницу под ним).
+   Только палец: на компьютере полоса прокрутки при overflow: hidden пропала бы и сдвинула страницу */
+@media (pointer: coarse) {
+  html:has(dialog:modal) {
+    overflow: hidden;
+  }
+}
+dialog {
+  overscroll-behavior: contain;
+}

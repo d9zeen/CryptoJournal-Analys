@@ -119,7 +119,7 @@ export function GroupTrades({ name, trades, onReset, canPick = true }: Props) {
                   setOrder(k)
                   setLimit(CHUNK)
                 }}
-                className={`rounded-md px-2.5 py-1 transition-colors ${order === k ? 'bg-surface-2 text-text' : 'text-muted hover:text-text'}`}
+                className={`rounded-md px-2.5 py-1 transition-colors pointer-coarse:py-2 ${order === k ? 'bg-surface-2 text-text' : 'text-muted hover:text-text'}`}
               >
                 {k === 'new' ? a.sortNew : a.sortLoss}
               </button>

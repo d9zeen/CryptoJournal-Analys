@@ -614,7 +614,8 @@ function TradeCard({
     <li data-fresh={fresh || undefined} className={fresh ? 'rows-open' : undefined}>
       <div className={`flex items-stretch gap-2 ${fresh ? 'min-h-0 overflow-hidden' : ''}`}>
         {/* галочка слева в карточке — выбрать для массовых действий (долгое нажатие не нужно) */}
-        <label className="flex shrink-0 items-center pl-1">
+        {/* зона нажатия — вся высота карточки и 40px в ширину (сама галочка 20px) */}
+        <label className="-ml-2 flex w-10 shrink-0 cursor-pointer items-center justify-center">
           <input
             type="checkbox"
             checked={selected}

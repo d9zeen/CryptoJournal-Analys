@@ -97,7 +97,7 @@ export function TradeChartCard({
                   tabIndex={active ? 0 : -1}
                   data-interval={o}
                   onClick={() => setChoice(o)}
-                  className={`num shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${active ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
+                  className={`num shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition-colors pointer-coarse:py-2 ${active ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
                 >
                   {o === 'auto' ? `${c.auto}${choice === 'auto' ? ` · ${c.intervals[iv]}` : ''}` : c.intervals[o]}
                 </button>
@@ -123,7 +123,7 @@ export function TradeChartCard({
           <div className="flex min-w-0 flex-col gap-2">
             <div className="flex items-center justify-between gap-3">
               <span className="num text-xs text-muted">{lineSummary}</span>
-              <button type="button" onClick={() => setDrawKey((k) => k + 1)} data-replay className="flex shrink-0 items-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs font-medium text-muted transition-colors hover:border-primary hover:text-text">
+              <button type="button" onClick={() => setDrawKey((k) => k + 1)} data-replay className="flex shrink-0 items-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs pointer-coarse:py-2 font-medium text-muted transition-colors hover:border-primary hover:text-text">
                 <span aria-hidden>↻</span>
                 {c.replay}
               </button>

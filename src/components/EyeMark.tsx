@@ -7,7 +7,7 @@ import { AsciiEye, parseHex, type EyeColors, type Gaze, type Rgb } from '@/lib/a
  * (веко закрыто), шевельнёшь — просыпается. На сенсорном экране не спит: смотрит по сторонам, касание — смотрит туда.
  * Настройку системы «уменьшить движение» глаз НЕ слушает (владелец 06.12.2026: «чтобы работал даже при такой настройке») — раньше
  * там был один неподвижный кадр, и у людей с выключенными анимациями Windows глаз «стоял». Невидимый (скрыт по ширине, ниже экрана, вкладка скрыта) — цикл кадров стоит;
- * уснул и веко закрылось — 4 кадра/с вместо 60 (аудит 04.12.2026: глаз крутил 60 кадров/с и во сне, и вне экрана).
+ * на телефоне без касаний — 15 кадров/с; уснул и веко закрылось — 4 кадра/с вместо 60 (аудит 04.12.2026: глаз крутил 60 кадров/с и во сне, и вне экрана).
  * Цвета — токены --color-eye-* (theme.css), шрифт — --font-mono. Движок — lib/asciiEye.ts.
  */
 
@@ -16,6 +16,9 @@ const TOUCH_LOOK_MS = 2000
 /** после засыпания веко закрывается ~1 с — дальше дремлет редкими кадрами */
 const DOZE_AFTER_MS = 1500
 const DOZE_FRAME_MS = 250
+/** сенсорный экран без касаний — глаз «смотрит по сторонам» 15 кадрами в секунду, не 60 (аудит телефона 22.12.2026:
+ * 60 кадров без остановки на каждой странице занимали треть слабого процессора и сажали батарею) */
+const TOUCH_IDLE_FRAME_MS = 1000 / 15
 
 type Instance = { eye: AsciiEye; canvas: HTMLCanvasElement; visible: boolean }
 
@@ -25,8 +28,9 @@ let raf = 0
 let lastFrame = 0
 let listening = false
 
+const touchQuery = typeof window !== 'undefined' ? window.matchMedia('(hover: none)') : null
 function isTouch() {
-  return window.matchMedia('(hover: none)').matches
+  return touchQuery?.matches ?? false
 }
 
 function onPointer(e: PointerEvent) {
@@ -88,23 +92,33 @@ function stepOne(inst: Instance, dt: number, now: number) {
   inst.eye.draw()
 }
 
+let timer = 0
+
 function loop(now: number) {
   raf = 0
   // ни одного глаза на экране или вкладка скрыта — цикл останавливается; будит движение мыши, появление на экране, возврат на вкладку
   if (document.hidden || ![...instances].some((i) => i.visible)) return
-  raf = requestAnimationFrame(loop)
-  // спит (мышь стоит, веко уже закрыто) — редкие кадры
-  if (!isTouch() && now - pointer.last > SLEEP_MS + DOZE_AFTER_MS && now - lastFrame < DOZE_FRAME_MS) return
-  const dt = Math.min(0.05, (now - (lastFrame || now)) / 1000)
+  const touch = isTouch()
+  const idle = now - pointer.last
+  const dt = Math.min(0.1, (now - (lastFrame || now)) / 1000)
   lastFrame = now
   for (const inst of instances) if (inst.visible) stepOne(inst, dt, now)
+  // спит (мышь стоит, веко закрыто) или телефон без касаний — следующий кадр по таймеру, а не 60 раз в секунду:
+  // пустые кадры requestAnimationFrame сами по себе съедали процессор телефона (аудит 22.12.2026)
+  const wait = !touch && idle > SLEEP_MS + DOZE_AFTER_MS ? DOZE_FRAME_MS : touch && idle > TOUCH_LOOK_MS ? TOUCH_IDLE_FRAME_MS : 0
+  if (wait) timer = window.setTimeout(() => {
+    timer = 0
+    start()
+  }, wait)
+  else raf = requestAnimationFrame(loop)
 }
 
 function start() {
-  if (!raf && instances.size) {
-    lastFrame = 0
-    raf = requestAnimationFrame(loop)
+  if (timer) {
+    window.clearTimeout(timer)
+    timer = 0
   }
+  if (!raf && instances.size) raf = requestAnimationFrame(loop)
 }
 
 export function EyeMark({ className = 'size-7' }: { className?: string }) {

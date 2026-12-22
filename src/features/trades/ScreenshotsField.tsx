@@ -159,14 +159,15 @@ export function ScreenshotsField({ saved, pending, onAdd, onRemoveSaved, onRemov
             <p>{t.tradeForm.screenshotProcessing}</p>
           ) : (
             <>
-              {/* главное — вставка: скопировал скриншот (Win + Shift + S, «Копировать» в TradingView) → Ctrl + V */}
-              <p className="flex flex-wrap items-center justify-center gap-1.5 text-base text-text">
+              {/* главное — вставка: скопировал скриншот (Win + Shift + S, «Копировать» в TradingView) → Ctrl + V.
+                  На телефоне клавиш нет — подсказка скрыта, остаются «Вставить из буфера» и «Выбрать файл» (аудит телефона 22.12.2026) */}
+              <p className="flex flex-wrap pointer-coarse:hidden items-center justify-center gap-1.5 text-base text-text">
                 <kbd className="rounded-md border border-border bg-surface-2 px-2 py-0.5 font-sans text-sm font-semibold">{mac ? '⌘' : 'Ctrl'}</kbd>
                 <span aria-hidden>+</span>
                 <kbd className="rounded-md border border-border bg-surface-2 px-2 py-0.5 font-sans text-sm font-semibold">V</kbd>
                 <span>— {t.tradeForm.screenshotPasteTitle}</span>
               </p>
-              <p className="max-w-md text-xs">{fmt(t.tradeForm.screenshotHint, { max })}</p>
+              <p className="max-w-md text-xs pointer-coarse:hidden">{fmt(t.tradeForm.screenshotHint, { max })}</p>
             </>
           )}
           <div className="flex flex-wrap justify-center gap-2">
