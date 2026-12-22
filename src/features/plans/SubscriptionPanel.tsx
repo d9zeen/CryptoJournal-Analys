@@ -61,7 +61,7 @@ export function SubscriptionPanel() {
           </ul>
         </section>
       )}
-      <CheckoutDialog order={order} onMonths={(months) => setOrder((o) => (o ? { ...o, months } : o))} onClose={() => setOrder(null)} />
+      <CheckoutDialog order={order} term={term} onMonths={(months) => setOrder((o) => (o ? { ...o, months } : o))} onClose={() => setOrder(null)} />
     </div>
   )
 }

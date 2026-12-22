@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeConnections, canConnect, connectBlock, periodMonthly, periodSaving, periodTotal, planFor, planInfo, planTerm } from './plans'
+import { activeConnections, canConnect, connectBlock, periodMonthly, periodSaving, periodTotal, planFor, planInfo, planSwitch, planTerm, upgradeDays } from './plans'
 
 describe('тарифы', () => {
   it('лимиты сделок: Basic 50, Pro и Pro Plus без лимита', () => {
@@ -66,5 +66,18 @@ describe('тарифы', () => {
     expect(planTerm({ plan: 'pro', plan_until: null }, 'pro', now)).toBeNull() // бессрочно
     expect(planTerm({ plan: 'pro', plan_until: new Date(now - day).toISOString() }, 'free', now)).toBeNull() // истёк
     expect(planTerm({ plan: 'free', plan_until: new Date(now + day).toISOString() }, 'pro_plus', now)).toBeNull() // админ
+  })
+  it('купил Pro Plus при оплаченном Pro — остаток становится днями Pro Plus по цене; обратно — пропадает; пробный не считаем', () => {
+    const now = Date.UTC(2026, 11, 22, 12)
+    const day = 86_400_000
+    const until = (d: number) => new Date(now + d * day)
+    // 12 : 19, до целого дня вверх — те же числа проверяет rls_test.sql (0044)
+    expect([19, 23, 365, 0.05, 0, -3].map((d) => upgradeDays(until(d), now))).toEqual([12, 15, 231, 1, 0, 0])
+    const term = (plan: 'pro' | 'pro_plus', trial = false) => planTerm({ plan, plan_until: until(23).toISOString(), plan_trial: trial }, plan, now)
+    expect(planSwitch(term('pro'), 'pro_plus', now)).toEqual({ kind: 'credit', left: 23, days: 15 })
+    expect(planSwitch(term('pro_plus'), 'pro', now)).toEqual({ kind: 'burn', left: 23 })
+    expect(planSwitch(term('pro'), 'pro', now)).toBeNull()
+    expect(planSwitch(term('pro_plus', true), 'pro', now)).toBeNull()
+    expect(planSwitch(null, 'pro_plus', now)).toBeNull()
   })
 })

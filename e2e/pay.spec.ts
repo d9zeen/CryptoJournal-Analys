@@ -137,6 +137,34 @@ test('закрыл окно с открытым счётом — «Купить�
   expect((db.payCalls ?? []).filter((c) => c.fn === 'create_invoice')).toHaveLength(1)
 })
 
+test('действует Pro, покупает Pro Plus — видно до оплаты, что остаток не сгорит; продление и обратный переход (0044)', async ({ page, db }) => {
+  db.pay = { tron_address: TRON, evm_address: EVM, enabled: true }
+  db.usage = { plan: 'pro', trades_created: 3, trade_limit: null }
+  db.planUntil = new Date(Date.now() + 23 * 86_400_000 - 60_000).toISOString()
+  await fakeSupabase(page, db)
+  await page.goto('settings#plan')
+  await page.locator('[data-plan="pro_plus"]').getByRole('button', { name: 'Купить' }).click()
+  const dlg = page.getByRole('dialog', { name: 'Оформление подписки' })
+  await expect(dlg.locator('[data-pay-credit]')).toHaveText(/\+15\sдней/)
+  await expect(dlg.locator('[data-pay-switch="credit"]')).toContainText(/23\sдня Pro = 15\sдней Pro Plus/)
+  await dlg.getByRole('button', { name: 'Закрыть' }).last().click()
+  // тот же тариф — обычное продление, без строки про остаток
+  await page.locator('[data-plan="pro"]').getByRole('button', { name: 'Продлить' }).click()
+  await expect(dlg.locator('[data-pay-switch="none"]')).toContainText('продлится от конца срока')
+  await expect(dlg.locator('[data-pay-credit]')).toHaveCount(0)
+})
+
+test('действует Pro Plus, покупает Pro — до оплаты предупреждаем, что остаток пропадёт', async ({ page, db }) => {
+  db.pay = { tron_address: TRON, evm_address: EVM, enabled: true }
+  db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
+  db.planUntil = new Date(Date.now() + 10 * 86_400_000 - 60_000).toISOString()
+  await fakeSupabase(page, db)
+  await page.goto('settings?pay=pro#plan')
+  const dlg = page.getByRole('dialog', { name: 'Оформление подписки' })
+  await expect(dlg.locator('[data-pay-switch="burn"]')).toContainText(/остаток Pro Plus \(10\sдней\) пропадёт/)
+  await expect(dlg.locator('[data-pay-credit]')).toHaveCount(0)
+})
+
 test('гость демо: в окне «Купить» оплаты нет', async ({ page, db }) => {
   db.guest = true
   db.pay = { tron_address: TRON, evm_address: EVM, enabled: true }
