@@ -7,7 +7,8 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ReferenceDot, Refe
 import { fmt, useT } from '@/i18n'
 import { formatDateTime, formatDay, formatDayShort, formatPercent, formatPnl, formatUsdShort, pnlClass } from '@/lib/format'
 import { useMediaQuery } from '@/lib/useMediaQuery'
-import { dateStyle, formatUnit, inUnit, shortDate, withTime, type EquityUnit, type TimedPoint } from './equityTime'
+import { dateStyle, formatUnit, inUnit, shortDate, withTime, type CapitalFn, type EquityUnit, type TimedPoint } from './equityTime'
+import type { CashFlow } from '@/lib/calc/cashflow'
 import type { BarUnit, DayPnl, EquityPoint } from '@/lib/calc/stats'
 import { axisWidth, niceAxis, textWidth } from '@/lib/calc/axis'
 import { prefersReducedMotion } from '@/lib/motion'
@@ -55,13 +56,17 @@ export function EquityChart({
   points,
   unit,
   balance,
+  flows = [],
   height = HEIGHT + 40,
   drawKey,
   onHover,
 }: {
   points: EquityPoint[]
   unit: EquityUnit
-  balance: number | null
+  /** депозит или капитал на момент (с пополнениями и выводами, 0040) — для % */
+  balance: number | CapitalFn | null
+  /** пополнения и выводы — отметки на кривой (тонкая линия с суммой) */
+  flows?: readonly CashFlow[]
   height?: number
   /** сменился — кривая рисуется заново слева направо (№9): период, $ / % */
   drawKey?: unknown
@@ -80,11 +85,25 @@ export function EquityChart({
   const data = useMemo<EqRow[]>(() => {
     let peak = -Infinity
     return withTime(points).map((p, i) => {
-      const v = inUnit(p.cum, unit, balance)
+      const v = inUnit(p.cum, unit, balance, p.at)
       peak = Math.max(peak, v)
-      return { ...p, i, v, trade: inUnit(p.pnl, unit, balance), fromPeak: v - peak }
+      return { ...p, i, v, trade: inUnit(p.pnl, unit, balance, p.at), fromPeak: v - peak }
     })
   }, [points, unit, balance])
+  // пополнение / вывод — между сделками, когда деньги пришли (ось X — по сделкам); до первой сделки периода и после последней — не рисуем
+  const flowMarks = useMemo(() => {
+    if (data.length < 2) return []
+    const first = data[1].at
+    const lastAt = data[data.length - 1].at
+    const marks = new Map<number, number>()
+    for (const f of flows) {
+      if (!first || !lastAt || f.at < first || f.at > lastAt) continue
+      const idx = data.findIndex((d) => d.at !== null && d.at >= f.at)
+      // линия — между последней сделкой до пополнения и первой после (ось X — номер сделки, дробный x — посередине)
+      if (idx > 0) marks.set(idx - 0.5, (marks.get(idx - 0.5) ?? 0) + f.amount)
+    }
+    return [...marks].map(([i, amount]) => ({ i, amount }))
+  }, [data, flows])
   const last = data[data.length - 1]
   const id = useId().replace(/:/g, '')
   const axis = useMemo(() => niceAxis(data.map((d) => d.v)), [data])
@@ -125,6 +144,16 @@ export function EquityChart({
           />
           <YAxis {...axisProps} width={left} tickFormatter={yTick} domain={[axis.lo, axis.hi]} ticks={axis.ticks} allowDataOverflow />
           <ReferenceLine y={0} stroke={C.muted} strokeOpacity={0.45} strokeDasharray="4 4" />
+          {flowMarks.map((m) => (
+            <ReferenceLine
+              key={m.i}
+              x={m.i}
+              stroke={m.amount > 0 ? C.up : C.down}
+              strokeOpacity={0.55}
+              className="eq-flow"
+              label={{ value: `${m.amount > 0 ? t.dashboard.charts.deposit : t.dashboard.charts.withdrawal} ${formatUsdShort(Math.abs(m.amount))}`, position: 'insideTopLeft', fill: C.muted, fontSize: 11 }}
+            />
+          ))}
           <Tooltip
             cursor={{ stroke: C.muted, strokeOpacity: 0.4 }}
             content={(props) => {

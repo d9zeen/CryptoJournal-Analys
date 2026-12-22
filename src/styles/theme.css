@@ -1221,3 +1221,69 @@
 dialog {
   overscroll-behavior: contain;
 }
+
+/* ——— «Итоги месяца»: заставка B «Кривая месяца» (features/recap/RecapIntro.tsx, владелец 22.12.2026) ———
+   Вся сцена — transform / opacity / stroke-dashoffset; перо и итог двигает JS по кадру, здесь — появления и вспышки по классу .ri-on */
+.ri-veil { animation: ri-fade 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.ri-glow {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--color-primary) 16%, transparent), transparent);
+  opacity: 0;
+  animation: ri-fade 1.2s 0.6s ease-out forwards;
+}
+.ri-letter { opacity: 0; transform: translateY(0.45em); animation: ri-rise 0.6s var(--d, 0ms) cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.ri-total { opacity: 0; animation: ri-fade 0.5s 0.55s ease-out forwards; transform-origin: left center; }
+.ri-final .ri-total { animation: ri-settle 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.ri-compare { opacity: 0; transform: translateY(8px); }
+.ri-final .ri-compare { animation: ri-rise 0.6s 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.ri-zero { transform-box: fill-box; transform-origin: center; transform: scaleX(0); animation: ri-scalex 0.9s 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.ri-beam { opacity: 0.22; }
+.ri-pen, .ri-beam, .ri-tag { opacity: 0; animation: ri-fade 0.4s 0.8s ease-out forwards; }
+.ri-beam { animation-name: ri-fade-beam; }
+.ri-final .ri-tag, .ri-final .ri-beam { animation: ri-out 0.5s ease-in forwards; }
+.ri-dot { transform-box: fill-box; transform-origin: center; transform: scale(0); }
+.ri-dot.ri-on { animation: ri-pop 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.ri-ripple { transform-box: fill-box; transform-origin: center; opacity: 0; }
+.ri-ripple.ri-on { animation: ri-ripple 1s cubic-bezier(0.16, 1, 0.3, 1); }
+.ri-bar-up { transform-origin: bottom; transform: scaleY(0); }
+.ri-bar-down { transform-origin: top; transform: scaleY(0); }
+.ri-bar.ri-on { transform: none; transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1); }
+.ri-callout { opacity: 0; transition: opacity 0.5s ease-out; }
+.ri-callout-box { scale: 0.92; transition: scale 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+.ri-callout.ri-on .ri-callout-box { scale: 1; }
+.ri-callout.ri-on { opacity: 1; }
+.ri-kpi { opacity: 0; transform: translateY(14px); }
+.ri-final .ri-kpi { animation: ri-rise 0.6s calc(0.25s + var(--d, 0ms)) cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.ri-hint { opacity: 0; animation: ri-fade 0.6s 1.6s ease-out forwards; }
+@keyframes ri-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ri-fade-beam { from { opacity: 0; } to { opacity: 0.22; } }
+@keyframes ri-out { to { opacity: 0; } }
+@keyframes ri-rise { to { opacity: 1; transform: none; } }
+@keyframes ri-scalex { to { transform: none; } }
+@keyframes ri-pop { 0% { transform: scale(0); } 60% { transform: scale(1.35); } 100% { transform: scale(1); } }
+@keyframes ri-ripple { from { opacity: 0.7; transform: scale(1); } to { opacity: 0; transform: scale(4.5); } }
+@keyframes ri-settle { 0% { opacity: 1; transform: scale(1); } 35% { opacity: 1; transform: scale(1.045); } 100% { opacity: 1; transform: scale(1); } }
+
+/* кнопка «Итоги ноября», пока итоги этого месяца не открывали: рамка цвета кнопок и отблеск раз в 3,2 с */
+.recap-fresh {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-color: color-mix(in srgb, var(--color-primary) 60%, var(--color-border)) !important;
+  box-shadow: 0 2px 10px -2px color-mix(in srgb, var(--color-primary) 30%, transparent);
+}
+.recap-fresh::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, transparent 30%, color-mix(in srgb, var(--color-primary) 22%, transparent) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: recap-sheen 3.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+@keyframes recap-sheen {
+  0%, 35% { transform: translateX(-120%); }
+  80%, 100% { transform: translateX(120%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .recap-fresh::after { animation: none; }
+}

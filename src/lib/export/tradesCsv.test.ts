@@ -11,11 +11,13 @@ const trade: TradeWithTags = {
   setup_id: 's1', emotion_id: null, note: 'Вход по "плану"; вышел рано\nвторая строка', screenshot_path: null,
   source: 'manual', import_id: null, external_id: null, created_at: '2026-11-01T12:01:00.000Z', updated_at: '',
   trade_mistakes: [{ tag_id: 'm1' }, { tag_id: 'm2' }],
+  trade_group_tags: [{ tag_id: 'g1' }],
 }
 const names = {
   setups: new Map([['s1', 'Пробой уровня']]),
   emotions: new Map<string, string>(),
   tags: new Map([['m1', 'FOMO'], ['m2', 'Ранний выход']]),
+  groupTags: new Map([['g1', 'Таймфрейм: 4ч']]),
 }
 
 describe('tradesToCsv', () => {
@@ -31,7 +33,7 @@ describe('tradesToCsv', () => {
     const row = Object.fromEntries(t.headers.map((h, i) => [h, t.rows[0][i]]))
     expect(row).toMatchObject({
       symbol: 'BTCUSDT', side: 'long', entry_price: '60000', funding: '-0.1', take_profit: '',
-      setup: 'Пробой уровня', emotion: '', mistakes: 'FOMO | Ранний выход',
+      setup: 'Пробой уровня', emotion: '', mistakes: 'FOMO | Ранний выход', custom_tags: 'Таймфрейм: 4ч',
       note: 'Вход по "плану"; вышел рано\nвторая строка', pnl_manual: 'false',
     })
   })

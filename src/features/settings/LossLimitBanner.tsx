@@ -6,7 +6,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { fmt, useT } from '@/i18n'
-import { useProfile } from './api'
+import { useCapitalProfile } from './cashflowApi'
 import { useTrades } from '@/features/trades/api'
 import { useTimeZone } from '@/lib/useTimeZone'
 import { addDays, zonedMidnight, zonedParts } from '@/lib/tz'
@@ -24,7 +24,7 @@ function readDismissed(): string | null {
 }
 
 export function LossLimitBanner() {
-  const { data: profile } = useProfile()
+  const profile = useCapitalProfile()
   const limit = dailyLossLimitUsd(profile)
   // без лимита — ни одного лишнего запроса
   return limit === null ? null : <Banner limit={limit} />

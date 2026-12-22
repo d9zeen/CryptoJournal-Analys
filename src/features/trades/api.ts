@@ -5,9 +5,29 @@ import { useAuth } from '@/features/auth/AuthProvider'
 import type { TradeInput, TradeScreenshot, TradeWithTags } from '@/types/db'
 import { deleteScreenshots, uploadScreenshot } from './screenshot'
 import { useProfile } from '@/features/settings/api'
+import { useCapitalProfile } from '@/features/settings/cashflowApi'
 import { riskPerTradeUsd, riskRules, withAssumedR, withEven, type RiskRules } from '@/lib/calc/tradingSettings'
 
-const SELECT = '*, trade_mistakes(tag_id), trade_screenshots(id, trade_id, path, sort_order, created_at)'
+const BASE_SELECT = '*, trade_mistakes(tag_id), trade_screenshots(id, trade_id, path, sort_order, created_at)'
+
+/**
+ * Теги своих групп (0041) приходят вместе со сделкой. Пока миграция не применена, связи trade_group_tags в базе нет
+ * и запрос с ней падает (PGRST200) — тогда один раз переходим на запрос без неё, и сайт работает как раньше.
+ */
+let groupTags = true
+const select = () => (groupTags ? `${BASE_SELECT}, trade_group_tags(tag_id)` : BASE_SELECT)
+const missingGroups = (e: { message?: string; code?: string } | null) => Boolean(e && groupTags && `${e.code} ${e.message}`.includes('trade_group_tags'))
+
+/** Запрос к сделкам; без таблицы своих групп — повтор без неё */
+async function withGroups<R extends { error: { message?: string; code?: string } | null }>(run: (sel: string) => PromiseLike<R>): Promise<R> {
+  const res = await run(select())
+  if (!missingGroups(res.error)) return res
+  groupTags = false
+  return run(select())
+}
+
+/** Можно ли сохранять теги своих групп (таблица есть) */
+export const groupTagsReady = () => groupTags
 
 export type DateRange = { from: string | null; to: string | null }
 
@@ -22,19 +42,21 @@ export async function fetchTradesPaged(range: DateRange, ascending = false): Pro
   const all: TradeWithTags[] = []
   let total: number | null = null
   for (let from = 0; ; from += PAGE) {
-    let q = supabase
-      .from('trades')
-      // общее число считаем один раз — на первой пачке
-      .select(SELECT, from === 0 ? { count: 'exact' } : undefined)
-      .order('entry_at', { ascending })
-      .order('id')
-      .range(from, from + PAGE - 1)
-    if (range.from) q = q.gte('entry_at', range.from)
-    if (range.to) q = q.lt('entry_at', range.to)
-    const { data, error, count } = await q
+    const { data, error, count } = await withGroups((sel) => {
+      let q = supabase
+        .from('trades')
+        // общее число считаем один раз — на первой пачке
+        .select(sel, from === 0 ? { count: 'exact' } : undefined)
+        .order('entry_at', { ascending })
+        .order('id')
+        .range(from, from + PAGE - 1)
+      if (range.from) q = q.gte('entry_at', range.from)
+      if (range.to) q = q.lt('entry_at', range.to)
+      return q
+    })
     if (error) throw error
     if (from === 0) total = count
-    all.push(...(data as TradeWithTags[]))
+    all.push(...(data as unknown as TradeWithTags[]))
     // конец: база сказала, сколько всего, и мы всё забрали — или пришла неполная пачка
     if (data.length === 0 || (total !== null && all.length >= total) || (total === null && data.length < PAGE)) return all
   }
@@ -42,13 +64,13 @@ export async function fetchTradesPaged(range: DateRange, ascending = false): Pro
 
 /** Риск на сделку из «Настройки → Торговля» (0028) в $: у сделок без стопа R = PnL / риск (r_assumed) */
 export function useRiskPerTrade(): number | null {
-  const { data: profile } = useProfile()
+  const profile = useCapitalProfile()
   return profile ? riskPerTradeUsd(profile) : null
 }
 
 /** Правила риска из «Настройки → Торговля» (0039): что считать нарушением */
 export function useRiskRules(): RiskRules {
-  const { data: profile } = useProfile()
+  const profile = useCapitalProfile()
   return useMemo(() => riskRules(profile), [profile])
 }
 
@@ -84,7 +106,7 @@ export function useTrade(id: string | undefined) {
     queryKey: ['trade', id],
     enabled: Boolean(user && id),
     queryFn: async () => {
-      const { data, error } = await supabase.from('trades').select(SELECT).eq('id', id!).maybeSingle()
+      const { data, error } = await withGroups((sel) => supabase.from('trades').select(sel).eq('id', id!).maybeSingle())
       if (error) throw error
       return data as TradeWithTags | null
     },
@@ -94,6 +116,8 @@ export function useTrade(id: string | undefined) {
 export type SaveTradeArgs = {
   trade: TradeInput
   tagIds: string[]
+  /** теги своих групп (0041); не передали — не трогаем */
+  groupTagIds?: string[]
   isNew: boolean
   /** скриншоты: добавить новые (сжатые картинки) и убрать сохранённые */
   screenshots?: { add: Blob[]; remove: TradeScreenshot[]; nextOrder: number }
@@ -103,7 +127,7 @@ export function useSaveTrade() {
   const qc = useQueryClient()
   const { user } = useAuth()
   return useMutation({
-    mutationFn: async ({ trade, tagIds, isNew, screenshots }: SaveTradeArgs) => {
+    mutationFn: async ({ trade, tagIds, groupTagIds, isNew, screenshots }: SaveTradeArgs) => {
       // 1. сама сделка
       const { error } = isNew
         ? await supabase.from('trades').insert(trade)
@@ -121,6 +145,21 @@ export function useSaveTrade() {
         const rows = tagIds.map((tag_id) => ({ trade_id: trade.id, tag_id }))
         const { error: tagErr } = await supabase.from('trade_mistakes').upsert(rows, { ignoreDuplicates: true })
         if (tagErr) throw tagErr
+      }
+
+      // 2б. теги своих групп (0041) — так же; таблицы ещё нет — пропускаем
+      if (groupTagIds && groupTags) {
+        if (!isNew) {
+          let del = supabase.from('trade_group_tags').delete().eq('trade_id', trade.id)
+          if (groupTagIds.length) del = del.not('tag_id', 'in', `(${groupTagIds.join(',')})`)
+          const { error: delErr } = await del
+          if (delErr) throw delErr
+        }
+        if (groupTagIds.length) {
+          const rows = groupTagIds.map((tag_id) => ({ trade_id: trade.id, tag_id }))
+          const { error: gErr } = await supabase.from('trade_group_tags').upsert(rows, { ignoreDuplicates: true })
+          if (gErr) throw gErr
+        }
       }
 
       // 3. скриншоты: сначала убрать отмеченные, потом загрузить новые

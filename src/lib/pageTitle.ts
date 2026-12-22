@@ -25,6 +25,8 @@ export function pageTitle(pathname: string, t: Dict): string {
     '/reset-password': t.auth.reset.title,
     '/update-password': t.auth.update.title,
     '/privacy': t.privacy.title,
+    '/terms': t.legal.terms.title,
+    '/refund': t.legal.refund.title,
     '/demo': t.nav.dashboard,
   }
   if (fixed[p]) return page(fixed[p])

@@ -5,6 +5,8 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { fmt, useT } from '@/i18n'
 import { useTrades } from '@/features/trades/api'
 import { useProfile } from '@/features/settings/api'
+import { useFlows } from '@/features/settings/cashflowApi'
+import { capitalFn } from '@/lib/calc/cashflow'
 import { PeriodFilter } from '@/components/PeriodFilter'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -47,6 +49,7 @@ export function DashboardPage() {
   const shownKey = useRef(periodKey)
   if (!isPlaceholderData && !isLoading) shownKey.current = periodKey
   const { data: profile } = useProfile()
+  const flows = useFlows()
 
   const stats = useMemo(() => {
     const all: StatTrade[] = (trades ?? []).map((tr) => ({ ...tr, tagIds: tr.trade_mistakes.map((m) => m.tag_id) }))
@@ -55,7 +58,7 @@ export function DashboardPage() {
     return {
       openCount: all.filter((tr) => tr.exit_at === null).length,
       closed,
-      summary: summarize(closed, profile?.starting_balance),
+      summary: summarize(closed, profile?.starting_balance, flows),
       curve,
       // для графиков — не больше нескольких сотен точек: иначе браузер тормозит на тысячах сделок
       equity: downsampleEquity(curve),
@@ -63,12 +66,14 @@ export function DashboardPage() {
       rwl: rWinLoss(closed),
       days: pnlByDay(closed, tz),
     }
-  }, [trades, profile?.starting_balance, tz])
+  }, [trades, profile?.starting_balance, flows, tz])
 
-  const balance = profile?.starting_balance && profile.starting_balance > 0 ? profile.starting_balance : null
+  // капитал на момент: стартовый депозит + пополнения − выводы (0040); % к депозиту — от капитала на конец периода
+  const capital = useMemo(() => capitalFn(profile?.starting_balance, flows), [profile?.starting_balance, flows])
+  const balance = capital ? capital(stats.closed[stats.closed.length - 1]?.exit_at ?? null) : null
   const ch = t.dashboard.charts
   const [eqUnitRaw, setEqUnit] = useState<EquityUnit>('usd')
-  const eqUnit: EquityUnit = balance ? eqUnitRaw : 'usd' // % без депозита не посчитать
+  const eqUnit: EquityUnit = capital ? eqUnitRaw : 'usd' // % без депозита не посчитать
   const [tableOpen, setTableOpen] = useState(false)
   // на широком экране графики стоят рядом с «Оценкой» и «Ключевыми цифрами» — делаем их выше, без пустоты снизу
   const wide = useMediaQuery('(min-width: 1024px)')
@@ -82,9 +87,9 @@ export function DashboardPage() {
   const deltas = useMemo(() => {
     if (!prev || !prevTrades || prevPlaceholder) return null
     const pc = closedTrades(prevTrades.map((tr) => ({ ...tr, tagIds: [] })))
-    const ps = summarize(pc, profile?.starting_balance)
+    const ps = summarize(pc, profile?.starting_balance, flows)
     return compareKpis(kpiSnapshot(stats.summary, score.dayWinrate), kpiSnapshot(ps, traderScore(ps, pnlByDay(pc, tz)).dayWinrate))
-  }, [prev, prevTrades, prevPlaceholder, stats.summary, score.dayWinrate, profile?.starting_balance, tz])
+  }, [prev, prevTrades, prevPlaceholder, stats.summary, score.dayWinrate, profile?.starting_balance, flows, tz])
   const kv = t.dashboard.kpi.vs
   const vs = !prev ? '' : prev.vs === 'month' ? kv.month[prev.month] : prev.vs === 'week' ? kv.week : kv.custom
   const bars = useMemo(() => pnlBars(stats.days), [stats.days])
@@ -170,7 +175,8 @@ export function DashboardPage() {
                   <EquityChart
                     points={stats.equity}
                     unit={eqUnit}
-                    balance={balance}
+                    balance={capital}
+                    flows={flows}
                     height={wide ? 420 : 260}
                     drawKey={`${shownKey.current}|${eqUnit}`}
                     onHover={setHoverAt}
@@ -193,7 +199,7 @@ export function DashboardPage() {
             <DailyPnlChart days={bars.bars} unit={bars.unit} height={wide ? 300 : 220} highlight={highlight} />
           </ChartCard>
 
-          <EquityTableDialog open={tableOpen} onClose={() => setTableOpen(false)} curve={stats.curve} unit={eqUnit} balance={balance} />
+          <EquityTableDialog open={tableOpen} onClose={() => setTableOpen(false)} curve={stats.curve} unit={eqUnit} balance={capital} />
         </>
       )}
     </div>
