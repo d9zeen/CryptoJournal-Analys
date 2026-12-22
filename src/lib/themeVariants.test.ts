@@ -1,7 +1,7 @@
 // Оттенки темы (theme.css, блоки .tv-*): у новых оттенков контраст по WCAG не ниже 4,5 — текст, подписи, кнопка, ссылки.
 // Основные (тёплая светлая и графитовая тёмная) не проверяем: их цвета утвердил владелец (CLAUDE.md), кнопка тёмной — 3,4 осознанно.
 import { describe, expect, it } from 'vitest'
-import { VARIANTS } from './theme'
+import { DEFAULT_VARIANT, VARIANTS } from './theme'
 // текст файла через Vite (?raw): без node:fs — проверка типов собирает тесты без описаний Node
 import css from '../styles/theme.css?raw'
 import init from '../../public/theme-init.js?raw'
@@ -27,7 +27,7 @@ describe('оттенки темы', () => {
     for (const mode of ['light', 'dark'] as const) for (const v of VARIANTS[mode]) expect(Object.keys(tokens(`tv-${mode}-${v}`)).length).toBeGreaterThan(5)
   })
 
-  const fresh = [...VARIANTS.light.slice(1).map((v) => `tv-light-${v}`), ...VARIANTS.dark.slice(1).map((v) => `tv-dark-${v}`)]
+  const fresh = (['light', 'dark'] as const).flatMap((mode) => VARIANTS[mode].filter((v) => v !== DEFAULT_VARIANT[mode]).map((v) => `tv-${mode}-${v}`))
   for (const cls of fresh)
     it(`${cls}: текст, подписи, кнопка и ссылки читаются (≥ 4,5)`, () => {
       const t = tokens(cls)

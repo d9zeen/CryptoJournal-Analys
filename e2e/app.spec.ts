@@ -461,19 +461,19 @@ test.describe('оформление', () => {
     await page.goto('settings#appearance')
     const html = page.locator('html')
     const shades = page.getByRole('radiogroup', { name: 'Оттенок' })
-    // светлая: шесть превью без названий, первый (основной) выбран, атрибута оттенка нет
+    // светлая: шесть превью без названий, впереди кобальт, чернила, янтарь; выбран основной (четвёртый), атрибута оттенка нет
     await expect(shades.getByRole('radio')).toHaveCount(6)
-    await expect(shades.getByRole('radio', { name: 'Светлая, оттенок 1' })).toHaveAttribute('aria-checked', 'true')
+    await expect(shades.getByRole('radio', { name: 'Светлая, оттенок 4' })).toHaveAttribute('aria-checked', 'true')
     await expect(html).not.toHaveAttribute('data-variant')
-    await shades.getByRole('radio', { name: 'Светлая, оттенок 2' }).click()
+    await shades.getByRole('radio', { name: 'Светлая, оттенок 5' }).click()
     await expect(html).toHaveAttribute('data-variant', 'white')
     await expect(html).toHaveAttribute('data-theme', 'light')
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
     expect(bg).toBe('rgb(245, 247, 251)')
-    // тёмная: свои шесть, выбираем третий (чёрный)
+    // тёмная: свои шесть, выбираем последний (чёрный)
     await page.getByRole('radiogroup', { name: 'Тема' }).getByRole('radio', { name: 'Тёмная' }).click()
     await expect(html).not.toHaveAttribute('data-variant')
-    await shades.getByRole('radio', { name: 'Тёмная, оттенок 3' }).click()
+    await shades.getByRole('radio', { name: 'Тёмная, оттенок 6' }).click()
     await expect(html).toHaveAttribute('data-variant', 'black')
     // после перезагрузки — сразу чёрная (public/theme-init.js, без вспышки)
     await page.reload({ waitUntil: 'domcontentloaded' })
@@ -482,7 +482,7 @@ test.describe('оформление', () => {
     // обратно на светлую — её оттенок (белый) остался свой
     await page.getByRole('radiogroup', { name: 'Тема' }).getByRole('radio', { name: 'Светлая' }).click()
     await expect(html).toHaveAttribute('data-variant', 'white')
-    await expect(shades.getByRole('radio', { name: 'Светлая, оттенок 2' })).toHaveAttribute('aria-checked', 'true')
+    await expect(shades.getByRole('radio', { name: 'Светлая, оттенок 5' })).toHaveAttribute('aria-checked', 'true')
   })
 
   test('янтарь: свои плюс и минус, тёмный текст на кнопке; выбранная палитра плюса и минуса главнее оттенка', async ({ page, db }) => {
@@ -490,7 +490,7 @@ test.describe('оформление', () => {
     await page.goto('settings#look')
     const html = page.locator('html')
     const token = (name: string) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name)
-    await page.getByRole('radiogroup', { name: 'Оттенок' }).getByRole('radio', { name: 'Светлая, оттенок 6' }).click()
+    await page.getByRole('radiogroup', { name: 'Оттенок' }).getByRole('radio', { name: 'Светлая, оттенок 3' }).click()
     await expect(html).toHaveAttribute('data-variant', 'honey')
     expect(await token('--color-profit')).toBe('#058461')
     expect(await token('--color-on-primary')).toBe('#1c140c')
