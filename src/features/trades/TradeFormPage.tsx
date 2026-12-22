@@ -14,6 +14,7 @@ import { useAuth } from '@/features/auth/AuthProvider'
 import { GuestLine } from '@/features/demo/DemoBanner'
 import type { TradeScreenshot } from '@/types/db'
 import { useProfile, useUsage } from '@/features/settings/api'
+import { useCapitalProfile } from '@/features/settings/cashflowApi'
 import { defaultFeeRatePct, priceAtPct, riskPerTradeUsd } from '@/lib/calc/tradingSettings'
 import { parseDecimal, toInput } from '@/lib/parse'
 import { RuleBadge } from './RuleBadge'
@@ -88,7 +89,8 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
   const navigate = useNavigate()
   const isNew = !existing
   const [tradeId] = useState(() => existing?.id ?? crypto.randomUUID())
-  const { data: profile } = useProfile()
+  // риск «% от депозита» — от денег на счёте с пополнениями и выводами (0040)
+  const profile = useCapitalProfile()
   const [form, setForm] = useState<FormState>(() => (existing ? formFromTrade(existing) : emptyForm(loadDefaults(profile))))
   // комиссия по ставке из настроек — только для новой сделки (у старой пустое поле = комиссия 0, не меняем задним числом)
   const defaults: FormDefaults = useMemo(

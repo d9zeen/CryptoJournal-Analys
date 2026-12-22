@@ -1205,6 +1205,34 @@ select pg_temp.check((select array_agg(name order by sort_order) from emotions w
 select pg_temp.check((select plan_trial and plan = 'pro_plus' and timezone = 'Europe/London' from profiles where id = 'ffffffff-0000-0000-0000-000000000032'), '0032: пробный Pro Plus и пояс — как раньше');
 delete from auth.users where id in ('ffffffff-0000-0000-0000-000000000032', 'ffffffff-0000-0000-0000-000000000033', 'ffffffff-0000-0000-0000-000000000034');
 
+-- 0040: пополнения и выводы — только свои, сумма не ноль, заметка до 200 символов
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+insert into cash_flows (at, amount, note) values ('2026-11-01', 1000, 'пополнение'), ('2026-11-20', -300, 'вывод');
+select pg_temp.check((select count(*) from cash_flows where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 2 and (select sum(amount) from cash_flows) = 700, '0040: пополнение и вывод записываются (user_id — свой сам)');
+select pg_temp.expect_error($$insert into cash_flows (at, amount) values (now(), 0)$$, 'check constraint');
+select pg_temp.check(true, '0040: нулевая сумма отклоняется');
+select pg_temp.expect_error($$insert into cash_flows (at, amount, note) values (now(), 5, repeat('x', 201))$$, 'check constraint');
+select pg_temp.check(true, '0040: заметка длиннее 200 символов отклоняется');
+select pg_temp.expect_error($$insert into cash_flows (user_id, at, amount) values ('bbbbbbbb-0000-0000-0000-000000000002', now(), 5)$$, 'row-level security');
+select pg_temp.check(true, '0040: нельзя записать пополнение от имени другого');
+set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
+select pg_temp.check((select count(*) from cash_flows) = 0, '0040: B не видит пополнения A');
+update cash_flows set amount = 1;
+delete from cash_flows;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+select pg_temp.check((select sum(amount) from cash_flows) = 700, '0040: B не может изменить или удалить пополнения A');
+reset role;
+insert into cash_flows (user_id, at, amount) select 'aaaaaaaa-0000-0000-0000-000000000001', now(), 1 from generate_series(1, 998);
+set role authenticated;
+select pg_temp.expect_error($$insert into cash_flows (at, amount) values (now(), 1)$$, 'CASHFLOW_LIMIT');
+select pg_temp.check(true, '0040: больше 1000 строк не записать');
+reset role;
+delete from cash_flows where note = '' and user_id = 'aaaaaaaa-0000-0000-0000-000000000001';
+set role anon;
+select pg_temp.expect_error($$select * from public.cash_flows$$, 'permission denied');
+set role authenticated;
+
 -- Удаление аккаунта чистит всё
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
@@ -1217,5 +1245,6 @@ select pg_temp.check((select count(*) from vault.secrets where id = :'a_secret')
 select pg_temp.check((select count(*) from trades where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0
   and (select count(*) from profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, 'удаление аккаунта удаляет его данные');
 select pg_temp.check((select count(*) from day_notes where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, 'удаление аккаунта удаляет и заметки дня');
+select pg_temp.check((select count(*) from cash_flows where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, 'удаление аккаунта удаляет и пополнения / выводы');
 
 \echo 'ВСЕ ТЕСТЫ БАЗЫ ПРОЙДЕНЫ'

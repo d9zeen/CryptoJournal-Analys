@@ -5,6 +5,7 @@ import { useAuth } from '@/features/auth/AuthProvider'
 import type { TradeInput, TradeScreenshot, TradeWithTags } from '@/types/db'
 import { deleteScreenshots, uploadScreenshot } from './screenshot'
 import { useProfile } from '@/features/settings/api'
+import { useCapitalProfile } from '@/features/settings/cashflowApi'
 import { riskPerTradeUsd, riskRules, withAssumedR, withEven, type RiskRules } from '@/lib/calc/tradingSettings'
 
 const SELECT = '*, trade_mistakes(tag_id), trade_screenshots(id, trade_id, path, sort_order, created_at)'
@@ -42,13 +43,13 @@ export async function fetchTradesPaged(range: DateRange, ascending = false): Pro
 
 /** Риск на сделку из «Настройки → Торговля» (0028) в $: у сделок без стопа R = PnL / риск (r_assumed) */
 export function useRiskPerTrade(): number | null {
-  const { data: profile } = useProfile()
+  const profile = useCapitalProfile()
   return profile ? riskPerTradeUsd(profile) : null
 }
 
 /** Правила риска из «Настройки → Торговля» (0039): что считать нарушением */
 export function useRiskRules(): RiskRules {
-  const { data: profile } = useProfile()
+  const profile = useCapitalProfile()
   return useMemo(() => riskRules(profile), [profile])
 }
 

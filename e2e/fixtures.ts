@@ -60,6 +60,8 @@ export type FakeDb = {
   authCalls?: { path: string; body: unknown }[]
   /** заметки дня в календаре (0017): день → текст; noteWrites — что сохраняли (upsert / delete) */
   dayNotes?: Record<string, string>
+  /** пополнения и выводы (0040) */
+  cashFlows?: { id: string; at: string; amount: number; note: string }[]
   /** изменения и удаления сделок (массовые действия): метод, тело, ?id=in.(…) */
   tradeWrites?: { method: string; body: unknown; ids: string[] }[]
   noteWrites?: { method: string; body: unknown }[]
@@ -428,6 +430,21 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       if (method === 'DELETE' && url.searchParams.get('user_id') === `eq.${UID}`) db.trades = []
       if (method === 'DELETE' && ids.length) db.trades = db.trades.filter((t) => !ids.includes(String(t.id)))
       return route.fulfill({ status: 204, body: '' })
+    }
+    if (path === '/rest/v1/cash_flows') {
+      const list = (db.cashFlows ??= [])
+      if (method === 'GET') return json([...list].sort((a, b) => b.at.localeCompare(a.at)).map((f) => ({ ...f, user_id: UID, created_at: f.at })))
+      if (method === 'POST') {
+        const b = body() as { at: string; amount: number; note?: string }
+        const row = { id: `cf-${list.length + 1}`, at: b.at, amount: Number(b.amount), note: b.note ?? '' }
+        list.push(row)
+        return json({ ...row, user_id: UID, created_at: b.at }, 201)
+      }
+      if (method === 'DELETE') {
+        const id = url.searchParams.get('id')?.replace(/^eq\./, '')
+        db.cashFlows = list.filter((f) => f.id !== id)
+        return route.fulfill({ status: 204, body: '' })
+      }
     }
     if (path === '/rest/v1/day_notes') {
       const notes = (db.dayNotes ??= {})

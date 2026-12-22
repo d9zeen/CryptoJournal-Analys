@@ -6,6 +6,7 @@
  * - часы и дни недели — по времени входа в часовом поясе пользователя;
  * - кривая капитала и PnL по дням — по времени выхода.
  */
+import { capitalFn, type CashFlow } from './cashflow'
 import type { Side } from './trade'
 import { zonedParts } from '@/lib/tz'
 
@@ -75,7 +76,7 @@ export type Summary = {
   maxDrawdownPct: number | null
 }
 
-export function summarize(closed: ClosedTrade[], startingBalance?: number | null): Summary {
+export function summarize(closed: ClosedTrade[], startingBalance?: number | null, flows: readonly CashFlow[] = []): Summary {
   let grossWin = 0
   let grossLoss = 0
   let total = 0
@@ -103,7 +104,7 @@ export function summarize(closed: ClosedTrade[], startingBalance?: number | null
     worst = worst === null ? t.pnl : Math.min(worst, t.pnl)
   }
   const n = closed.length
-  const dd = drawdown(closed, startingBalance)
+  const dd = drawdown(closed, startingBalance, flows)
   return {
     closed: n,
     wins,
@@ -124,23 +125,31 @@ export function summarize(closed: ClosedTrade[], startingBalance?: number | null
   }
 }
 
-/** Наибольшее падение от пика накопленного PnL. Отсчёт пика — с нуля (до первой сделки). */
-export function drawdown(closed: ClosedTrade[], startingBalance?: number | null): { usd: number; pct: number | null } {
-  const start = startingBalance && startingBalance > 0 ? startingBalance : null
+/**
+ * Наибольшее падение от пика накопленного PnL. Отсчёт пика — с нуля (до первой сделки).
+ * В % — от капитала на пике: стартовый депозит + пополнения − выводы к моменту пика (0040) + PnL до пика.
+ * Сами выводы просадкой не считаются: кривая — только по PnL.
+ */
+export function drawdown(closed: ClosedTrade[], startingBalance?: number | null, flows: readonly CashFlow[] = []): { usd: number; pct: number | null } {
+  const base = capitalFn(startingBalance, flows)
   let cum = 0
   let peak = 0
+  let peakAt: string | null = closed[0]?.exit_at ?? null
   let usd = 0
   let pct = 0
   for (const t of closed) {
     cum += t.pnl
-    peak = Math.max(peak, cum)
+    if (cum > peak) {
+      peak = cum
+      peakAt = t.exit_at
+    }
     usd = Math.max(usd, peak - cum)
-    if (start !== null) {
-      const peakEquity = start + peak
+    if (base !== null) {
+      const peakEquity = (base(peakAt) ?? 0) + peak
       if (peakEquity > 0) pct = Math.max(pct, (peak - cum) / peakEquity)
     }
   }
-  return { usd, pct: start === null ? null : pct }
+  return { usd, pct: base === null ? null : pct }
 }
 
 /** Точка кривой: n — номер сделки (0 — старт), at — время закрытия, symbol / id — для подсказки и перехода к сделке */
