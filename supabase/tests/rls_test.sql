@@ -1181,6 +1181,10 @@ reset role;
 select amount as amt5 from payment_invoices where id = :'inv5' \gset
 select amount as amt6 from payment_invoices where id = :'inv6' \gset
 select pg_temp.check((:'amt5'::numeric - :'amt6'::numeric) <> round(:'amt5'::numeric - :'amt6'::numeric, 2), 'у соседних счетов одной цены последние два знака хвоста разные');
+-- дальше — с постоянными суммами: хвосты случайные, и примерно раз из ста «сбитый» хвост одного счёта совпадал с хвостом другого (упало в CI 22.12.2026)
+update payment_invoices set amount = 12.1234 where id = :'inv5';
+update payment_invoices set amount = 12.5678 where id = :'inv6';
+select amount as amt6 from payment_invoices where id = :'inv6' \gset
 select pg_temp.check(pay_record_transfer('base', 'USDC', 'tx-big', 0, '0xfrom', '0x1111111111111111111111111111111111111111', :'amt6'::numeric - 2.5, null) is null, 'не хватает больше 2 USDC — ждёт админа');
 select pg_temp.check(pay_record_transfer('base', 'USDC', 'tx-short', 0, '0xfrom', '0x1111111111111111111111111111111111111111', :'amt6'::numeric - 1.5, null) is null, '0031: не хватает 1,5 USDC (нарочно меньше, хвост тот же) — не засчитывается, ждёт админа');
 select pg_temp.check(pay_record_transfer('base', 'USDC', 'tx-round', 0, '0xfrom', '0x1111111111111111111111111111111111111111', 12, null) is null, 'ровно 12 без хвоста — не засчитывается');
