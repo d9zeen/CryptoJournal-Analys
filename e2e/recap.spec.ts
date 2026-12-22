@@ -33,7 +33,15 @@ test.describe('итоги месяца на компьютере', () => {
     await expect(dialog.locator('[data-recap-line]').filter({ hasText: 'Самая дорогая ошибка' })).toContainText(/Ранний вход · −150,00\s\$/)
     await expect(dialog.locator('[data-recap-line]').filter({ hasText: 'Без стопа' })).toContainText(/1 сделка · −120,00\s\$/)
     await expect(dialog.locator('[data-recap-insight]')).toContainText('Без ошибки «Ранний вход»')
-    await expect(dialog.locator('[data-recap-curve]')).toBeVisible()
+    // «Линза»: встала на главный день (4 ноября — 80 % убытков), у полосы дней — карточка дня
+    const lens = dialog.locator('[data-recap-curve]')
+    await expect(lens).toBeVisible()
+    await expect(lens).toHaveAttribute('data-lens-focus', '2026-11-04')
+    const box = await lens.boundingBox()
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height - 60)
+    await expect(dialog.locator('[data-lens-card="day"]')).toBeVisible()
+    // строк «нет» больше нет — пустое просто не показывается
+    await expect(dialog.locator('[data-recap-line]').filter({ hasText: /нет$/ })).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
     // второй раз само не открывается, но кнопка в шапке — есть
