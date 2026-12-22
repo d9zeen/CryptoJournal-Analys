@@ -152,7 +152,7 @@ test.describe('обрезки и наезды (аудит 04.12.2026, этап 2
     expect(Math.abs(bar.x + bar.width / 2 - 720), 'панель по центру').toBeLessThan(2)
   })
 
-  test('кольцо «Портфеля»: «Другое» и число монет целиком; в раскрытом списке тикер не обрезан', async ({ page, db }) => {
+  test('«Портфель» с 40 монетами и длинными названиями: страница не шире экрана, тикер не обрезан; кольцо по ссылке — «Другое» целиком', async ({ page, db }) => {
     db.usage = { plan: 'pro', trades_created: 0, trade_limit: null }
     db.coins = Array.from({ length: 40 }, (_, i) => ({ id: `c${i}`, symbol: `COIN${i}`, name: `Очень длинное название монеты ${i}`, rank: i + 1, price: 100 - i * 2, change_24h: 1, change_7d: 0, spark: null, icon: null }))
     db.holdings = db.coins.map((c, i) => ({ id: `m${i}`, connection_id: null, account: 'manual', symbol: c.symbol, amount: 1, value_usd: null, note: null, updated_at: new Date().toISOString() }))
@@ -160,6 +160,19 @@ test.describe('обрезки и наезды (аудит 04.12.2026, этап 2
     for (const width of [390, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto('portfolio')
+      const row = page.locator('[data-coin="COIN10"]')
+      await expect(row).toBeVisible()
+      const [sw, cw] = await row.locator('b').first().evaluate((n) => [n.scrollWidth, n.clientWidth])
+      expect(sw, `тикер ${width}`).toBeLessThanOrEqual(cw)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `ширина ${width}`).toBeLessThanOrEqual(width)
+    }
+    // большое кольцо с «Другим» осталось на странице «Поделиться» (/p/…)
+    const total = db.coins.reduce((a, c) => a + (c.price as number), 0)
+    db.share = { token: 'cd'.repeat(16), show_amounts: true }
+    db.shared = { show_amounts: true, total, history: [], coins: db.coins.map((c) => ({ symbol: c.symbol, name: c.name, share: (c.price as number) / total, value: c.price, change_24h: 1 })) }
+    for (const width of [390, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(`p/${'cd'.repeat(16)}`)
       const other = page.locator('[data-alloc-other]')
       await expect(other).toBeVisible()
       for (const el of [other.locator('b').first(), other.locator('[data-other-count]')]) {

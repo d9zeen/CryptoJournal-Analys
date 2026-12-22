@@ -1149,7 +1149,6 @@ export const en: Dict = {
       wholeNote: 'The chart shows the whole portfolio: value snapshots cover all coins at once, not each exchange.',
       sinceStart: 'since the start of the period',
       estimateShort: 'estimate',
-      scrubHint: 'Move along the chart to see the value at that moment above.',
     },
     alloc: {
       title: 'Allocation',
@@ -1173,6 +1172,9 @@ export const en: Dict = {
       pnl: 'Profit',
       holdings: 'Holdings',
       where: 'Where',
+      shareCol: 'Share',
+      investedTitle: 'Invested {v}',
+      details: 'More about {symbol}',
       noPrice: 'no price',
       noPriceHint: 'This coin is not in the top 500, so we don’t know its price and it is not counted in the total.',
       setAvg: 'set',

@@ -58,7 +58,7 @@ test('портфель: балансы Bybit приходят сами, икон
   // у Bybit «спот» — это единый счёт (спот и фьючерсы, с открытыми позициями) — так и подписано
   await expect(table.locator('[data-coin="BTC"] [title*="единый счёт"]')).toHaveCount(1)
   // иконка — с нашего Storage, а не с CoinGecko
-  const icon = table.locator('[data-coin="BTC"] img')
+  const icon = table.locator('[data-coin="BTC"] img[src*="coin-icons"]')
   await expect(icon).toHaveAttribute('src', /\/storage\/v1\/object\/public\/coin-icons\/bitcoin\.png$/)
   await expect.poll(() => icon.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1)
   // мелочь (SHIB на 0,0001 $) скрыта, переключатель её показывает
@@ -76,29 +76,19 @@ test('портфель: балансы Bybit приходят сами, икон
   await expect(kpis).toContainText('по цене входа у 1 из 3')
   await expect(kpis.locator('[data-kpi-realized]')).toContainText('Зафиксировано')
 
-  // график (3 снимка + «сейчас») и кольцо долей (владелец 28.11.2026): куски от большей к меньшей, в центре стоимость и число монет, доли и суммы в легенде
+  // график (3 снимка + «сейчас»); вариант B (22.12.2026): маленькое кольцо в сводке, доли — полоской в таблице, лучшая / худшая монета строкой
   await expect(page.locator('[data-portfolio-chart] .recharts-area')).toBeVisible()
-  const alloc = page.locator('[data-portfolio-alloc]')
-  await expect(alloc.getByRole('img', { name: /^Доли монет: BTC 77,6 %, ETH 18,6 %, USDT 3,7 %$/ })).toBeVisible()
-  await expect(alloc.locator('[data-alloc-donut] [data-seg]')).toHaveCount(3)
-  await expect(alloc.locator('[data-alloc-center]')).toContainText('4 монеты')
-  await expect(alloc.locator('li[data-seg="BTC"] [data-share]')).toHaveText('77,6 %')
-  await expect(alloc.locator('li[data-seg="USDT"]')).toContainText('1 200,50 $3,7 %')
-  await expect(alloc).toContainText('Хуже всех за 24 ч')
-  // кольцо прорисовано: маска дошла до конца
-  await expect.poll(() => alloc.locator('.ring-draw').evaluate((e) => getComputedStyle(e).strokeDashoffset)).toBe('0px')
-  // наведение на строку легенды — кусок этой монеты выдвинут, остальные приглушены, в центре — монета и её доля
-  await alloc.locator('li[data-seg="ETH"]').hover()
-  await expect(alloc.locator('[data-alloc-donut]')).toHaveAttribute('data-hover', 'ETH')
-  await expect.poll(() => alloc.locator('[data-alloc-donut] [data-seg="BTC"]').evaluate((e) => getComputedStyle(e).opacity)).toBe('0.35')
-  await expect(alloc.locator('[data-alloc-donut] [data-seg="ETH"]')).toHaveCSS('opacity', '1')
-  await expect(alloc.locator('[data-alloc-donut] [data-seg="ETH"]')).toHaveAttribute('style', /translate/)
-  await expect(alloc.locator('[data-alloc-center]')).toContainText('ETH')
-  await expect(alloc.locator('[data-alloc-center]')).toContainText('18,6 %')
-  await page.mouse.move(0, 0)
-  // убрали мышь — в центре снова стоимость, и она не набегает заново с нуля
-  await expect(alloc.locator('[data-alloc-center-coin]')).toHaveCount(0)
-  await expect(alloc.locator('[data-alloc-center]')).toContainText('32 200,50 $4 монеты', { timeout: 300 })
+  const ring = page.locator('[data-portfolio-value] [data-alloc-donut]')
+  await expect(ring).toHaveAttribute('aria-label', /^Доли монет: BTC 77,6\s%, ETH 18,6\s%, USDT 3,7\s%$/)
+  await expect(ring.locator('[data-seg]')).toHaveCount(3)
+  await expect.poll(() => ring.locator('.ring-draw').evaluate((e) => getComputedStyle(e).strokeDashoffset)).toBe('0px')
+  await expect(page.locator('[data-portfolio-alloc]')).toHaveCount(0)
+  await expect(table.locator('[data-coin="BTC"] [data-share]')).toContainText('77,6 %')
+  await expect(table.locator('[data-coin="USDT"] [data-share]')).toContainText('3,7 %')
+  await expect(page.locator('[data-movers]')).toContainText('Хуже всех за 24 ч')
+  await expect(page.locator('[data-movers]')).toContainText('ETH')
+  // подсказки «ведите по графику» больше нет
+  await expect(page.getByText('Ведите по графику')).toHaveCount(0)
   // мини-график стейблкоина — ровная линия, у остальных — точка цветом итога недели
   await expect(table.locator('[data-coin="USDT"] [data-spark]')).toHaveAttribute('data-spark', 'flat')
   // ведём мышью по графику (на сенсорном экране — обычная подсказка у точки) — крупная цифра показывает стоимость в точке, строка над графиком — дату и изменение; убрали мышь — снова «сейчас»
@@ -136,7 +126,9 @@ test('портфель: балансы Bybit приходят сами, икон
   // средняя цена BTC — из истории покупок: 0,25 по 80 000 → прибыль +5 000 $
   const btcAvg = table.locator('[data-coin="BTC"] [data-avg-source]')
   await expect(btcAvg).toHaveAttribute('data-avg-source', 'trades')
-  await expect(btcAvg).toContainText('по сделкам')
+  // откуда цена — в подсказке, а не второй строкой под ценой
+  await expect(btcAvg).toHaveAttribute('title', /по сделкам/)
+  await expect(btcAvg).not.toContainText('по сделкам')
   await expect(table.locator('[data-coin="BTC"]')).toContainText('+5 000,00 $')
   // руками важнее истории: 70 000 → +7 500 $
   await btcAvg.click()
@@ -182,7 +174,7 @@ test('портфель на телефоне: карточки монет, «П�
   await fakeSupabase(page, db)
   await page.goto('portfolio')
   await expect(page.locator('[data-portfolio-cards] [data-coin="BTC"]')).toContainText('25 000,00 $')
-  await expect(page.locator('[data-portfolio-cards] [data-coin="BTC"] img')).toBeVisible()
+  await expect(page.locator('[data-portfolio-cards] [data-coin="BTC"] img[src*="coin-icons"]')).toBeVisible()
   const nav = page.locator('nav.fixed')
   await expect(nav.getByRole('link')).toHaveCount(6)
   await expect(nav.getByRole('link', { name: 'Портфель' })).toBeVisible()
@@ -194,13 +186,56 @@ const many = (n: number) =>
 const manual = (symbols: string[], amount = 1) =>
   symbols.map((symbol, i) => ({ id: `m${i}`, connection_id: null, account: 'manual', symbol, amount, value_usd: null, note: null, updated_at: new Date().toISOString() }))
 
-test('доли: 7 монет — 4 крупные и «Другое», одна монета — 100 %, без цены — объяснение', async ({ page, db }) => {
+/**
+ * Большое кольцо долей с легендой (Allocation) с 22.12.2026 живёт только на странице «Поделиться» (/p/…): в «Портфеле» — вариант B,
+ * маленькое кольцо в сводке и доли полоской в таблице. Тесты кольца — на странице по ссылке; монеты — как у владельца (с суммами).
+ */
+const TOKEN = 'ef'.repeat(16)
+function shareOf(db: FakeDb, coins: { symbol: string; name?: string; price: number | null; color?: string; icon?: string | null }[], amounts = true) {
+  const priced = coins.filter((c) => c.price !== null)
+  const total = priced.reduce((a, c) => a + (c.price as number), 0)
+  db.share = { token: TOKEN, show_amounts: amounts }
+  db.shared = {
+    show_amounts: amounts,
+    total: amounts ? total : null,
+    history: [],
+    coins: priced.map((c) => ({ symbol: c.symbol, name: c.name ?? c.symbol, share: (c.price as number) / total, change_24h: 1, ...(amounts ? { value: c.price } : {}), ...(c.color ? { color: c.color } : {}), ...(c.icon ? { icon: c.icon } : {}) })),
+  }
+}
+
+test('«Портфель», вариант B: маленькое кольцо — 4 крупные и «Другое», одна монета — целое кольцо, без цены — кольца нет', async ({ page, db }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   db.usage = { plan: 'pro', trades_created: 0, trade_limit: null }
   db.coins = many(7)
   db.holdings = manual(['C0', 'C1', 'C2', 'C3', 'C4', 'C5', 'C6'])
   await fakeSupabase(page, db)
   await page.goto('portfolio')
+  const ring = page.locator('[data-portfolio-value] [data-alloc-donut]')
+  await expect(ring.locator('[data-seg]')).toHaveCount(5)
+  await expect(ring.locator('[data-seg="C0"]')).toHaveAttribute('style', /--ring-c: var\(--color-alloc-1\)/)
+  await expect(ring.locator('[data-seg="other"]')).toHaveAttribute('style', /--ring-c: var\(--color-alloc-other\)/)
+  // доля у каждой монеты в таблице: 100 из 490 = 20,4 %; самая крупная — полоска на всю дорожку
+  await expect(page.locator('[data-coin="C0"] [data-share]')).toContainText('20,4 %')
+  await expect(page.locator('[data-coin="C0"] .ring-coin-bg')).toHaveAttribute('style', /scaleX\(1\)/)
+
+  db.holdings = manual(['C0'])
+  await page.reload()
+  await expect(ring.locator('[data-seg]')).toHaveCount(1)
+  await expect(ring.locator('[data-seg="C0"]')).toHaveAttribute('stroke-dashoffset', '0')
+  await expect(page.locator('[data-coin="C0"] [data-share]')).toContainText('100 %')
+
+  db.coins = [{ ...many(1)[0], price: null }]
+  await page.reload()
+  await expect(page.locator('[data-portfolio-value]')).toBeVisible()
+  await expect(ring).toHaveCount(0)
+  await expect(page.locator('[data-hero-sub]')).toContainText('без цены: 1')
+})
+
+test('кольцо долей по ссылке: 7 монет — 4 крупные и «Другое», «Другое» раскрывается, одна монета — 100 %', async ({ page, db }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  shareOf(db, many(7))
+  await fakeSupabase(page, db, { signedIn: false })
+  await page.goto(`p/${TOKEN}`)
   const alloc = page.locator('[data-portfolio-alloc]')
   // 100 + 90 + 80 + 70 = четыре крупные, остальные три (60 + 50 + 40 = 150) — «Другое · 3 монеты»
   await expect(alloc.locator('[data-alloc-donut] [data-seg]')).toHaveCount(5)
@@ -213,6 +248,16 @@ test('доли: 7 монет — 4 крупные и «Другое», одна 
   await expect(alloc.locator('[data-ring-chip="C0"]')).toContainText('C0')
   await expect(alloc.locator('[data-ring-chip]')).toHaveCount(4)
   await expect(alloc.locator('[data-ring-chip="other"]')).toHaveCount(0)
+  // кольцо прорисовано: маска дошла до конца
+  await expect.poll(() => alloc.locator('.ring-draw').evaluate((e) => getComputedStyle(e).strokeDashoffset)).toBe('0px')
+  // наведение на строку легенды — кусок выдвинут, остальные приглушены, в центре — монета и её доля
+  await alloc.locator('li[data-seg="C1"]').hover()
+  await expect(alloc.locator('[data-alloc-donut]')).toHaveAttribute('data-hover', 'C1')
+  await expect.poll(() => alloc.locator('[data-alloc-donut] [data-seg="C0"]').evaluate((e) => getComputedStyle(e).opacity)).toBe('0.35')
+  await expect(alloc.locator('[data-alloc-donut] [data-seg="C1"]')).toHaveAttribute('style', /translate/)
+  await expect(alloc.locator('[data-alloc-center]')).toContainText('C1')
+  await page.mouse.move(0, 0)
+  await expect(alloc.locator('[data-alloc-center-coin]')).toHaveCount(0)
   // «Другое» раскрывается (01.12.2026): внутри — те три монеты строками, с суммой и долей; повторное нажатие — свернуть; клик по серому куску кольца — тоже
   const other = alloc.locator('[data-alloc-other]')
   await expect(other).toHaveAttribute('aria-expanded', 'false')
@@ -227,35 +272,36 @@ test('доли: 7 монет — 4 крупные и «Другое», одна 
   await alloc.locator('[data-alloc-donut] [data-seg="other"]').dispatchEvent('click')
   await expect(list).toHaveCount(3)
 
-  db.holdings = manual(['C0'])
+  shareOf(db, many(1))
   await page.reload()
-  // одна монета — целое кольцо без зазора
+  // одна монета — целое кольцо без зазора и без плашки
   await expect(alloc.locator('[data-alloc-donut] [data-seg]')).toHaveCount(1)
   await expect(alloc.locator('li[data-seg="C0"] [data-share]')).toHaveText('100 %')
   await expect(alloc.locator('[data-alloc-donut] [data-seg="C0"] circle')).toHaveAttribute('stroke-dashoffset', '0')
-  // одна монета — без плашки у кольца (она и так в центре и в легенде)
   await expect(alloc.locator('[data-ring-chip]')).toHaveCount(0)
-
-  // монета без цены: стоимость 0 — долю посчитать не из чего
-  db.coins = [{ ...many(1)[0], price: null }]
-  await page.reload()
-  await expect(alloc).toContainText('Нет монет с ценой')
-  await expect(alloc.locator('[data-alloc-donut]')).toHaveCount(0)
-  await expect(page.locator('[data-hero-sub]')).toContainText('без цены: 1')
 })
 
-test('кольцо долей: у монеты — цвет её логотипа и иконка на куске; слишком тёмный / светлый цвет подмешивает цвет текста', async ({ page, db }) => {
+test('доли: у монеты — цвет её логотипа (кольцо, полоска в таблице, кольцо по ссылке) и иконка на куске; слишком тёмный / светлый цвет подмешивает цвет текста', async ({ page, db }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  db.usage = { plan: 'pro', trades_created: 0, trade_limit: null }
-  db.coins = [
+  const coins = [
     { ...many(1)[0], id: 'g', symbol: 'GOLD', price: 60, color: '#dda85b', icon: 'gold.svg' },
     { ...many(1)[0], id: 'a', symbol: 'APEX', price: 30, color: '#073183', icon: 'apex.svg' },
     { ...many(1)[0], id: 'h', symbol: 'HYP', price: 10, color: '#96fce4', icon: null },
     { ...many(1)[0], id: 's', symbol: 'SMOL', price: 2.5, color: '#b87c29', icon: 'smol.svg' },
   ]
+  // «Портфель»: тот же цвет — у куска маленького кольца и у полоски доли в таблице
+  db.usage = { plan: 'pro', trades_created: 0, trade_limit: null }
+  db.coins = coins
   db.holdings = manual(['GOLD', 'APEX', 'HYP', 'SMOL'])
   await fakeSupabase(page, db)
   await page.goto('portfolio')
+  await expect(page.locator('[data-portfolio-value] [data-alloc-donut] [data-seg="GOLD"]')).toHaveAttribute('style', /--ring-c: #dda85b/)
+  await expect(page.locator('[data-coin="GOLD"] .ring-coin-bg')).toHaveAttribute('style', /#dda85b/)
+  await expect(page.locator('[data-coin="APEX"] .ring-coin-bg')).toHaveAttribute('style', /--ring-mix-d: 50%/)
+
+  // большое кольцо — на странице по ссылке
+  shareOf(db, coins)
+  await page.goto(`p/${TOKEN}`)
   const alloc = page.locator('[data-portfolio-alloc]')
   const ring = (s: string) => alloc.locator(`[data-alloc-donut] [data-seg="${s}"] circle.ring-coin`)
   await expect(ring('GOLD')).toHaveAttribute('style', /--ring-c: #dda85b; --ring-mix-d: 0%; --ring-mix-l: 0%/)
@@ -373,14 +419,12 @@ test('таблица монет сортируется кликом по заг�
   await expect.poll(order).toBe('C0 C2 C4 C1 C3')
 })
 
-test('кольцо долей: строки легенды доступны с клавиатуры — фокус подсвечивает кусок (аудит 04.12.2026, п. 45)', async ({ page, db, isMobile }) => {
+test('кольцо долей по ссылке: строки легенды доступны с клавиатуры — фокус подсвечивает кусок (аудит 04.12.2026, п. 45)', async ({ page, db, isMobile }) => {
   test.skip(isMobile, 'клавиатура — компьютер')
   await page.setViewportSize({ width: 1440, height: 900 })
-  db.usage = { plan: 'pro', trades_created: 0, trade_limit: null }
-  db.coins = many(7)
-  db.holdings = manual(['C0', 'C1', 'C2', 'C3', 'C4', 'C5', 'C6'])
-  await fakeSupabase(page, db)
-  await page.goto('portfolio')
+  shareOf(db, many(7))
+  await fakeSupabase(page, db, { signedIn: false })
+  await page.goto(`p/${TOKEN}`)
   const alloc = page.locator('[data-portfolio-alloc]')
   const legend = alloc.locator('ul.alloc-legend')
   await alloc.locator('li[data-seg="C1"]').focus()
@@ -395,13 +439,11 @@ test('кольцо долей: строки легенды доступны с �
   await expect(alloc.locator('[data-alloc-other-list]')).toBeVisible()
 })
 
-test('кольцо долей на телефоне: после касания «Другого» остальные строки не остаются приглушёнными (аудит 04.12.2026, п. 45)', async ({ page, db, isMobile }) => {
+test('кольцо долей по ссылке на телефоне: после касания «Другого» остальные строки не остаются приглушёнными (аудит 04.12.2026, п. 45)', async ({ page, db, isMobile }) => {
   test.skip(!isMobile, 'касание — телефон')
-  db.usage = { plan: 'pro', trades_created: 0, trade_limit: null }
-  db.coins = many(7)
-  db.holdings = manual(['C0', 'C1', 'C2', 'C3', 'C4', 'C5', 'C6'])
-  await fakeSupabase(page, db)
-  await page.goto('portfolio')
+  shareOf(db, many(7))
+  await fakeSupabase(page, db, { signedIn: false })
+  await page.goto(`p/${TOKEN}`)
   const alloc = page.locator('[data-portfolio-alloc]')
   await alloc.locator('[data-alloc-other]').tap()
   await expect(alloc.locator('[data-alloc-other-list]')).toBeVisible()
