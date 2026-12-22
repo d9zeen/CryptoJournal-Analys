@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lastFullMonth, nextMonth, longestStreak, monthRecap, prevMonth, recapMonths, type RecapTrade } from './recap'
+import { lastFullMonth, monthDays, nextMonth, longestStreak, monthRecap, prevMonth, recapMonths, type RecapTrade } from './recap'
 
 let n = 0
 const tr = (exit: string, pnl: number, o: Partial<RecapTrade> = {}): RecapTrade => ({
@@ -107,5 +107,21 @@ describe('monthRecap', () => {
     expect(red.topSetup).toBeNull()
     expect(red.bestPair).toBeNull()
     expect(red.insight).toBeNull()
+  })
+})
+
+describe('monthDays — дни месяца для заставки', () => {
+  it('все дни месяца, пустые — нулём, накопленный итог по порядку', () => {
+    const days = monthDays([tr('2026-11-03T10:00:00Z', 100), tr('2026-11-03T12:00:00Z', -40), tr('2026-11-30T23:00:00Z', 15), tr('2026-10-31T10:00:00Z', 999)], '2026-11', UTC)
+    expect(days).toHaveLength(30)
+    expect(days[0]).toEqual({ date: '2026-11-01', pnl: 0, count: 0, cum: 0 })
+    expect(days[2]).toEqual({ date: '2026-11-03', pnl: 60, count: 2, cum: 60 })
+    expect(days[29]).toEqual({ date: '2026-11-30', pnl: 15, count: 1, cum: 75 })
+  })
+  it('день — по закрытию в поясе пользователя', () => {
+    // 30 ноября 23:30 UTC — в Москве уже 1 декабря
+    const days = monthDays([tr('2026-11-30T23:30:00Z', 50)], '2026-11', 'Europe/Moscow')
+    expect(days.every((d) => d.count === 0)).toBe(true)
+    expect(monthDays([tr('2026-02-10T10:00:00Z', 1)], '2026-02', UTC)).toHaveLength(28)
   })
 })

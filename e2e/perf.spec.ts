@@ -105,7 +105,7 @@ test('«Статистика» на 1500 сделках: смена период
   await fakeSupabase(page, db)
   await page.goto('dashboard')
   await expect(page.getByText('сделок: 1500').first()).toBeVisible()
-  const radios = page.getByRole('radiogroup', { name: 'Период', exact: true }).getByRole('radio')
+  const radios = page.getByRole('radiogroup', { name: 'Период' }).getByRole('radio')
   const count = () => page.evaluate(() => (window as unknown as { __dtf: number }).__dtf)
   // первый проход прогревает кэш; дальше смена периода — почти без новых форматтеров
   for (const k of [0, 1, 2]) await radios.nth(k).click()

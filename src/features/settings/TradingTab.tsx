@@ -22,6 +22,7 @@ import { EXCHANGES } from '@/lib/exchanges'
 import { dailyLossLimitUsd, defaultFeeRatePct, defaultFeeUsd, maxLossPerTradeUsd, riskPerTradeUsd } from '@/lib/calc/tradingSettings'
 import type { Profile } from '@/types/db'
 import { Block, GRID, TWO } from './parts'
+import { CashFlows } from './CashFlows'
 
 type Kind = 'maker' | 'taker'
 type Form = {
@@ -239,6 +240,7 @@ export function TradingTab() {
             {field('deposit', s.deposit, 5000)}
             {field('breakeven', s.breakeven, 5, be !== null && be > 0 ? fmt(s.breakevenOn, { sum: formatUsd(be) }) : s.breakevenHint)}
           </div>
+          <CashFlows start={profile.starting_balance} />
         </Block>
       </div>
       {status && <Alert tone={status.tone}>{status.text}</Alert>}

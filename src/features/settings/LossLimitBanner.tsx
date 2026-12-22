@@ -6,10 +6,10 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { fmt, useT } from '@/i18n'
-import { useProfile } from './api'
+import { useCapitalProfile } from './cashflowApi'
 import { useTrades } from '@/features/trades/api'
 import { useTimeZone } from '@/lib/useTimeZone'
-import { addDays, zonedMidnight, zonedParts } from '@/lib/tz'
+import { zonedMidnight, zonedParts } from '@/lib/tz'
 import { dailyLossLimitUsd, dayPnl, lossLimitHit } from '@/lib/calc/tradingSettings'
 import { formatPnl, formatUsd } from '@/lib/format'
 
@@ -24,7 +24,7 @@ function readDismissed(): string | null {
 }
 
 export function LossLimitBanner() {
-  const { data: profile } = useProfile()
+  const profile = useCapitalProfile()
   const limit = dailyLossLimitUsd(profile)
   // без лимита — ни одного лишнего запроса
   return limit === null ? null : <Banner limit={limit} />
@@ -35,8 +35,8 @@ function Banner({ limit }: { limit: number }) {
   const l = t.settings.lossLimit
   const tz = useTimeZone()
   const today = zonedParts(new Date().toISOString(), tz).date
-  // сделки, закрытые сегодня, могли открыться раньше — берём по дате входа с запасом в 3 дня
-  const range = useMemo(() => ({ from: zonedMidnight(addDays(today, -3), tz).toISOString(), to: null }), [today, tz])
+  // всё, что закрыто сегодня, — когда бы ни открылось (период — по дате закрытия)
+  const range = useMemo(() => ({ from: zonedMidnight(today, tz).toISOString(), to: null }), [today, tz])
   const { data: trades } = useTrades(range)
   const [dismissed, setDismissed] = useState(readDismissed)
   const pnl = trades ? dayPnl(trades, today, tz) : 0

@@ -57,6 +57,8 @@ export type SyncDeps = {
   polymarketGet?: PmGet
   /** external_id сделок этой биржи, которые уже есть у пользователя */
   existingIds: (exchange: string, ids: string[]) => Promise<Set<string>>
+  /** какие из этих сделок человек удалил в дневнике: номер → когда удалил (0042) — их не возвращаем */
+  deletedIds?: (exchange: string, ids: string[]) => Promise<Map<string, string>>
   /** та же сделка, уже записанная с другим номером (файлом, а теперь по API) — lib/import/twins.ts */
   twins?: (exchange: string, trades: TwinCandidate[]) => Promise<Set<string>>
   /** сколько сделок ещё можно создать в этом месяце (null — без лимита) */
@@ -134,8 +136,13 @@ async function fixOldEntries(conn: SyncConnection, deps: SyncDeps, now: number) 
 /** Записать новые из этих сделок: дубли, двойники и лимит тарифа — как при импорте файла */
 async function save(conn: SyncConnection, deps: SyncDeps, found: ImportedTrade[], now: number): Promise<SyncResult> {
   // одна и та же сделка могла прийти дважды (окна, страницы) — оставляем одну
-  const trades = [...new Map(found.map((t) => [t.external_id, t])).values()]
+  const byId = new Map(found.map((t) => [t.external_id, t]))
+  const trades = [...byId.values()]
   const existing = await deps.existingIds(conn.exchange, trades.map((t) => t.external_id))
+  // удалённую в дневнике не возвращаем. Закрылась уже после удаления — это новая сделка с тем же номером (Polymarket: тот же исход ещё раз)
+  if (deps.deletedIds)
+    for (const [id, at] of await deps.deletedIds(conn.exchange, trades.map((t) => t.external_id)))
+      if (Date.parse(byId.get(id)?.exit_at ?? '') <= Date.parse(at)) existing.add(id)
   if (deps.twins) for (const id of await deps.twins(conn.exchange, trades.filter((t) => !existing.has(t.external_id)))) existing.add(id)
   const rows: ParsedRow[] = trades.map((trade, i) => ({ line: i + 2, trade, error: null, warnings: [] }))
   const plan = planImport(rows, existing, await deps.remaining())

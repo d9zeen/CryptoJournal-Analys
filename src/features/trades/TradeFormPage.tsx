@@ -5,15 +5,17 @@ import { pause, useShake } from '@/lib/motion'
 import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { fmt, useT } from '@/i18n'
-import { useDeleteTrade, useSaveTrade, useTrade } from './api'
-import { buildTrade, computeDerived, emptyForm, formFromTrade, type FormDefaults, type FormErrors, type FormState } from './formLogic'
+import { PartialSaveError, useDeleteTrade, useSaveTrade, useTrade } from './api'
+import { buildTrade, changedFields, computeDerived, emptyForm, formFromTrade, mergeFresh, type FormDefaults, type FormErrors, type FormState } from './formLogic'
 import { ListSelect } from './ListSelect'
 import { MistakePicker } from './MistakePicker'
+import { GroupTagPickers } from './GroupTagPickers'
 import { ScreenshotsField } from './ScreenshotsField'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { GuestLine } from '@/features/demo/DemoBanner'
 import type { TradeScreenshot } from '@/types/db'
 import { useProfile, useUsage } from '@/features/settings/api'
+import { useCapitalProfile } from '@/features/settings/cashflowApi'
 import { defaultFeeRatePct, priceAtPct, riskPerTradeUsd } from '@/lib/calc/tradingSettings'
 import { parseDecimal, toInput } from '@/lib/parse'
 import { RuleBadge } from './RuleBadge'
@@ -88,8 +90,18 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
   const navigate = useNavigate()
   const isNew = !existing
   const [tradeId] = useState(() => existing?.id ?? crypto.randomUUID())
-  const { data: profile } = useProfile()
+  // риск «% от депозита» — от денег на счёте с пополнениями и выводами (0040)
+  const profile = useCapitalProfile()
   const [form, setForm] = useState<FormState>(() => (existing ? formFromTrade(existing) : emptyForm(loadDefaults(profile))))
+  // какой сделка пришла из базы: по ней видно, что человек поправил. Пришла свежее — обновляем нетронутые поля (mergeFresh)
+  const [base, setBase] = useState(() => (existing ? { row: existing, form } : null))
+  if (existing && base && base.row !== existing) {
+    const fresh = formFromTrade(existing)
+    setBase({ row: existing, form: fresh })
+    setForm((f) => mergeFresh(f, base.form, fresh))
+  }
+  // новая сделка уже записана, а скриншот не загрузился: «Сохранить» ещё раз дописывает её, а не создаёт вторую
+  const [created, setCreated] = useState(false)
   // комиссия по ставке из настроек — только для новой сделки (у старой пустое поле = комиссия 0, не меняем задним числом)
   const defaults: FormDefaults = useMemo(
     () => ({ feeRatePct: isNew ? defaultFeeRatePct(profile, form.isClosed) : null, riskUsd: riskPerTradeUsd(profile) }),
@@ -126,7 +138,7 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
   const save = useSaveTrade()
   const del = useDeleteTrade()
   const { data: usage } = useUsage()
-  const limitReached = isNew && usage?.trade_limit != null && usage.trades_created >= usage.trade_limit
+  const limitReached = isNew && !created && usage?.trade_limit != null && usage.trades_created >= usage.trade_limit
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((f) => ({ ...f, [key]: value }))
@@ -149,35 +161,53 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setSubmitError(null)
-    const { trade, errors } = buildTrade(form, { id: tradeId, screenshot_path: null }, defaults) // старое одиночное поле: файлы уже в trade_screenshots (миграция 0003)
+    const ids = { id: tradeId, screenshot_path: null } // старое одиночное поле: файлы уже в trade_screenshots (миграция 0003)
+    // поле времени точно до минуты: если время не трогали — оставляем исходное (с секундами)
+    const build = (f: FormState) => {
+      const r = buildTrade(f, ids, defaults)
+      if (existing && r.trade) {
+        if (f.entryAt === isoToLocalInput(existing.entry_at)) r.trade.entry_at = existing.entry_at
+        if (existing.exit_at && r.trade.exit_at && f.exitAt === isoToLocalInput(existing.exit_at)) r.trade.exit_at = existing.exit_at
+      }
+      return r
+    }
+    const { trade, errors } = build(form)
     setErrors(errors)
     if (!trade) {
       setSubmitError(t.tradeForm.errors.form)
       shake()
       return
     }
-    // поле времени точно до минуты: если время не трогали — сохраняем исходное (с секундами)
-    if (existing) {
-      if (form.entryAt === isoToLocalInput(existing.entry_at)) trade.entry_at = existing.entry_at
-      if (existing.exit_at && trade.exit_at && form.exitAt === isoToLocalInput(existing.exit_at)) trade.exit_at = existing.exit_at
-    }
     setSaveState('busy')
     try {
       const nextOrder = allSaved.reduce((m, s) => Math.max(m, s.sort_order + 1), 0)
-      await save.mutateAsync({ trade, tagIds: form.tagIds, isNew, screenshots: { add: addShots, remove: removeShots, nextOrder } })
+      const before = base ? build(base.form).trade : null
+      await save.mutateAsync({
+        id: tradeId,
+        ...(isNew && !created ? { isNew: true, trade } : { isNew: false, trade: before ? changedFields(trade, before) : trade }),
+        tagIds: form.tagIds,
+        prevTagIds: base?.form.tagIds,
+        groupTagIds: form.groupTagIds,
+        prevGroupTagIds: base?.form.groupTagIds,
+        screenshots: { add: addShots, remove: removeShots, nextOrder },
+      })
       if (isNew) saveDefaults(form)
       setSaveState('done')
       await pause(600)
       navigate('/trades')
     } catch (error) {
       setSaveState('idle')
-      setSubmitError(dbErrorMessage(error, t))
+      if (error instanceof PartialSaveError) {
+        if (isNew) setCreated(true)
+        const why = dbErrorMessage(error.reason, t)
+        setSubmitError(t.tradeForm.partial[error.part] + (why === t.errors.generic ? '' : ` ${why}`))
+      } else setSubmitError(dbErrorMessage(error, t))
       shake()
     }
   }
 
   async function onDelete() {
-    if (!existing || !(await ask({ title: t.tradeForm.deleteConfirm, confirm: t.common.delete }))) return
+    if (!existing || !(await ask({ title: t.tradeForm.deleteConfirm, text: existing.source === 'api' ? t.tradeForm.deleteSynced : undefined, confirm: t.common.delete }))) return
     try {
       await del.mutateAsync(existing)
       navigate('/trades', { replace: true })
@@ -205,7 +235,8 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
               `${t.tradeForm.titleEdit} ${existing!.title}`
             ) : (
               <>
-                <span className="shrink-0">{t.tradeForm.titleEdit}</span>
+                {/* на телефоне слова «Сделка» нет: рядом «Удалить» и «Сохранить», и плашка пары сжималась до «B B.» (аудит телефона 22.12.2026) */}
+                <span className="hidden shrink-0 sm:inline">{t.tradeForm.titleEdit}</span>
                 <CoinChip symbol={existing!.symbol} size="md" />
               </>
             )}
@@ -432,6 +463,7 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
               <ListSelect kind="emotions" label={t.tradeForm.emotion} value={form.emotionId} onChange={(v) => set('emotionId', v)} />
             </div>
             <MistakePicker value={form.tagIds} onChange={(v) => set('tagIds', v)} />
+            <GroupTagPickers value={form.groupTagIds} onChange={(v) => set('groupTagIds', v)} />
             <TextArea
               label={t.tradeForm.note}
               placeholder={t.tradeForm.notePlaceholder}

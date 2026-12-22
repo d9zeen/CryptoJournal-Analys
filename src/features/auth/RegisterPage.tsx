@@ -1,5 +1,6 @@
 import { getLang } from '@/lib/locale'
 import { useState, type FormEvent } from 'react'
+import { DocLinks } from '@/features/legal/DocPage'
 import { Link, useNavigate } from 'react-router'
 import { supabase } from '@/lib/supabase'
 import { fmt, useT } from '@/i18n'
@@ -122,9 +123,9 @@ export function RegisterPage() {
             {t.auth.register.toLogin}
           </Link>
         </p>
-        <Link to="/privacy" className="text-center text-xs text-muted hover:text-text hover:underline">
-          {t.privacy.link}
-        </Link>
+        <p className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-center text-xs">
+          <DocLinks className="text-muted hover:text-text hover:underline" />
+        </p>
       </form>
     </AuthLayout>
   )

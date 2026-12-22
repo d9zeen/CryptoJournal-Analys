@@ -132,6 +132,7 @@ export const en: Dict = {
     example: 'e.g. {v}',
   },
   errors: {
+    cashflowLimit: 'Too many entries: up to 1,000 deposits and withdrawals.',
     payDisabled: 'Payments are not switched on yet.',
     tooManyInvoices: 'Too many invoices in an hour. Try again a bit later.',
     guestPay: 'Payments are not available in the demo — create your own account.',
@@ -242,7 +243,8 @@ export const en: Dict = {
       quick: 'Quick filters',
     },
     col: {
-      date: 'Entry date',
+      date: 'Date',
+      entryAt: 'Entry: {date}',
       symbol: 'Pair',
       exchange: 'Exchange',
       side: 'Side',
@@ -265,6 +267,7 @@ export const en: Dict = {
       clear: 'Clear selection',
       confirmTitle: 'Delete trades?',
       confirmText: '{n} trades will be deleted together with their screenshots. This cannot be undone.',
+      confirmSynced: 'Trades from your exchange will not load again on their own.',
       cancel: 'Cancel',
       deleteConfirm: 'Delete {n}',
       doneSetup: 'Setup applied: {n}',
@@ -372,6 +375,11 @@ export const en: Dict = {
     screenshotError: 'Could not process the image.',
     save: 'Save trade',
     deleteConfirm: 'Delete this trade? This cannot be undone.',
+    deleteSynced: 'This trade came from your exchange. Once deleted, it will not load again on its own.',
+    partial: {
+      screenshots: 'The trade is saved, but the screenshot did not upload. Press “Save” again or remove the screenshot.',
+      tags: 'The trade is saved, but its tags were not. Press “Save” again.',
+    },
     limitBanner: 'Basic limit used up: {used} of {limit} trades this month.',
     usage: 'This month: {used} of {limit} trades ({plan})',
     errors: {
@@ -579,6 +587,8 @@ export const en: Dict = {
     hint: 'Where you make money and where you lose it: setups, mistakes, pairs, emotions, long and short.',
     insightBest: 'Works best: {name} ({pnl}).',
     insightWorst: 'Costs you the most: {name} ({pnl}).',
+    /** вкладка своей группы тегов (0041): сделки без её тегов */
+    groupNone: 'Not tagged',
     tabs: { setups: 'Setups', mistakes: 'Mistakes', pairs: 'Pairs', emotions: 'Emotions', side: 'Long / Short' },
     tabsLabel: 'Breakdown',
     total: 'Total',
@@ -597,6 +607,10 @@ export const en: Dict = {
       next: 'Scroll forward',
     },
     empty: {
+      group: {
+        title: 'No trades tagged yet: “{name}”',
+        text: '{trades} without tags from this group. Open a trade on the right and pick a tag — the comparison will appear here.',
+      },
       setups: {
         title: 'Your trades are not split by setup yet',
         text: '{trades} without a setup. Tag a setup and this table will compare them: which setup makes money and which one eats it.',
@@ -673,8 +687,28 @@ export const en: Dict = {
       oldFeesText: 'We take {rate}% of each trade’s size, and its PnL goes down by that amount. Only closed trades added by hand or from a file with an empty fee are changed. Trades synced from exchanges via API stay as they are.',
       oldFeesDo: 'Add fees',
       oldFeesDone: { one: 'Done: {n} trade.', few: 'Done: {n} trades.', many: 'Done: {n} trades.' },
+      flows: {
+        title: 'Deposits and withdrawals',
+        hint: 'Added or withdrew money? Log it: percentages, drawdown and “% of deposit” risk will use the money actually in the account.',
+        capital: 'Invested in the account: {sum} — deposits {plus}, withdrawals {minus}',
+        add: '+ Add',
+        kind: 'Type',
+        deposit: 'Deposit',
+        withdrawal: 'Withdrawal',
+        amount: 'Amount, $',
+        day: 'Date',
+        note: 'Note',
+        notePlaceholder: 'Optional',
+        save: 'Add',
+        remove: 'Delete',
+        removeAsk: 'Delete this entry?',
+        all: 'Show all ({n})',
+        less: 'Show less',
+        errorAmount: 'Enter an amount above zero.',
+        errorDay: 'Enter a date no later than today.',
+      },
       accountTitle: 'Account',
-      accountHint: 'Percentages and drawdown are based on the deposit',
+      accountHint: 'Percentages and drawdown are based on the deposit plus deposits and withdrawals',
       deposit: 'Starting deposit, $',
       breakeven: 'Breakeven, ± $',
       breakevenHint: 'Count tiny trades as neither a win nor a loss',
@@ -735,7 +769,7 @@ export const en: Dict = {
       resetHint: 'Delete all trades, keep the account',
       resetShort: 'Clear',
       resetStart: 'Clear all trades',
-      resetWarn: 'All trades and their screenshots will be deleted and cannot be restored. Settings, tags, day notes and exchange connections stay. Connected exchanges will send the last few days of trades again. Your monthly trade limit does not reset.',
+      resetWarn: 'All trades and their screenshots will be deleted and cannot be restored. Settings, tags, day notes and exchange connections stay. Trades from connected exchanges will not come back on their own: to load them again, disconnect the exchange and connect it anew. Your monthly trade limit does not reset.',
       resetConfirmLabel: 'To confirm, type the word “{word}”',
       resetWord: 'delete',
       resetConfirm: 'Delete all trades',
@@ -774,6 +808,17 @@ export const en: Dict = {
       deleteConfirm: 'Delete “{name}”? Trades that use it will have this field cleared.',
       rename: 'Rename',
       done: 'Done',
+      groups: {
+        add: 'Custom group',
+        hint: 'A custom group — say “Timeframe” with 1h and 4h, or “Session”: Asia, London, New York. Tag trades and see the results in Trade review.',
+        placeholder: 'Group name',
+        newLabel: 'New group name',
+        edit: 'Group “{name}”, edit',
+        rename: 'Group name',
+        delete: 'Delete group',
+        deleteConfirm: 'Delete the “{name}” group with all its tags? They will be removed from trades too.',
+        limit: 'Up to {n} custom groups.',
+      },
     },
   },
   dashboard: {
@@ -912,6 +957,8 @@ export const en: Dict = {
     recent: { title: 'Recent trades', all: 'All trades' },
     mini: { title: 'Calendar', open: 'Open calendar', day: '{day}: open in calendar' },
     charts: {
+      deposit: 'Deposit',
+      withdrawal: 'Withdrawal',
       equity: 'Equity curve',
       equityHintUsd: 'Cumulative PnL in dollars',
       equityHintPct: 'Cumulative PnL as % of the {b} balance',
@@ -929,8 +976,6 @@ export const en: Dict = {
       tradeN: 'Trade #{n}',
       start: 'Start',
       daily: 'PnL by day',
-      dailyPeriod: 'Daily PnL chart period',
-      dailyEmpty: 'No closed trades in this period',
       weekly: 'PnL by week',
       monthly: 'PnL by month',
       weekOf: 'Week of {d}',
@@ -1068,6 +1113,7 @@ export const en: Dict = {
     historyRow: '{date} · {imported} of {total}',
     undo: 'Undo',
     undoConfirm: 'Delete all trades from this import ({n})? This will not give back Basic limit.',
+    undoSynced: 'These trades came from your exchange and will not come back on their own: to load them again, disconnect the exchange and connect it anew.',
     fields: {
       orderId: 'Order ID',
       symbol: 'Pair',
@@ -1151,7 +1197,6 @@ export const en: Dict = {
       wholeNote: 'The chart shows the whole portfolio: value snapshots cover all coins at once, not each exchange.',
       sinceStart: 'since the start of the period',
       estimateShort: 'estimate',
-      scrubHint: 'Move along the chart to see the value at that moment above.',
     },
     alloc: {
       title: 'Allocation',
@@ -1175,6 +1220,9 @@ export const en: Dict = {
       pnl: 'Profit',
       holdings: 'Holdings',
       where: 'Where',
+      shareCol: 'Share',
+      investedTitle: 'Invested {v}',
+      details: 'More about {symbol}',
       noPrice: 'no price',
       noPriceHint: 'This coin is not in the top 500, so we don’t know its price and it is not counted in the total.',
       setAvg: 'set',
@@ -1576,6 +1624,100 @@ export const en: Dict = {
     },
     footer: '© 2026 CryptoHex',
   },
+  legal: {
+    agree: 'By paying, you accept the {terms} and the {refund}.',
+    terms: {
+      link: 'Terms of use',
+      inline: 'terms of use',
+      title: 'Terms of use',
+      intro: 'In plain words: what CryptoHex is, how plans and payment work, and what the service is and isn’t responsible for. By using the site, you agree to these terms.',
+      sections: [
+        {
+          title: 'What the service is',
+          items: [
+            'CryptoHex is an online trading journal: logging trades, statistics, importing exchange files and connecting exchanges with read-only keys.',
+            'The service doesn’t trade for you, doesn’t hold your money and can’t withdraw it from an exchange.',
+            'The service doesn’t give investment advice. Numbers, scores and insights on the site describe your own trades; they aren’t a recommendation to buy or sell.',
+          ],
+        },
+        {
+          title: 'Account',
+          items: [
+            'One account is for one person. You’re responsible for your password and for what happens in your account; we recommend turning on two-factor sign-in (2FA).',
+            'We may block an account that is used to attack the service, bypass plan limits or flood the site with requests.',
+            'You can delete your account at any time in Settings → Account. Trades, screenshots, notes and exchange keys are deleted with it.',
+          ],
+        },
+        {
+          title: 'Plans and payment',
+          items: [
+            'Basic is free with no end date, with the limits shown on the pricing page. Pro and Pro Plus are paid, for 1, 3, 6 or 12 months.',
+            'Every new account gets 7 days of Pro Plus for free, to try everything before paying.',
+            'Payment is in crypto (USDT or USDC) to the address shown on the invoice, for the exact amount. The plan turns on by itself once the network confirms the transfer.',
+            'There are no automatic charges: when the term ends, the account moves to Basic and your trades stay. You can renew at any time; the new term is added to what’s left.',
+            'Prices may change. A term you’ve already paid for doesn’t change.',
+          ],
+        },
+        {
+          title: 'Your data',
+          items: [
+            'Your trades, screenshots and notes belong to you, and only you can see them — see Data and security for details.',
+            'You can download all your trades as a CSV file at any time, including after a paid plan ends.',
+          ],
+        },
+        {
+          title: 'Liability',
+          items: [
+            'The service is provided as is. We work to keep it running without interruptions, but can’t promise there will never be outages.',
+            'Exchange data comes from their APIs and files: if an exchange returns inaccurate data or doesn’t respond, numbers in the journal may differ from the exchange’s.',
+            'The service isn’t responsible for your trading decisions or their results.',
+          ],
+        },
+        {
+          title: 'Changes and contact',
+          items: [
+            'These terms may be updated. We’ll announce important changes on the site; by continuing to use the service, you accept the new version.',
+            'Questions — contact support: Telegram bot @Hexeei_Bot or cryptohex.support@gmail.com.',
+          ],
+        },
+      ],
+    },
+    refund: {
+      link: 'Refund policy',
+      inline: 'refund policy',
+      title: 'Refund policy',
+      intro: 'In short: subscription payments are non-refundable. That’s why everyone gets 7 days of Pro Plus for free before paying — try everything first, then decide.',
+      sections: [
+        {
+          title: 'Payments are non-refundable',
+          items: [
+            'Subscriptions are paid with crypto transfers, and these can’t be reversed. The plan turns on right after payment, so it isn’t refunded — neither in full nor for unused days.',
+            'By paying, you ask for the plan to start immediately and agree that once it starts, the 14-day right to withdraw from the purchase no longer applies.',
+          ],
+        },
+        {
+          title: 'Try it first',
+          items: [
+            'A new account gets 7 days of Pro Plus for free: exchange connections, sync and every section.',
+            'Basic stays free with no end date — you don’t need to pay just to keep a journal.',
+          ],
+        },
+        {
+          title: 'Nothing to cancel',
+          items: [
+            'There are no automatic charges. If you don’t want to renew, just don’t pay: when the term ends, the account moves to Basic and your trades stay.',
+          ],
+        },
+        {
+          title: 'If something went wrong with a payment',
+          items: [
+            'You paid but the plan didn’t turn on, or you sent the wrong amount — contact support with the transaction hash. If the transfer reached our address, we’ll turn the plan on manually.',
+            'A transfer sent on another network or to another address never reaches us, and we can’t return it — check the network and address on the invoice before sending.',
+          ],
+        },
+      ],
+    },
+  },
   privacy: {
     link: 'Data and security',
     title: 'Data and security',
@@ -1662,6 +1804,9 @@ export const en: Dict = {
     upgrade: 'The full recap — what worked, streaks, emotions — is on Pro and Pro Plus.',
     empty: 'No closed trades this month.',
     close: 'Close',
+    introTitle: '{title} {year}',
+    introSkip: 'Esc to skip',
+    replay: 'Replay',
   },
   setup: {
     title: 'Supabase is not connected yet',

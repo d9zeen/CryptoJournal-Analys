@@ -14,8 +14,7 @@ import { closedTrades } from '@/lib/calc/stats'
 import { calendarSpan, profitCalendar } from '@/lib/calc/calendar'
 import { formatDay, formatDayShort, formatPnl, tradePnlClass } from '@/lib/format'
 import { intlLocale } from '@/lib/locale'
-import { parseYmd } from '@/lib/period'
-import { zonedParts } from '@/lib/tz'
+import { addDays, zonedMidnight, zonedParts } from '@/lib/tz'
 import type { TradeWithTags } from '@/types/db'
 import { CoinChip } from '@/features/portfolio/CoinChip'
 
@@ -68,14 +67,11 @@ export function MiniCalendar({ timeZone, i = 0 }: { timeZone: string; i?: number
   const y = Number(today.slice(0, 4))
   const mo = Number(today.slice(5, 7)) - 1
   const span = calendarSpan(y, mo)
-  // как в календаре: сделка могла открыться раньше месяца — грузим с запасом 60 дней
-  const range = useMemo(() => {
-    const from = parseYmd(span.first)
-    from.setDate(from.getDate() - 60)
-    const to = parseYmd(span.last)
-    to.setDate(to.getDate() + 2)
-    return { from: from.toISOString(), to: to.toISOString() }
-  }, [span.first, span.last])
+  // тот же период, что у календаря: сделки, закрытые в эти дни
+  const range = useMemo(
+    () => ({ from: zonedMidnight(span.first, timeZone).toISOString(), to: zonedMidnight(addDays(span.last, 1), timeZone).toISOString() }),
+    [span.first, span.last, timeZone],
+  )
   const { data: trades = [] } = useTrades(range)
   const cal = useMemo(() => profitCalendar(closedTrades(trades.map((tr) => ({ ...tr, tagIds: [] }))), y, mo, timeZone), [trades, y, mo, timeZone])
   const title = monthTitle().format(new Date(y, mo, 1)).replace(/\s*г\.?$/, '')

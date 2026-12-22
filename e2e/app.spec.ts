@@ -190,7 +190,7 @@ test.describe('дашборд и сделки', () => {
     db.trades = Array.from({ length: 6 }, (_, i) => makeTrade(i))
     await fakeSupabase(page, db)
     await page.goto('dashboard')
-    await page.getByRole('radio', { name: 'Свой диапазон' }).first().click()
+    await page.getByRole('radio', { name: 'Свой диапазон' }).click()
     const picker = page.getByRole('dialog', { name: 'Свой диапазон' })
     await expect(picker).toBeVisible()
     await expect(picker.getByRole('button', { name: 'Применить' })).toBeDisabled()
@@ -456,33 +456,62 @@ test.describe('оформление', () => {
     await expect(html).toHaveAttribute('data-theme', 'light')
   })
 
-  test('оттенки: по три у светлой и тёмной, выбор помнится у каждого режима и ставится до загрузки', async ({ page, db }) => {
+  test('оттенки: по четыре у светлой и тёмной, выбор помнится у каждого режима и ставится до загрузки', async ({ page, db }) => {
     await fakeSupabase(page, db)
     await page.goto('settings#appearance')
     const html = page.locator('html')
     const shades = page.getByRole('radiogroup', { name: 'Оттенок' })
-    // светлая: три превью без названий, первый (основной) выбран, атрибута оттенка нет
-    await expect(shades.getByRole('radio')).toHaveCount(3)
-    await expect(shades.getByRole('radio', { name: 'Светлая, оттенок 1' })).toHaveAttribute('aria-checked', 'true')
+    // светлая: четыре превью без названий, впереди кобальт, чернила, янтарь; выбран основной (последний, единственный фиолетовый), атрибута оттенка нет
+    await expect(shades.getByRole('radio')).toHaveCount(4)
+    await expect(shades.getByRole('radio', { name: 'Светлая, оттенок 4' })).toHaveAttribute('aria-checked', 'true')
     await expect(html).not.toHaveAttribute('data-variant')
-    await shades.getByRole('radio', { name: 'Светлая, оттенок 2' }).click()
-    await expect(html).toHaveAttribute('data-variant', 'white')
+    await shades.getByRole('radio', { name: 'Светлая, оттенок 1' }).click()
+    await expect(html).toHaveAttribute('data-variant', 'cobalt')
     await expect(html).toHaveAttribute('data-theme', 'light')
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-    expect(bg).toBe('rgb(245, 247, 251)')
-    // тёмная: свои три, выбираем третий (чёрный)
+    expect(bg).toBe('rgb(242, 244, 247)')
+    // тёмная: свои четыре, основной — сине-чёрный; выбираем второй (чернила)
     await page.getByRole('radiogroup', { name: 'Тема' }).getByRole('radio', { name: 'Тёмная' }).click()
     await expect(html).not.toHaveAttribute('data-variant')
-    await shades.getByRole('radio', { name: 'Тёмная, оттенок 3' }).click()
-    await expect(html).toHaveAttribute('data-variant', 'black')
-    // после перезагрузки — сразу чёрная (public/theme-init.js, без вспышки)
+    await expect(shades.getByRole('radio')).toHaveCount(4)
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(14, 16, 22)')
+    await shades.getByRole('radio', { name: 'Тёмная, оттенок 2' }).click()
+    await expect(html).toHaveAttribute('data-variant', 'ink')
+    // после перезагрузки — сразу чернила (public/theme-init.js, без вспышки)
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await expect(html).toHaveAttribute('data-variant', 'black')
+    await expect(html).toHaveAttribute('data-variant', 'ink')
     await expect(html).not.toHaveAttribute('data-theme', 'light')
-    // обратно на светлую — её оттенок (белый) остался свой
+    // обратно на светлую — её оттенок (кобальт) остался свой
     await page.getByRole('radiogroup', { name: 'Тема' }).getByRole('radio', { name: 'Светлая' }).click()
-    await expect(html).toHaveAttribute('data-variant', 'white')
-    await expect(shades.getByRole('radio', { name: 'Светлая, оттенок 2' })).toHaveAttribute('aria-checked', 'true')
+    await expect(html).toHaveAttribute('data-variant', 'cobalt')
+    await expect(shades.getByRole('radio', { name: 'Светлая, оттенок 1' })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  test('убранный оттенок, выбранный раньше, — основной, а не пустая тема', async ({ page, db }) => {
+    await fakeSupabase(page, db)
+    await page.addInitScript(() => {
+      localStorage.setItem('cj-theme-v2', 'dark')
+      localStorage.setItem('cj-theme-dark', 'graphite')
+    })
+    await page.goto('settings#look')
+    await expect(page.getByRole('radiogroup', { name: 'Оттенок' }).getByRole('radio', { name: 'Тёмная, оттенок 4' })).toHaveAttribute('aria-checked', 'true')
+    await expect(page.locator('html')).not.toHaveAttribute('data-variant')
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(14, 16, 22)')
+  })
+
+  test('янтарь: свои плюс и минус, тёмный текст на кнопке; выбранная палитра плюса и минуса главнее оттенка', async ({ page, db }) => {
+    await fakeSupabase(page, db)
+    await page.goto('settings#look')
+    const html = page.locator('html')
+    const token = (name: string) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name)
+    await page.getByRole('radiogroup', { name: 'Оттенок' }).getByRole('radio', { name: 'Светлая, оттенок 3' }).click()
+    await expect(html).toHaveAttribute('data-variant', 'honey')
+    expect(await token('--color-profit')).toBe('#058461')
+    expect(await token('--color-on-primary')).toBe('#1c140c')
+    // ссылки темнее кнопки: янтарный текст на белом был бы бледным
+    expect(await token('--text-color-primary')).toBe('#844b07')
+    await page.evaluate(() => (document.documentElement.dataset.palette = 'sky_coral'))
+    expect(await token('--color-profit')).toBe('#1f78b4')
   })
 
   test('главная: тема переключается в шапке, без вспышки после перезагрузки', async ({ page, db }) => {
@@ -1054,7 +1083,7 @@ test('«Топ ошибок»: «Ср. убыток» и «Убытки» без
   await expect(page.locator('[data-bar="true"] i.bg-down.right-1\\/2').first()).toBeAttached()
 })
 
-test.describe('«Статистика»: сравнение с прошлым периодом, последние сделки, итог PnL по дням', () => {
+test.describe('«Статистика»: сравнение с прошлым периодом, последние сделки, цвета «PnL по дням»', () => {
   const at = (d: string) => new Date(`${d}T12:00:00Z`).toISOString()
   test.beforeEach(async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-11-12T12:00:00Z'))
@@ -1074,53 +1103,25 @@ test.describe('«Статистика»: сравнение с прошлым п
     // «Всё время» — без сравнения
     await expect(page.getByText('Реализованный PnL')).toBeVisible()
     await expect(page.locator('[data-delta]')).toHaveCount(0)
-    await page.getByRole('radio', { name: 'Месяц' }).first().click()
+    await page.getByRole('radio', { name: 'Месяц' }).click()
     const kpi = page.locator('[data-shot="kpi"]')
     await expect(kpi.locator('[data-delta]').first()).toHaveText(/▲\s*\+250\s\$ к октябрю/)
     await expect(kpi.locator('[data-delta]').nth(1)).toHaveText(/▼\s*−16,7 п\.п\. к октябрю/)
     await expect(kpi.locator('[data-delta]').nth(2)).toHaveText(/▲\s*было 0,75/)
     await expect(kpi.locator('[data-delta="up"]').first()).toHaveClass(/text-up/)
     await expect(kpi.locator('[data-delta="down"]').first()).toHaveClass(/text-down/)
-  })
-
-  test('«PnL по дням»: свой период меняет только этот график; период страницы возвращает общий; суммы в шапке нет', async ({ page, db }) => {
-    db.trades = [
-      makeTrade(0, { entry_at: at('2026-11-03'), exit_at: at('2026-11-03'), pnl: 300 }),
-      makeTrade(1, { entry_at: at('2026-11-05'), exit_at: at('2026-11-05'), pnl: -100 }),
-      makeTrade(2, { entry_at: at('2026-10-06'), exit_at: at('2026-10-06'), pnl: 100 }),
-    ]
-    await fakeSupabase(page, db)
-    await page.goto('dashboard')
-    const card = page.locator('[data-daily]').locator('..')
-    const bars = card.locator('.recharts-bar-rectangle')
-    const own = card.getByRole('radiogroup')
-    const top = page.getByRole('radiogroup', { name: 'Период', exact: true })
-    await expect(bars).toHaveCount(3)
-    await expect(card.locator('[data-daily]')).not.toContainText('$')
-    // месяц — только в графике: сверху остаётся «Всё время» и общий итог
-    await own.getByRole('radio', { name: 'Месяц' }).click()
-    await expect(bars).toHaveCount(2)
-    await expect(top.getByRole('radio', { name: 'Всё время' })).toBeChecked()
-    await expect(page.locator('[data-shot="kpi"]')).toContainText('+300,00')
-    // неделя без сделок (с 9 ноября) — строка вместо графика
-    await own.getByRole('radio', { name: 'Неделя' }).click()
-    await expect(card).toContainText('За этот период закрытых сделок нет')
-    // свой диапазон: «30 дней» (14.10 – 12.11) → две ноябрьские сделки
-    await own.getByRole('radio', { name: 'Свой диапазон' }).click()
-    await card.getByRole('button', { name: '30 дней' }).click()
-    await card.getByRole('button', { name: 'Применить' }).click()
-    await expect(bars).toHaveCount(2)
-    await expect(own.getByRole('radio').last()).toBeChecked()
-    // период страницы — снова общий для всех блоков
-    await top.getByRole('radio', { name: 'Месяц' }).click()
-    await expect(own.getByRole('radio', { name: 'Месяц' })).toBeChecked()
+    // «PnL по дням» (владелец 22.12.2026): суммы в шапке нет; плюс и минус — цвета палитры, как в календаре, а не цвет кнопок и серый
+    const daily = page.locator('section, div').filter({ has: page.getByRole('heading', { name: 'PnL по дням', exact: true }) }).last()
+    await expect(daily.getByText(/\+200,00/)).toHaveCount(0)
+    const fills = () => page.locator('.recharts-bar-rectangle path').evaluateAll((els) => els.map((e) => e.getAttribute('fill')))
+    await expect.poll(fills).toEqual(['var(--color-up)', 'var(--color-down)'])
   })
 
   test('нет сделок за прошлый период — сравнения нет', async ({ page, db }) => {
     db.trades = [makeTrade(0, { entry_at: at('2026-11-03'), exit_at: at('2026-11-03'), pnl: 300 })]
     await fakeSupabase(page, db)
     await page.goto('dashboard')
-    await page.getByRole('radio', { name: 'Месяц' }).first().click()
+    await page.getByRole('radio', { name: 'Месяц' }).click()
     await expect(page.getByText('+300,00 $').first()).toBeVisible()
     await expect(page.locator('[data-delta]')).toHaveCount(0)
   })
@@ -1156,7 +1157,7 @@ test.describe('«Сделки»: быстрые фильтры, сортиров
     await page.goto('trades')
     const pnls = () => page.locator('tbody td[data-pnl]').allTextContents()
     // по умолчанию — дата, новые сверху
-    await expect(page.locator('th[aria-sort="descending"]')).toContainText('Дата входа')
+    await expect(page.locator('th[aria-sort="descending"]')).toContainText('Дата')
     await page.getByRole('button', { name: 'Сортировать: PnL' }).click()
     await expect(page.locator('th[aria-sort="descending"]')).toContainText('PnL')
     expect((await pnls()).map((x) => x.replace(/\s/g, ''))).toEqual(['+300,00$', '+120,00$', '−10,00$', '−60,00$'])
@@ -1519,9 +1520,18 @@ test('логотип — живой глаз из кода: рисуется, д
       for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 300) n++
       return n
     })
+  // глаз моргает в случайный момент (0,26 с), и один кадр может попасть на моргание — «открыт» меряем по самому яркому из четырёх кадров
+  const brightest = async () => {
+    let best = 0
+    for (let i = 0; i < 4; i++) {
+      best = Math.max(best, await bright())
+      await page.clock.runFor(120)
+    }
+    return best
+  }
   await page.mouse.move(700, 500)
   await page.clock.runFor(800)
-  const open = await bright()
+  const open = await brightest()
   expect(open).toBeGreaterThan(20)
   const a = await eye.evaluate((c: HTMLCanvasElement) => c.toDataURL())
   await page.clock.runFor(300)
@@ -1529,12 +1539,12 @@ test('логотип — живой глаз из кода: рисуется, д
   // мышь стоит больше 5 с — веко закрыто; на сенсорном экране глаз не засыпает
   const touch = await page.evaluate(() => window.matchMedia('(hover: none)').matches)
   await page.clock.runFor(7000)
-  if (touch) expect(await bright()).toBeGreaterThan(open * 0.6)
+  if (touch) expect(await brightest()).toBeGreaterThan(open * 0.6)
   else expect(await bright()).toBeLessThan(open / 2)
   // шевельнули — открылся
   await page.mouse.move(300, 600)
   await page.clock.runFor(800)
-  expect(await bright()).toBeGreaterThan(open * 0.6)
+  expect(await brightest()).toBeGreaterThan(open * 0.6)
 })
 
 test('логотип-глаз при «уменьшить движение» в системе работает как обычно (владелец 06.12.2026: у человека с выключенными анимациями Windows глаз «стоял»)', async ({ page, db, isMobile }) => {

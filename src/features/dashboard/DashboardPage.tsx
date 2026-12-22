@@ -1,10 +1,12 @@
-import { lazy, Suspense, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { DashboardSkeleton, Skeleton } from '@/components/Skeleton'
 import { zonedParts } from '@/lib/tz'
 import { useNavigate, useSearchParams } from 'react-router'
 import { fmt, useT } from '@/i18n'
 import { useTrades } from '@/features/trades/api'
 import { useProfile } from '@/features/settings/api'
+import { useFlows } from '@/features/settings/cashflowApi'
+import { capitalFn } from '@/lib/calc/cashflow'
 import { PeriodFilter } from '@/components/PeriodFilter'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -14,7 +16,7 @@ import { previousRange, rangeFor, type CustomRange, type PeriodPreset } from '@/
 import { formatUsd } from '@/lib/format'
 import { compareKpis, kpiSnapshot } from '@/lib/calc/compare'
 import { MiniCalendar, RecentTrades } from './Blocks'
-import { closedTrades, downsampleEquity, drawdownPeriod, equityCurve, pnlByDay, rWinLoss, summarize, type StatTrade } from '@/lib/calc/stats'
+import { barFor, closedTrades, downsampleEquity, drawdownPeriod, equityCurve, pnlBars, pnlByDay, rWinLoss, summarize, type StatTrade } from '@/lib/calc/stats'
 import { KeyNumbers, KpiRow } from './Widgets'
 import { traderScore } from '@/lib/calc/score'
 import { EquityTableDialog } from './EquityTableDialog'
@@ -22,20 +24,18 @@ import type { EquityUnit } from './equityTime'
 import { Segmented } from '@/components/ui/Segmented'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Welcome } from './Welcome'
-import { DailyPnlCard, type DailyPeriod } from './DailyPnlCard'
 import { PlanEndingBanner } from '@/features/plans/PlanEndingBanner'
 import { RecapButton } from '@/features/recap/MonthRecap'
 
 // Recharts тяжёлый — грузим графики отдельным файлом
 const EquityChart = lazy(() => import('./charts').then((m) => ({ default: m.EquityChart })))
+const DailyPnlChart = lazy(() => import('./charts').then((m) => ({ default: m.DailyPnlChart })))
 
 export function DashboardPage() {
   const t = useT()
   const navigate = useNavigate()
   const [preset, setPreset] = useState<PeriodPreset>('all')
   const [custom, setCustom] = useState<CustomRange>({ from: '', to: '' })
-  // «PnL по дням» — свой переключатель периода (владелец 22.12.2026); null — как у страницы, смена периода страницы сбрасывает его
-  const [daily, setDaily] = useState<DailyPeriod | null>(null)
   const tz = useTimeZone()
   const range = useMemo(() => rangeFor(preset, custom, new Date(), tz), [preset, custom, tz])
 
@@ -49,6 +49,7 @@ export function DashboardPage() {
   const shownKey = useRef(periodKey)
   if (!isPlaceholderData && !isLoading) shownKey.current = periodKey
   const { data: profile } = useProfile()
+  const flows = useFlows()
 
   const stats = useMemo(() => {
     const all: StatTrade[] = (trades ?? []).map((tr) => ({ ...tr, tagIds: tr.trade_mistakes.map((m) => m.tag_id) }))
@@ -57,7 +58,7 @@ export function DashboardPage() {
     return {
       openCount: all.filter((tr) => tr.exit_at === null).length,
       closed,
-      summary: summarize(closed, profile?.starting_balance),
+      summary: summarize(closed, profile?.starting_balance, flows),
       curve,
       // для графиков — не больше нескольких сотен точек: иначе браузер тормозит на тысячах сделок
       equity: downsampleEquity(curve),
@@ -65,12 +66,14 @@ export function DashboardPage() {
       rwl: rWinLoss(closed),
       days: pnlByDay(closed, tz),
     }
-  }, [trades, profile?.starting_balance, tz])
+  }, [trades, profile?.starting_balance, flows, tz])
 
-  const balance = profile?.starting_balance && profile.starting_balance > 0 ? profile.starting_balance : null
+  // капитал на момент: стартовый депозит + пополнения − выводы (0040); % к депозиту — от капитала на конец периода
+  const capital = useMemo(() => capitalFn(profile?.starting_balance, flows), [profile?.starting_balance, flows])
+  const balance = capital ? capital(stats.closed[stats.closed.length - 1]?.exit_at ?? null) : null
   const ch = t.dashboard.charts
   const [eqUnitRaw, setEqUnit] = useState<EquityUnit>('usd')
-  const eqUnit: EquityUnit = balance ? eqUnitRaw : 'usd' // % без депозита не посчитать
+  const eqUnit: EquityUnit = capital ? eqUnitRaw : 'usd' // % без депозита не посчитать
   const [tableOpen, setTableOpen] = useState(false)
   // на широком экране графики стоят рядом с «Оценкой» и «Ключевыми цифрами» — делаем их выше, без пустоты снизу
   const wide = useMediaQuery('(min-width: 1024px)')
@@ -84,13 +87,15 @@ export function DashboardPage() {
   const deltas = useMemo(() => {
     if (!prev || !prevTrades || prevPlaceholder) return null
     const pc = closedTrades(prevTrades.map((tr) => ({ ...tr, tagIds: [] })))
-    const ps = summarize(pc, profile?.starting_balance)
+    const ps = summarize(pc, profile?.starting_balance, flows)
     return compareKpis(kpiSnapshot(stats.summary, score.dayWinrate), kpiSnapshot(ps, traderScore(ps, pnlByDay(pc, tz)).dayWinrate))
-  }, [prev, prevTrades, prevPlaceholder, stats.summary, score.dayWinrate, profile?.starting_balance, tz])
+  }, [prev, prevTrades, prevPlaceholder, stats.summary, score.dayWinrate, profile?.starting_balance, flows, tz])
   const kv = t.dashboard.kpi.vs
   const vs = !prev ? '' : prev.vs === 'month' ? kv.month[prev.month] : prev.vs === 'week' ? kv.week : kv.custom
+  const bars = useMemo(() => pnlBars(stats.days), [stats.days])
   // №10: наведение на кривую капитала подсвечивает столбик того дня / недели / месяца, где эта сделка
   const [hoverAt, setHoverAt] = useState<string | null>(null)
+  const highlight = hoverAt ? barFor(bars.bars, zonedParts(hoverAt, tz).date) : null
 
   return (
     <div className="flex flex-col gap-4">
@@ -101,12 +106,7 @@ export function DashboardPage() {
           {!isNew && <RecapButton />}
         </div>
         {/* у нового пользователя выбирать период не из чего */}
-        {!isNew && <PeriodFilter preset={preset} custom={custom} onPreset={(p) => {
-              setPreset(p)
-              setDaily(null)
-            }}
-            onCustom={setCustom}
-          />}
+        {!isNew && <PeriodFilter preset={preset} custom={custom} onPreset={setPreset} onCustom={setCustom} />}
       </div>
 
       {error && <Alert tone="error">{t.errors.loadFailed}</Alert>}
@@ -175,7 +175,8 @@ export function DashboardPage() {
                   <EquityChart
                     points={stats.equity}
                     unit={eqUnit}
-                    balance={balance}
+                    balance={capital}
+                    flows={flows}
                     height={wide ? 420 : 260}
                     drawKey={`${shownKey.current}|${eqUnit}`}
                     onHover={setHoverAt}
@@ -191,18 +192,27 @@ export function DashboardPage() {
             <MiniCalendar timeZone={tz} i={8} />
           </div>
 
-          <DailyPnlCard
-            preset={daily?.preset ?? preset}
-            custom={daily?.custom ?? custom}
-            onChange={setDaily}
-            timeZone={tz}
-            height={wide ? 300 : 220}
-            hoverDay={daily === null && hoverAt ? zonedParts(hoverAt, tz).date : null}
-          />
+          <ChartCard
+            i={9}
+            title={bars.unit === 'month' ? t.dashboard.charts.monthly : bars.unit === 'week' ? t.dashboard.charts.weekly : t.dashboard.charts.daily}
+          >
+            <DailyPnlChart days={bars.bars} unit={bars.unit} height={wide ? 300 : 220} highlight={highlight} />
+          </ChartCard>
 
-          <EquityTableDialog open={tableOpen} onClose={() => setTableOpen(false)} curve={stats.curve} unit={eqUnit} balance={balance} />
+          <EquityTableDialog open={tableOpen} onClose={() => setTableOpen(false)} curve={stats.curve} unit={eqUnit} balance={capital} />
         </>
       )}
     </div>
+  )
+}
+
+function ChartCard({ title, i = 0, children }: { title: string; i?: number; children: ReactNode }) {
+  return (
+    <Card className="rise !p-4" style={{ '--i': i } as CSSProperties}>
+      <h2 className="font-semibold">{title}</h2>
+      <div className="mt-3 -ml-2">
+        <Suspense fallback={<Skeleton className="ml-2 h-[180px]" />}>{children}</Suspense>
+      </div>
+    </Card>
   )
 }

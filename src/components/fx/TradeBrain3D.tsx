@@ -208,7 +208,10 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
     const gl = renderer.getContext()
     const dbg = gl.getExtension('WEBGL_debug_renderer_info')
     const soft = /swiftshader|llvmpipe|software/i.test(String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)))
-    renderer.setPixelRatio(soft ? 1 : Math.min(window.devicePixelRatio || 1, 1.5))
+    // телефон / планшет (палец вместо мыши) — как без видеокарты: пиксели 1×, меньше искр, реже кадры (аудит телефона 22.12.2026:
+    // мозг грузил слабый телефон почти полностью, и прокрутка страницы дёргалась)
+    const lite = soft || window.matchMedia('(hover: none)').matches
+    renderer.setPixelRatio(lite ? 1 : Math.min(window.devicePixelRatio || 1, 1.5))
     renderer.setSize(W, size)
     renderer.outputColorSpace = THREE.SRGBColorSpace
     const canvas = renderer.domElement
@@ -461,7 +464,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
     type Spark = { from: THREE.Vector3; to: THREE.Vector3; t0: number; dur: number; m: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>; path?: THREE.Vector3[]; hit?: number }
     const sparks: Spark[] = []
     const sparkGeo = track(new THREE.SphereGeometry(0.026, 10, 8))
-    const MAX_SPARKS = soft ? 24 : 90
+    const MAX_SPARKS = lite ? 24 : 90
     /** искра от from к to (по точкам path, если есть); hit — нейрон, который вспыхнет, когда она добежит. Возвращает длительность */
     const addSpark = (from: THREE.Vector3, to: THREE.Vector3, at: number, color: THREE.Color, path?: THREE.Vector3[], slow = false, hitI?: number) => {
       if (still || sparks.length >= MAX_SPARKS) return 0
@@ -671,7 +674,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       })
       const byShow: [number, number][][] = nodes.map(() => [])
       for (const e of edgeList) byShow[Math.max(e[0], e[1])].push(e)
-      const twigs = nodes.length <= (soft ? 600 : 2500)
+      const twigs = nodes.length <= (lite ? 600 : 2500)
       const pos: number[] = []
       const la: number[] = []
       const lb: number[] = []
@@ -1158,7 +1161,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       raf = requestAnimationFrame(tick)
       frame++
       // спокойная сцена — 30 кадров/с (без видеокарты — 20), пока человек что-то делает — сколько может (без видеокарты — 30)
-      if (frame % (calm ? (soft ? 3 : 2) : soft ? 2 : 1)) return
+      if (frame % (calm ? (lite ? 3 : 2) : lite ? 2 : 1)) return
       nowT = now
       sync(now)
       const dt = lastNow < 0 ? 0 : Math.max(0, Math.min(0.05, (now - lastNow) / 1000))
@@ -1245,7 +1248,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
           i = j
         }
         if (!coinNow && axonList.length > 0 && axonShown > 0 && Math.random() < 0.3) axonSpark(Math.floor(Math.random() * axonShown), now, Math.random() < 0.5)
-        nextAmbient = now + (soft ? 1500 : 650) + Math.random() * 700
+        nextAmbient = now + (lite ? 1500 : 650) + Math.random() * 700
       }
 
       // выбрана монета — мозг поворачивается к её доле и чуть приближается; потянул мышью — дальше крутишь сам

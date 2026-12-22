@@ -1,9 +1,10 @@
 // Оттенки темы (theme.css, блоки .tv-*): у новых оттенков контраст по WCAG не ниже 4,5 — текст, подписи, кнопка, ссылки.
-// Основные (тёплая светлая и графитовая тёмная) не проверяем: их цвета утвердил владелец (CLAUDE.md), кнопка тёмной — 3,4 осознанно.
+// Тёплую светлую (основную) не проверяем: её цвета утвердил владелец (CLAUDE.md).
 import { describe, expect, it } from 'vitest'
-import { VARIANTS } from './theme'
+import { DEFAULT_VARIANT, VARIANTS } from './theme'
 // текст файла через Vite (?raw): без node:fs — проверка типов собирает тесты без описаний Node
 import css from '../styles/theme.css?raw'
+import init from '../../public/theme-init.js?raw'
 
 /** Цвета блока, в селекторе которого есть .tv-<режим>-<оттенок> */
 function tokens(cls: string): Record<string, string> {
@@ -26,7 +27,7 @@ describe('оттенки темы', () => {
     for (const mode of ['light', 'dark'] as const) for (const v of VARIANTS[mode]) expect(Object.keys(tokens(`tv-${mode}-${v}`)).length).toBeGreaterThan(5)
   })
 
-  const fresh = [...VARIANTS.light.slice(1).map((v) => `tv-light-${v}`), ...VARIANTS.dark.slice(1).map((v) => `tv-dark-${v}`)]
+  const fresh = (['light', 'dark'] as const).flatMap((mode) => VARIANTS[mode].filter((v) => mode === 'dark' || v !== DEFAULT_VARIANT[mode]).map((v) => `tv-${mode}-${v}`))
   for (const cls of fresh)
     it(`${cls}: текст, подписи, кнопка и ссылки читаются (≥ 4,5)`, () => {
       const t = tokens(cls)
@@ -36,10 +37,37 @@ describe('оттенки темы', () => {
         ['подпись / карточка', t.muted, t.surface],
         ['подпись / поле', t.muted, t['surface-2']],
         ['текст кнопки / кнопка', t['on-primary'], t.primary],
-        ['ссылка / фон', t.primary, t.bg],
+        ['ссылка / фон', t.link ?? t.primary, t.bg],
+        ['ссылка / карточка', t.link ?? t.primary, t.surface],
       ]
       for (const [name, a, b] of pairs) expect(contrast(a, b), `${cls}: ${name}`).toBeGreaterThanOrEqual(4.5)
     })
+
+  it('основная тёмная: превью (.tv-dark-blue) — те же цвета, что у сайта (@theme)', () => {
+    const base = css.slice(css.indexOf('@theme static {'), css.indexOf('@keyframes'))
+    for (const [k, v] of Object.entries(tokens('tv-dark-blue'))) expect(base, k).toContain(`--color-${k}: ${v};`)
+  })
+
+  it('theme-init.js знает все оттенки, и фон до загрузки — тот же, что в theme.css', () => {
+    for (const mode of ['light', 'dark'] as const) for (const v of VARIANTS[mode]) expect(init, `${mode} ${v}`).toContain(`${v}: '${tokens(`tv-${mode}-${v}`).bg}'`)
+  })
+
+  // Кобальт, чернила, янтарь (22.12.2026): свои плюс / минус — читаются на карточке; линия графика видна (≥ 3)
+  for (const v of ['cobalt', 'ink', 'honey'])
+    for (const mode of ['light', 'dark'] as const)
+      it(`${mode} ${v}: плюс, минус и линия графика на карточке`, () => {
+        const t = tokens(`tv-${mode}-${v}`)
+        const root = mode === 'light' ? ":root[data-theme='light']" : ":root:not([data-theme='light'])"
+        const at = css.indexOf(`${root}[data-variant='${v}']:not([data-palette])`)
+        expect(at).toBeGreaterThan(-1)
+        const body = css.slice(at, css.indexOf('}', at))
+        for (const k of ['profit', 'loss']) {
+          const c = body.match(new RegExp(`--color-${k}:\\s*(#[0-9a-f]{6})`))?.[1]
+          expect(c, k).toBeTruthy()
+          expect(contrast(c!, t.surface), k).toBeGreaterThanOrEqual(4.5)
+        }
+        expect(contrast(t.primary, t.surface)).toBeGreaterThanOrEqual(3)
+      })
 })
 
 // Аудит 04.12.2026, этап 4: цветной ТЕКСТ (мятный accent, жёлтый warning, фиолетовый текст пилюль primary-ink) читается на всех оттенках.

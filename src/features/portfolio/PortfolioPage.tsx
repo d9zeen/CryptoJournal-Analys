@@ -3,8 +3,9 @@
  * Образцы 21st.dev: web3-bento (стоимость крупно, график с линией сравнения, доли), balance-chart (периоды графика),
  * sectors-donut (кольцо с легендой), market-watchlist (мини-график за 7 дней в строке), stock-portfolio-card (карточки на телефоне).
  *
- * Сверху — стоимость, изменение за 24 ч, прибыль и вложено (по ценам входа); на xl рядом график стоимости и кольцо «Из чего состоит»;
- * ниже — таблица монет с иконками (на телефоне — карточки). Балансы бирж приходят сами (api.ts), монеты можно добавить руками.
+ * Вариант B владельца (22.12.2026): сверху одна сводка — маленькое кольцо долей, стоимость, три показателя, лучшая / худшая монета и график;
+ * ниже — плотная таблица монет с долей полоской (на телефоне — строки, раскрываются нажатием). Большое кольцо (Allocation) — только на странице «Поделиться».
+ * Балансы бирж приходят сами (api.ts), монеты можно добавить руками.
  */
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
@@ -19,6 +20,7 @@ import { AnimatedNumber } from '@/components/AnimatedNumber'
 import { useUsage } from '@/features/settings/api'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { exchangeName } from '@/lib/exchanges'
+import { ExchangeLogo } from '@/components/ExchangeLogo'
 import { formatAmount, formatDateTime, formatDuration, formatPercent, formatPnl, formatUsd, formatUsdPrice, pnlClass } from '@/lib/format'
 import { parseDecimal } from '@/lib/parse'
 import { dbErrorMessage } from '@/lib/errors'
@@ -180,7 +182,7 @@ export function PortfolioPage() {
                   tabIndex={source === s.id ? 0 : -1}
                   onClick={() => setSource(s.id)}
                   title={s.label}
-                  className={`max-w-[14rem] shrink-0 truncate rounded-full px-3 py-1 text-sm whitespace-nowrap transition-colors ${source === s.id ? 'bg-surface-2 font-medium text-text' : 'text-muted hover:text-text'}`}
+                  className={`max-w-[14rem] shrink-0 truncate rounded-full px-3 py-1 text-sm pointer-coarse:py-1.5 whitespace-nowrap transition-colors ${source === s.id ? 'bg-surface-2 font-medium text-text' : 'text-muted hover:text-text'}`}
                 >
                   {s.label}
                 </button>
@@ -209,12 +211,9 @@ export function PortfolioPage() {
       )}
       {coins.length === 0 && <p className="text-sm text-muted">{p.pricesPending}</p>}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
-        <ValueCard totals={totals} realized={fills.length ? realized : null} series={series} range={range} onRange={setRange} hasEstimate={hasEstimate} filtered={source !== null} />
-        <Allocation rows={rows} />
-      </div>
+      <ValueCard rows={rows} totals={totals} realized={fills.length ? realized : null} series={series} range={range} onRange={setRange} hasEstimate={hasEstimate} filtered={source !== null} />
 
-      <section style={{ '--i': 2 } as CSSProperties} className="rise min-w-0 rounded-lg border border-border bg-surface p-4 sm:p-6">
+      <section style={{ '--i': 1 } as CSSProperties} className="rise min-w-0 rounded-lg border border-border bg-surface p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-semibold">{p.table.title}</h2>
           <label className="flex cursor-pointer items-center gap-2 text-sm text-muted">
@@ -236,12 +235,14 @@ export function PortfolioPage() {
 }
 
 /**
- * Стоимость и график одной карточкой (18.11.2026, скиллы impeccable + dataviz; образцы 21st.dev balance-chart, portfolio-chart):
- * одна крупная цифра, рядом три спокойных показателя строкой (не четыре одинаковые плитки), ниже — график.
- * Ведёшь мышью по графику — крупная цифра показывает стоимость в этой точке, под ней дата и изменение с начала периода;
- * убрал мышь — цифра возвращается к «сейчас».
+ * Сводка одной карточкой (вариант B владельца, 22.12.2026: «одна сводка, доли в таблице»; до этого — карточка стоимости + большое кольцо рядом).
+ * Слева: маленькое кольцо долей, одна крупная цифра стоимости, три показателя, лучшая / худшая монета за 24 ч строкой.
+ * Справа: график стоимости (ниже, чем раньше: 220px). Доли каждой монеты — полоской в таблице, легенды кольца нет — без повторов.
+ * Ведёшь мышью по графику — крупная цифра показывает стоимость в этой точке, строка над графиком — дату и изменение с начала периода;
+ * убрал мышь — цифра возвращается к «сейчас». Подсказки «ведите по графику» больше нет: всё и так видно при наведении.
  */
 function ValueCard({
+  rows,
   totals,
   realized,
   series,
@@ -250,6 +251,7 @@ function ValueCard({
   hasEstimate,
   filtered,
 }: {
+  rows: PortfolioRow[]
   totals: ReturnType<typeof portfolioTotals>
   realized: number | null
   series: SeriesPoint[]
@@ -262,30 +264,39 @@ function ValueCard({
   const t = useT()
   const p = t.portfolio
   const k = p.kpi
+  const a = p.alloc
   const [scrub, setScrub] = useState<Scrub | null>(null)
   // только мышь: у пальца нет «ушёл с графика», цифра застряла бы на старой точке — на сенсорном экране обычная подсказка у точки
   const mouse = useMediaQuery('(hover: hover) and (pointer: fine)')
   const delta = scrub ? scrub.v - scrub.start : 0
+  const m = movers(rows)
   return (
-    <section data-portfolio-value style={{ '--i': 0 } as CSSProperties} className="rise flex min-w-0 flex-col rounded-lg border border-border bg-surface p-4 sm:p-6">
-      <div className="flex flex-wrap items-end gap-x-10 gap-y-5">
-        <div className="min-w-0">
-          <h2 className="text-sm text-muted">{scrub ? (filtered ? p.chart.whole : p.chart.title) : k.value}</h2>
-          <p data-hero className="hero-figure mt-1 text-4xl font-semibold sm:text-5xl 2xl:text-6xl">
-            {/* счётчик не размонтируется на время наведения — иначе после него цифра заново набегала бы с нуля */}
-            <span className={scrub ? 'hidden' : undefined}>
-              <AnimatedNumber value={totals.value} format={formatUsd} />
-            </span>
-            {scrub && <span data-hero-scrub>{formatUsd(scrub.v)}</span>}
-          </p>
-          <p data-hero-sub className="mt-2 text-sm text-muted">
-            {plural(totals.priced, k.coins)}
-            {totals.unpriced > 0 && ` · ${fmt(k.noPrice, { n: totals.unpriced })}`}
-          </p>
+    <section
+      data-portfolio-value
+      style={{ '--i': 0 } as CSSProperties}
+      className="rise grid min-w-0 gap-6 rounded-lg border border-border bg-surface p-4 sm:p-6 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)] xl:gap-10"
+    >
+      <div className="flex min-w-0 flex-col gap-5">
+        <div className="flex min-w-0 items-center gap-4 sm:gap-5">
+          <MiniRing rows={rows} />
+          <div className="min-w-0">
+            <h2 className="text-sm text-muted">{scrub ? (filtered ? p.chart.whole : p.chart.title) : k.value}</h2>
+            <p data-hero className="hero-figure mt-1 text-3xl font-semibold sm:text-4xl 2xl:text-5xl">
+              {/* счётчик не размонтируется на время наведения — иначе после него цифра заново набегала бы с нуля */}
+              <span className={scrub ? 'hidden' : undefined}>
+                <AnimatedNumber value={totals.value} format={formatUsd} />
+              </span>
+              {scrub && <span data-hero-scrub>{formatUsd(scrub.v)}</span>}
+            </p>
+            <p data-hero-sub className="mt-1.5 text-sm text-muted">
+              {plural(totals.priced, k.coins)}
+              {totals.unpriced > 0 && ` · ${fmt(k.noPrice, { n: totals.unpriced })}`}
+            </p>
+          </div>
         </div>
 
-        {/* три показателя строкой: за 24 ч, прибыль по цене входа, зафиксировано продажами */}
-        <dl data-portfolio-kpis className="grid w-full grid-cols-2 gap-x-6 gap-y-4 sm:flex sm:w-auto sm:min-w-[28rem] sm:flex-1 sm:flex-wrap sm:gap-x-8 sm:pb-1 xl:justify-end">
+        {/* три показателя: за 24 ч, прибыль по цене входа, зафиксировано продажами */}
+        <dl data-portfolio-kpis className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
           <Stat label={k.change} value={formatPnl(totals.change24Usd)} tone={pnlClass(totals.change24Usd)}>
             <span className={`num ${pnlClass(totals.change24)}`}>{totals.change24 === null ? '—' : signedPct(totals.change24)}</span>
           </Stat>
@@ -294,14 +305,7 @@ function ValueCard({
               <>
                 {totals.pnlPct !== null && <span className={`num ${pnlClass(totals.pnlPct)}`}>{signedPct(totals.pnlPct)} · </span>}
                 <span className="whitespace-nowrap">{fmt(k.investedShort, { v: formatUsd(totals.invested) })}</span>
-                {totals.withCost < totals.costable && (
-                  <span className="block whitespace-nowrap">
-                    {fmt(k.pnlHint, {
-                      n: totals.withCost,
-                      total: totals.costable,
-                    })}
-                  </span>
-                )}
+                {totals.withCost < totals.costable && <span className="block">{fmt(k.pnlHint, { n: totals.withCost, total: totals.costable })}</span>}
               </>
             ) : totals.costable === 0 && totals.priced > 0 ? (
               k.pnlStablesOnly
@@ -313,68 +317,87 @@ function ValueCard({
             {realized === null ? k.realizedNone : k.realizedHint}
           </Stat>
         </dl>
+
+        {/* лучшая и худшая монета за сутки — одной строкой (раньше — внизу карточки кольца) */}
+        {(m.best || m.worst) && (
+          <dl data-movers className="mt-auto flex flex-wrap gap-x-6 gap-y-2 border-t border-border pt-4 text-sm">
+            {[
+              { row: m.best, label: a.best },
+              { row: m.worst, label: a.worst },
+            ].map(({ row, label }) =>
+              row ? (
+                <div key={label} className="flex min-w-0 items-center gap-2">
+                  <dt className="text-muted">{label}</dt>
+                  <dd className="flex min-w-0 items-center gap-1.5">
+                    <CoinIcon symbol={row.symbol} icon={row.coin?.icon} size={18} />
+                    <b className="truncate font-semibold">{row.symbol}</b>
+                    <span className={`num ${pnlClass(row.change24)}`}>{signedPct((row.change24 ?? 0) / 100)}</span>
+                  </dd>
+                </div>
+              ) : null,
+            )}
+          </dl>
+        )}
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        {/* до первых снимков начало графика — оценка: подпись слева, периоды справа */}
-        {/* строка над графиком на всю ширину: при наведении — дата точки и изменение с начала периода (крупная цифра — сама стоимость);
-            без наведения — пояснение про оценку или подсказка «веди по графику» (на сенсорном экране её нет) */}
-        <p
-          data-chart-estimate={hasEstimate && !scrub && !filtered ? '' : undefined}
-          data-scrub-line={scrub ? '' : undefined}
-          className={`min-h-4 min-w-0 flex-1 text-xs text-muted ${hasEstimate || scrub || filtered ? '' : 'hidden pointer-fine:block'}`}
-        >
-          {scrub ? (
-            <>
-              <span className="num text-text">{formatDateTime(new Date(scrub.t).toISOString())}</span>
-              {' · '}
-              <span className={`num whitespace-nowrap ${pnlClass(delta)}`}>
-                {formatPnl(delta)}
-                {scrub.start > 0 && ` (${signedPct(delta / scrub.start)})`}
-              </span>{' '}
-              {p.chart.sinceStart}
-              {scrub.est && ` · ${p.chart.estimateShort}`}
-              {scrub.btc !== null && (
-                <span className="whitespace-nowrap">
-                  {' · '}
-                  {p.chart.btc}: <span className="num">{formatUsd(scrub.btc)}</span>
-                </span>
-              )}
-            </>
-          ) : filtered ? (
-            <span data-chart-whole>{p.chart.wholeNote}</span>
-          ) : hasEstimate ? (
-            p.chart.estimateNote
-          ) : (
-            p.chart.scrubHint
-          )}
-        </p>
-        <div role="radiogroup" aria-label={p.chart.rangesLabel} onKeyDown={radioKeys} className="flex rounded-full border border-border bg-surface-2/60 p-0.5">
-          {RANGES.map((r) => (
-            <button
-              key={r}
-              type="button"
-              role="radio"
-              aria-checked={range === r}
-              tabIndex={range === r ? 0 : -1}
-              onClick={() => onRange(r)}
-              className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${range === r ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
-            >
-              {p.chart.ranges[r]}
-            </button>
-          ))}
+      <div className="flex min-w-0 flex-col">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* строка над графиком: при наведении — дата точки и изменение с начала периода; иначе — пояснение про оценку или про «весь портфель» */}
+          <p
+            data-chart-estimate={hasEstimate && !scrub && !filtered ? '' : undefined}
+            data-scrub-line={scrub ? '' : undefined}
+            className="min-h-4 min-w-0 flex-1 basis-60 text-xs text-muted"
+          >
+            {scrub ? (
+              <>
+                <span className="num text-text">{formatDateTime(new Date(scrub.t).toISOString())}</span>
+                {' · '}
+                <span className={`num whitespace-nowrap ${pnlClass(delta)}`}>
+                  {formatPnl(delta)}
+                  {scrub.start > 0 && ` (${signedPct(delta / scrub.start)})`}
+                </span>{' '}
+                {p.chart.sinceStart}
+                {scrub.est && ` · ${p.chart.estimateShort}`}
+                {scrub.btc !== null && (
+                  <span className="whitespace-nowrap">
+                    {' · '}
+                    {p.chart.btc}: <span className="num">{formatUsd(scrub.btc)}</span>
+                  </span>
+                )}
+              </>
+            ) : filtered ? (
+              <span data-chart-whole>{p.chart.wholeNote}</span>
+            ) : hasEstimate ? (
+              p.chart.estimateNote
+            ) : null}
+          </p>
+          <div role="radiogroup" aria-label={p.chart.rangesLabel} onKeyDown={radioKeys} className="flex rounded-full border border-border bg-surface-2/60 p-0.5">
+            {RANGES.map((r) => (
+              <button
+                key={r}
+                type="button"
+                role="radio"
+                aria-checked={range === r}
+                tabIndex={range === r ? 0 : -1}
+                onClick={() => onRange(r)}
+                className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors pointer-coarse:py-2 ${range === r ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
+              >
+                {p.chart.ranges[r]}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-      {/* график занимает всю оставшуюся высоту карточки (на xl — вровень с «Из чего состоит»), не ниже 260px */}
-      <div data-portfolio-chart className="relative mt-3 min-h-[260px] flex-1">
-        <div className="absolute inset-0">
-          {series.length >= 2 ? (
-            <Suspense fallback={<Skeleton className="h-full" />}>
-              <PortfolioChart points={series} short={range === '24h'} drawKey={range} onScrub={mouse ? setScrub : undefined} />
-            </Suspense>
-          ) : (
-            <p className="grid h-full place-items-center px-6 text-center text-sm text-muted">{p.chart.empty}</p>
-          )}
+        {/* график: 200px на телефоне, 220px на компьютере; на xl — вровень с левой колонкой */}
+        <div data-portfolio-chart className="relative mt-3 h-[200px] sm:h-[220px] xl:h-auto xl:min-h-[220px] xl:flex-1">
+          <div className="absolute inset-0">
+            {series.length >= 2 ? (
+              <Suspense fallback={<Skeleton className="h-full" />}>
+                <PortfolioChart points={series} short={range === '24h'} drawKey={range} onScrub={mouse ? setScrub : undefined} />
+              </Suspense>
+            ) : (
+              <p className="grid h-full place-items-center px-6 text-center text-sm text-muted">{p.chart.empty}</p>
+            )}
+          </div>
         </div>
       </div>
     </section>
@@ -391,7 +414,7 @@ function Stat({
   'data-kpi-realized'?: boolean
 }) {
   return (
-    <div {...rest} className="flex min-w-0 flex-col gap-0.5 sm:max-w-64">
+    <div {...rest} className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-xs text-muted">{label}</dt>
       <dd className={`num text-lg font-semibold ${tone}`}>{value}</dd>
       <dd className="text-xs text-muted">{children}</dd>
@@ -400,6 +423,62 @@ function Stat({
 }
 
 const signedPct = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + formatPercent(Math.abs(v), 2)
+
+/**
+ * Маленькое кольцо долей в сводке (вариант B): 4 крупные монеты цветом их логотипа + «Другое» серым, без плашек и легенды —
+ * доли числом и полоской в таблице. Прорисовывается по кругу, как большое кольцо (.ring-draw).
+ */
+const MINI = { r: 40, w: 14, gap: 2 }
+const MINI_C = 2 * Math.PI * MINI.r
+function MiniRing({ rows }: { rows: PortfolioRow[] }) {
+  const t = useT()
+  const a = t.portfolio.alloc
+  const maskId = `mini-ring-${useId().replace(/:/g, '')}`
+  const parts = allocation(rows, 4).filter((s, _, all) => all.length === 1 || s.share >= 0.0005)
+  if (!parts.length) return null
+  const sum = parts.reduce((x, s) => x + s.share, 0) || 1
+  const single = parts.length === 1
+  let at = 0
+  const name = (s: { symbol: string | null }) => (s.symbol === null ? a.other : s.symbol === 'POLYMARKET' ? t.portfolio.polymarket : s.symbol)
+  return (
+    <svg
+      viewBox="0 0 108 108"
+      role="img"
+      aria-label={fmt(a.barLabel, { list: parts.map((s) => `${name(s)} ${formatPercent(s.share)}`).join(', ') })}
+      data-alloc-donut
+      className="size-[72px] shrink-0 sm:size-[88px]"
+    >
+      <defs>
+        <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="108" height="108">
+          <circle cx="54" cy="54" r={MINI.r} fill="none" stroke="white" strokeWidth={MINI.w + 4} strokeDasharray={MINI_C} transform="rotate(-90 54 54)" className="ring-draw" style={{ '--ring-len': MINI_C } as CSSProperties} />
+        </mask>
+      </defs>
+      <g mask={`url(#${maskId})`}>
+        {parts.map((s, i) => {
+          const len = (s.share / sum) * MINI_C
+          const start = at
+          at += len
+          return (
+            <circle
+              key={s.symbol ?? 'other'}
+              data-seg={s.symbol ?? 'other'}
+              cx="54"
+              cy="54"
+              r={MINI.r}
+              fill="none"
+              strokeWidth={MINI.w}
+              strokeDasharray={single ? `${MINI_C} 0` : `${Math.max(0.01, len - MINI.gap)} ${MINI_C}`}
+              strokeDashoffset={single ? 0 : -(start + MINI.gap / 2)}
+              transform="rotate(-90 54 54)"
+              className="ring-coin"
+              style={ringColor(s.symbol === null ? null : s.color, `var(--color-alloc-${s.symbol === null ? 'other' : i + 1})`)}
+            />
+          )
+        })}
+      </g>
+    </svg>
+  )
+}
 
 /** Кольцо долей: viewBox 200×200, радиус средней линии, толщина, зазор между кусками (цвет поверхности), насколько выдвигается кусок под мышью */
 const RING = { r: 78, w: 30, gap: 2.4, pop: 6 }
@@ -787,11 +866,15 @@ function accountLabel(p: ReturnType<typeof useT>['portfolio'], exchange: string 
   return p.accounts[account as keyof typeof p.accounts] ?? account
 }
 
+/**
+ * Откуда монета — компактно (вариант B): биржа или кошелёк — маленький логотип, счета — в подсказке; «вручную» — без значка
+ * (у монет, добавленных руками, раньше в каждой строке была пилюля «Вручную» — шум), только для экранных чтецов и в подсказке.
+ */
 function Sources({ row, conns }: { row: PortfolioRow; conns: Connection[] }) {
   const t = useT()
   const p = t.portfolio
   return (
-    <span className="flex flex-wrap gap-1">
+    <span className="inline-flex shrink-0 items-center gap-1">
       {row.sources.map((id) => {
         const c = conns.find((x) => x.id === id)
         const label = id === null ? p.manual : c ? exchangeName(c.exchange, '') : '?'
@@ -799,9 +882,16 @@ function Sources({ row, conns }: { row: PortfolioRow; conns: Connection[] }) {
           .filter((h) => h.connection_id === id)
           .map((h) => `${accountLabel(p, c?.exchange, h.account)}: ${formatAmount(h.amount)}${h.note ? ` (${h.note})` : ''}`)
           .join(', ')
+        if (id === null || !c)
+          return (
+            <span key={id ?? 'manual'} className="sr-only">
+              {label}
+            </span>
+          )
         return (
-          <span key={id ?? 'manual'} title={detail} className="rounded-full bg-surface-2 px-2 py-0.5 text-xs whitespace-nowrap text-muted">
-            {label}
+          <span key={id} title={`${label} · ${detail}`} className="inline-flex">
+            <ExchangeLogo id={c.exchange} className="size-4 rounded" />
+            <span className="sr-only">{label}</span>
           </span>
         )
       })}
@@ -814,8 +904,33 @@ function coinName(row: PortfolioRow, polymarket: string) {
   return row.symbol === 'POLYMARKET' ? polymarket : (row.coin?.name ?? row.symbol)
 }
 
+/** название рядом с тикером — только если оно не повторяет тикер («BTC Bitcoin», но не «XRP XRP») */
+function extraName(row: PortfolioRow, polymarket: string) {
+  const n = coinName(row, polymarket)
+  return n.toUpperCase() === row.symbol.toUpperCase() ? '' : n
+}
+
 /** мелкие кнопки в таблице монет: на сенсорном экране зона нажатия шире самой кнопки (~44px), вид не меняется */
 const TAP = 'relative before:absolute before:-inset-x-1.5 before:-inset-y-3 pointer-fine:before:hidden'
+
+/** Доля монеты полоской цвета её логотипа (вариант B): самая крупная — на всю дорожку, остальные — пропорционально ей */
+function ShareBar({ row, max, wide = true }: { row: PortfolioRow; max: number; wide?: boolean }) {
+  const t = useT()
+  return (
+    <span className={`inline-flex items-center justify-end gap-2 ${wide ? '' : 'justify-start'}`}>
+      <span aria-hidden className={`h-1.5 overflow-hidden rounded-full bg-surface-2 ${wide ? 'w-16' : 'w-10'}`}>
+        <span
+          className="ring-coin-bg block h-full origin-left rounded-full"
+          style={{ ...ringColor(row.coin?.color, 'var(--color-alloc-2)'), transform: `scaleX(${max > 0 ? Math.min(1, row.share / max) : 0})` }}
+        />
+      </span>
+      <span data-share className={`num text-xs text-muted ${wide ? 'w-11 text-right' : ''}`}>
+        {formatPercent(row.share)}
+        <span className="sr-only"> {t.portfolio.table.shareCol}</span>
+      </span>
+    </span>
+  )
+}
 
 function CoinTable({ rows, conns, costs }: { rows: PortfolioRow[]; conns: Connection[]; costs: Record<string, number> }) {
   const t = useT()
@@ -824,13 +939,17 @@ function CoinTable({ rows, conns, costs }: { rows: PortfolioRow[]; conns: Connec
   const wide = useMediaQuery('(min-width: 1024px)')
   const [editing, setEditing] = useState<string | null>(null)
   const [removing, setRemoving] = useState<PortfolioRow | null>(null)
+  // телефон: какая строка раскрыта (цена, средняя цена, прибыль, откуда)
+  const [open, setOpen] = useState<string | null>(null)
   // null — как пришли (по стоимости, крупные сверху)
   const [sort, setSort] = useState<CoinSort | null>(null)
   const del = useDeleteManual()
+  const maxShare = Math.max(0, ...rows.map((r) => r.share))
 
+  // откуда цена входа — в подсказке (раньше — второй строкой «вручную / по сделкам» под каждой ценой)
   const avgTitle = (r: PortfolioRow) =>
     r.avgSource === 'trades' && r.covered !== null && r.covered < 0.995
-      ? fmt(c.covered, { p: formatPercent(r.covered, 0) })
+      ? `${c.avgFrom.trades} · ${fmt(c.covered, { p: formatPercent(r.covered, 0) })}`
       : r.avgSource === 'stable'
         ? c.stable
         : r.avgSource
@@ -847,17 +966,32 @@ function CoinTable({ rows, conns, costs }: { rows: PortfolioRow[]; conns: Connec
         data-avg-source={r.avgSource ?? 'none'}
         onClick={() => setEditing(r.symbol)}
         title={avgTitle(r)}
-        className={`${TAP} inline-flex flex-col items-end rounded-md px-1.5 py-0.5 transition-colors hover:bg-surface-2 ${r.avgPrice === null ? 'text-primary' : r.avgSource === 'stable' ? 'text-muted' : ''}`}
+        className={`${TAP} num rounded-md px-1.5 py-0.5 transition-colors hover:bg-surface-2 ${r.avgPrice === null ? 'text-primary-ink' : r.avgSource === 'stable' ? 'text-muted' : ''}`}
       >
-        <span className="num">{r.avgPrice === null ? c.setAvg : formatUsdPrice(r.avgPrice)}</span>
-        {/* откуда цена: «по сделкам» (история покупок на биржах) / «вручную» */}
-        {(r.avgSource === 'trades' || r.avgSource === 'manual') && <span className="text-xs text-muted">{c.avgFrom[r.avgSource]}</span>}
+        {r.avgPrice === null ? c.setAvg : formatUsdPrice(r.avgPrice)}
       </button>
     )
 
-  const removeBtn = (r: PortfolioRow) =>
+  const pnlCell = (r: PortfolioRow) =>
+    r.pnl === null ? (
+      <span className="text-muted">—</span>
+    ) : (
+      <span className="whitespace-nowrap" title={r.invested === null ? undefined : fmt(c.investedTitle, { v: formatUsd(r.invested) })}>
+        <span className={`num ${pnlClass(r.pnl)}`}>{formatPnl(r.pnl)}</span>
+        {r.pnlPct !== null && <span className={`num ml-1.5 text-xs ${pnlClass(r.pnlPct)}`}>{signedPct(r.pnlPct)}</span>}
+      </span>
+    )
+
+  // «Удалить» — только у монет, добавленных руками; на компьютере видно при наведении на строку (не шумит в каждой строке)
+  const removeBtn = (r: PortfolioRow, hover = true) =>
     r.sources.includes(null) ? (
-      <button type="button" onClick={() => setRemoving(r)} aria-label={`${c.remove} ${r.symbol}`} className={`${TAP} rounded-md p-1 text-muted hover:bg-surface-2 hover:text-down`}>
+      <button
+        type="button"
+        onClick={() => setRemoving(r)}
+        aria-label={`${c.remove} ${r.symbol}`}
+        title={c.remove}
+        className={`${TAP} rounded-md p-1 text-muted transition-opacity hover:bg-surface-2 hover:text-down focus-visible:opacity-100 ${hover ? 'pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100' : ''}`}
+      >
         <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
           <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
         </svg>
@@ -881,50 +1015,84 @@ function CoinTable({ rows, conns, costs }: { rows: PortfolioRow[]; conns: Connec
     </ConfirmDialog>
   )
 
+  const priceText = (r: PortfolioRow) =>
+    r.price === null ? (
+      <span className="text-xs text-muted" title={r.symbol === 'POLYMARKET' ? undefined : c.noPriceHint}>
+        {r.symbol === 'POLYMARKET' ? '—' : c.noPrice}
+      </span>
+    ) : (
+      <span className="whitespace-nowrap">
+        <span className="num">{formatUsdPrice(r.price)}</span>
+        {r.change24 !== null && <span className={`num ml-1.5 text-xs ${pnlClass(r.change24)}`}>{signedPct(r.change24 / 100)}</span>}
+      </span>
+    )
+
+  // телефон и планшет: строка как в приложениях бирж (значок, тикер и доля слева, стоимость и 24 ч справа); нажатие раскрывает подробности
   if (!wide)
     return (
       <>
-        <ul data-portfolio-cards className="mt-3 divide-y divide-border">
-          {rows.map((r) => (
-            <li key={r.symbol} data-coin={r.symbol} className="flex flex-col gap-2 py-3">
-              <div className="flex items-center gap-3">
-                <CoinIcon symbol={r.symbol} icon={r.coin?.icon} />
-                <div className="min-w-0 flex-1">
-                  <div className="font-semibold">{r.symbol}</div>
-                  <div className="truncate text-xs text-muted">{coinName(r, p.polymarket)}</div>
-                </div>
-                <div className="text-right">
-                  <div className="num font-semibold">{r.value === null ? c.noPrice : formatUsd(r.value)}</div>
-                  <div className="num text-xs text-muted">{r.symbol === 'POLYMARKET' ? '' : `${formatAmount(r.amount)} ${r.symbol}`}</div>
-                </div>
-              </div>
-              {/* три колонки: цена за 24 ч, средняя цена входа, прибыль — подписи над значениями, ровно друг под другом у всех монет */}
-              <dl className="grid grid-cols-3 gap-x-3 pl-11 text-xs">
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <dt className="text-muted">{c.price}</dt>
-                  <dd className="num">
-                    {r.price === null ? <span className="text-muted">{r.symbol === 'POLYMARKET' ? '—' : c.noPrice}</span> : formatUsdPrice(r.price)}
-                    {r.change24 !== null && <span className={`block ${pnlClass(r.change24)}`}>{signedPct(r.change24 / 100)}</span>}
-                  </dd>
-                </div>
-                <div className="flex min-w-0 flex-col items-start gap-0.5">
-                  <dt className="text-muted">{c.avg}</dt>
-                  <dd className="-ml-1.5 [&>button]:items-start">{avgCell(r)}</dd>
-                </div>
-                <div className="flex min-w-0 flex-col items-end gap-0.5 text-right">
-                  <dt className="text-muted">{c.pnl}</dt>
-                  <dd className={`num ${r.pnl === null ? 'text-muted' : pnlClass(r.pnl)}`}>
-                    {r.pnl === null ? '—' : formatPnl(r.pnl)}
-                    {r.pnlPct !== null && <span className="block">{signedPct(r.pnlPct)}</span>}
-                  </dd>
-                </div>
-              </dl>
-              <div className="flex items-center justify-end gap-1 pl-11">
-                <Sources row={r} conns={conns} />
-                {removeBtn(r)}
-              </div>
-            </li>
-          ))}
+        <ul data-portfolio-cards className="mt-2 divide-y divide-border">
+          {rows.map((r) => {
+            const isOpen = open === r.symbol
+            const id = `coin-${r.symbol}`
+            return (
+              <li key={r.symbol} data-coin={r.symbol}>
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={id}
+                  aria-label={fmt(c.details, { symbol: r.symbol })}
+                  onClick={() => setOpen(isOpen ? null : r.symbol)}
+                  className="flex min-h-14 w-full items-center gap-3 py-2 text-left"
+                >
+                  <CoinIcon symbol={r.symbol} icon={r.coin?.icon} size={32} />
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <b className="shrink-0 font-semibold">{r.symbol}</b>
+                      <span className="truncate text-xs text-muted">{extraName(r, p.polymarket)}</span>
+                      <Sources row={r} conns={conns} />
+                    </span>
+                    <ShareBar row={r} max={maxShare} wide={false} />
+                  </span>
+                  <span className="flex shrink-0 flex-col items-end gap-0.5">
+                    <span className="num font-semibold">{r.value === null ? c.noPrice : formatUsd(r.value)}</span>
+                    <span className={`num text-xs ${r.change24 === null ? 'text-muted' : pnlClass(r.change24)}`}>
+                      {r.change24 === null ? (r.symbol === 'POLYMARKET' ? '' : `${formatAmount(r.amount)} ${r.symbol}`) : signedPct(r.change24 / 100)}
+                    </span>
+                  </span>
+                </button>
+                {isOpen && (
+                  <div id={id} className="grid animate-rows-open">
+                    <div className="flex flex-col gap-3 pb-3 pl-11">
+                      <dl className="grid grid-cols-3 gap-x-3 text-xs">
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <dt className="text-muted">{c.price}</dt>
+                          <dd className="num">{r.price === null ? <span className="text-muted">—</span> : formatUsdPrice(r.price)}</dd>
+                          {r.symbol !== 'POLYMARKET' && <dd className="num text-muted">{`${formatAmount(r.amount)} ${r.symbol}`}</dd>}
+                        </div>
+                        <div className="flex min-w-0 flex-col items-start gap-0.5">
+                          <dt className="text-muted">{c.avg}</dt>
+                          <dd className="-ml-1.5">{avgCell(r)}</dd>
+                        </div>
+                        <div className="flex min-w-0 flex-col items-end gap-0.5 text-right">
+                          <dt className="text-muted">{c.pnl}</dt>
+                          <dd className={`num ${r.pnl === null ? 'text-muted' : pnlClass(r.pnl)}`}>{r.pnl === null ? '—' : formatPnl(r.pnl)}</dd>
+                          {r.pnlPct !== null && <dd className={`num ${pnlClass(r.pnlPct)}`}>{signedPct(r.pnlPct)}</dd>}
+                        </div>
+                      </dl>
+                      <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                        <span className="min-w-0 truncate">
+                          {c.where}: {r.sources.map((s) => (s === null ? p.manual : exchangeName(conns.find((x) => x.id === s)?.exchange ?? '', '?'))).join(', ')}
+                          {r.invested !== null && ` · ${fmt(c.investedTitle, { v: formatUsd(r.invested) })}`}
+                        </span>
+                        {removeBtn(r, false)}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </li>
+            )
+          })}
         </ul>
         {confirm}
       </>
@@ -953,72 +1121,47 @@ function CoinTable({ rows, conns, costs }: { rows: PortfolioRow[]; conns: Connec
     )
   }
   const shown = sort ? sortCoinRows(rows, sort) : rows
+  // компьютер: строки в одну линию (~44px вместо 67), «Вложено» — в подсказке у прибыли, «Где» — логотип у тикера, доля — полоской
   return (
-    <div className="mt-3 overflow-x-auto">
-      <table data-portfolio-table className="w-full min-w-[960px] border-collapse text-sm">
+    <div className="mt-2 overflow-x-auto">
+      <table data-portfolio-table className="w-full min-w-[900px] border-collapse text-sm">
         <thead>
           <tr className="border-b border-border">
             {sortTh('coin', c.coin, true)}
             {sortTh('change', c.price)}
             <th className={th}>{c.week}</th>
             <th className={th}>{c.avg}</th>
-            {sortTh('invested', c.invested)}
             {sortTh('pnl', c.pnl)}
             {sortTh('value', c.holdings)}
-            <th className={thLeft}>{c.where}</th>
+            <th className={th}>{c.shareCol}</th>
+            <th className="w-8" aria-hidden />
           </tr>
         </thead>
         <tbody>
           {shown.map((r) => (
-            <tr key={r.symbol} data-coin={r.symbol} className="border-b border-border last:border-0 hover:bg-surface-2/40">
-              <td className="px-3 py-3">
-                <div className="flex items-center gap-3">
-                  <CoinIcon symbol={r.symbol} icon={r.coin?.icon} />
-                  <div className="min-w-0">
-                    <div className="font-semibold">{r.symbol}</div>
-                    <div className="max-w-44 truncate text-xs text-muted">{coinName(r, p.polymarket)}</div>
-                  </div>
+            <tr key={r.symbol} data-coin={r.symbol} className="group border-b border-border last:border-0 hover:bg-surface-2/40">
+              <td className="px-3 py-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <CoinIcon symbol={r.symbol} icon={r.coin?.icon} size={24} />
+                  <b className="shrink-0 font-semibold">{r.symbol}</b>
+                  <span className="max-w-44 truncate text-xs text-muted">{extraName(r, p.polymarket)}</span>
+                  <Sources row={r} conns={conns} />
                 </div>
               </td>
-              <td className="px-3 py-3 text-right">
-                {r.price === null ? (
-                  <span className="text-xs text-muted" title={r.symbol === 'POLYMARKET' ? undefined : c.noPriceHint}>
-                    {r.symbol === 'POLYMARKET' ? '—' : c.noPrice}
-                  </span>
-                ) : (
-                  <>
-                    <div className="num">{formatUsdPrice(r.price)}</div>
-                    <div className={`num text-xs ${pnlClass(r.change24)}`}>{r.change24 === null ? '—' : signedPct(r.change24 / 100)}</div>
-                  </>
-                )}
-              </td>
-              <td className="px-3 py-3 text-right">
+              <td className="px-3 py-2 text-right">{priceText(r)}</td>
+              <td className="px-3 py-2 text-right">
                 <Spark coin={r.coin} />
               </td>
-              <td className="px-3 py-3 text-right">{avgCell(r)}</td>
-              <td className="num px-3 py-3 text-right">{r.invested === null ? <span className="text-muted">—</span> : formatUsd(r.invested)}</td>
-              <td className="px-3 py-3 text-right">
-                {r.pnl === null ? (
-                  <span className="text-muted">—</span>
-                ) : (
-                  <>
-                    <div className={`num ${pnlClass(r.pnl)}`}>{formatPnl(r.pnl)}</div>
-                    <div className={`num text-xs ${pnlClass(r.pnlPct)}`}>{r.pnlPct === null ? '' : signedPct(r.pnlPct)}</div>
-                  </>
-                )}
+              <td className="px-3 py-2 text-right">{avgCell(r)}</td>
+              <td className="px-3 py-2 text-right">{pnlCell(r)}</td>
+              <td className="px-3 py-2 text-right whitespace-nowrap">
+                <span className="num font-semibold">{r.value === null ? '—' : formatUsd(r.value)}</span>
+                {r.symbol !== 'POLYMARKET' && <span className="num ml-1.5 text-xs text-muted">{formatAmount(r.amount)}</span>}
               </td>
-              <td className="px-3 py-3 text-right">
-                <div className="num font-semibold">{r.value === null ? '—' : formatUsd(r.value)}</div>
-                <div className="num text-xs text-muted">
-                  {r.symbol === 'POLYMARKET' ? `${c.share} ${formatPercent(r.share)}` : `${formatAmount(r.amount)} ${r.symbol}`}
-                </div>
+              <td className="px-3 py-2 text-right">
+                <ShareBar row={r} max={maxShare} />
               </td>
-              <td className="px-3 py-3">
-                <span className="flex items-center gap-1">
-                  <Sources row={r} conns={conns} />
-                  {removeBtn(r)}
-                </span>
-              </td>
+              <td className="py-2 pr-2 text-right">{removeBtn(r)}</td>
             </tr>
           ))}
         </tbody>

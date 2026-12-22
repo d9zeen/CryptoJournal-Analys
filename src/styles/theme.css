@@ -33,28 +33,32 @@
   --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* Фон и поверхности (тёмная тема) */
-  --color-bg: #17181b;          /* фон страницы: графит, без синевы (выбран 06.11.2026) */
-  --color-surface: #1f2024;     /* карточки, панели */
-  --color-surface-2: #27292e;   /* поля ввода, ховеры */
-  --color-border: #33353b;
+  --color-bg: #0e1016;          /* фон страницы: сине-чёрный — единственный фиолетовый оттенок тёмной (выбор владельца 22.12.2026; до этого — графит #17181b) */
+  --color-surface: #151821;     /* карточки, панели */
+  --color-surface-2: #1d2130;   /* поля ввода, ховеры */
+  --color-border: #272c3d;
 
   /* Текст */
-  /* тёмная тема: основной текст мягкий светлый, не чисто белый — не «режет» на графите (07.11.2026) */
-  --color-text: #e8e6e1;
-  --color-muted: #d6d4ce;   /* подписи: было #c0bdb6, темнее / светлее к тексту (владелец 21.12.2026: «серый читать невозможно») */
+  /* тёмная тема: основной текст мягкий светлый, не чисто белый — не «режет» на тёмном (07.11.2026) */
+  --color-text: #e7e9f0;
+  --color-muted: #caced9;   /* подписи: светлее к тексту (владелец 21.12.2026: «серый читать невозможно») */
 
   /* Акценты */
-  --color-primary: #8d78ff;       /* фиолетовый: кнопки, ссылки */
-  --color-primary-hover: #a291ff;
-  --color-on-primary: #ffffff;
+  --color-primary: #9585ff;       /* фиолетовый: кнопки, ссылки */
+  --color-primary-hover: #a89bff;
+  --color-on-primary: #0e1016;  /* тёмный текст на кнопке: контраст ≥ 4,5 */
   --color-accent: #4ee6c2;        /* мятный: данные, графики */
   /* заливки и графики мятой (свечение, луч, мозг); в светлой accent темнее для текста, а заливки остаются яркими */
   --color-accent-fill: #4ee6c2;
   /* фиолетовый ТЕКСТ на бледной фиолетовой подложке (пилюли «Pro Plus», счётчики): ≥ 4.5:1 (аудит 04.12.2026) */
   --color-primary-ink: #b0a2ff;
+  /* цвет ссылок: класс text-primary красит ТЕКСТ этим цветом (Tailwind берёт --text-color-* раньше --color-*). У основных оттенков — тот же, что у кнопок;
+     у кобальта, чернил и янтаря — свой, иначе янтарная ссылка на белом бледная (22.12.2026) */
+  --color-link: var(--color-primary);
+  --text-color-primary: var(--color-link);
 
   /* Логотип (20.11.2026, выбор владельца — «разорванный» шестиугольник со звездой): плитка, её рамка, звезда и шестиугольник */
-  --color-logo-tile: #141418;
+  --color-logo-tile: #0b0d12;
   --color-logo-tile-border: transparent;
   --color-logo: var(--color-primary);
   /* карта тарифа (settings/PlanPass): тёмная в тёмной теме, белая в светлой */
@@ -93,7 +97,7 @@
   --color-alloc-2: #7766d3;
   --color-alloc-3: #6357ac;
   --color-alloc-4: #524889;
-  --color-alloc-other: #4a4c53;
+  --color-alloc-other: #3e4456;
   --color-alloc-ink-1: #17181b;
   --color-alloc-ink-2: #ffffff;
   --color-alloc-ink-3: #ffffff;
@@ -116,9 +120,9 @@
   --sheen-blend: normal;
 
   /* Свечи на первом экране главной (HeroCandles), выбор владельца 11.11.2026 —
-   * растущие фиолетовые (цвет кнопок), падающие светло-серые (вариант B: серый ярче, чтобы был виден); не зависят от палитры прибыли / убытка */
+   * растущие фиолетовые (цвет кнопок), падающие серые (вариант B); не зависят от палитры прибыли / убытка */
   --hero-up: #8d78ff;
-  --hero-down: #b9b5ad;
+  --hero-down: #9aa1b3;
   --hero-up-a: 0.6;
   --hero-down-a: 0.75;
   --hero-wick-a: 0.7;
@@ -291,90 +295,279 @@
 }
 
 /*
- * Оттенки темы (04.12.2026, владелец: «по 3 вариации на светлые и тёмные», без названий). Режим — data-theme (светлая / тёмная, как раньше);
- * оттенок — data-variant на <html> (нет атрибута — основной: тёплая светлая и графитовая тёмная). Ставят src/lib/theme.ts и public/theme-init.js.
- * Меняют только фоны, рамки, текст и кнопку; плюс / минус — по-прежнему палитра (data-palette, свои цвета для светлой и тёмной).
+ * Оттенки темы (04.12.2026, без названий). Режим — data-theme (светлая / тёмная); оттенок — data-variant на <html>
+ * (нет атрибута — основной: тёплая светлая и сине-чёрная тёмная). Ставят src/lib/theme.ts и public/theme-init.js.
+ * Фиолетовый — только у основного, один на режим (владелец 22.12.2026: «фиолетового слишком много»; графитовую и чёрную тёмные, белую и серо-зелёную светлые убрали).
+ * Кобальт, чернила и янтарь (22.12.2026, выбор владельца из пяти палитр) меняют всё: фоны, кнопку, ссылки, мятный акцент, глаз логотипа, доли портфеля,
+ * свечи главной и плюс / минус под стандартной палитрой; выбрана другая палитра (data-palette) — действует она.
  * Класс .tv-<режим>-<оттенок> — те же цвета внутри элемента: превью оттенка в настройках (features/settings/ThemeVariants).
  * Контраст по WCAG (текст, подписи, кнопка) — не ниже 4,5: проверяет src/lib/themeVariants.test.ts.
  */
-/* тёмная графитовая — основная (её цвета в @theme выше); здесь — только для превью */
-.tv-dark-graphite {
-  --color-bg: #17181b;
-  --color-surface: #1f2024;
-  --color-surface-2: #27292e;
-  --color-border: #33353b;
-  --color-text: #e8e6e1;
-  --color-muted: #d6d4ce;   /* было #c0bdb6 (21.12.2026) */
-  --color-primary: #8d78ff;
-  --color-on-primary: #ffffff;
-}
-/* светлая белая — холодный белый фон, сине-серый текст (как Stripe) */
-:root[data-theme='light'][data-variant='white'],
-.tv-light-white {
-  --color-bg: #f5f7fb;
-  --color-surface: #ffffff;
-  --color-surface-2: #eceff5;
-  --color-border: #dfe3ec;
-  --color-text: #121826;
-  --color-muted: #2f3747;   /* было #525d70 (21.12.2026) */
-  --color-primary: #5b45e6;
-  --color-primary-hover: #4c36d6;
-  --color-on-primary: #ffffff;
-  --color-alloc-other: #c6ccd8;
-  --color-alloc-ink-3: #121826;
-  --color-alloc-ink-4: #121826;
-  --color-alloc-ink-other: #121826;
-  --hero-down: #5d6577;
-}
-/* светлая серо-зелёная — спокойный приглушённый фон (как Wise) */
-:root[data-theme='light'][data-variant='sage'],
-.tv-light-sage {
-  --color-bg: #e9ece6;
-  --color-surface: #f6f8f4;
-  --color-surface-2: #dde2d8;
-  --color-border: #cfd6c8;
-  --color-text: #161b14;
-  --color-muted: #2f362b;   /* было #4d5648 (21.12.2026) */
-  --color-primary: #5b45e6;
-  --color-primary-hover: #4c36d6;
-  --color-on-primary: #ffffff;
-  --color-alloc-other: #c2cbbb;
-  --color-alloc-ink-3: #161b14;
-  --color-alloc-ink-4: #161b14;
-  --color-alloc-ink-other: #161b14;
-  --hero-down: #5b6656;
-}
-/* тёмная сине-чёрная (как Linear): светлее фиолетовый, тёмный текст на кнопке */
-:root:not([data-theme='light'])[data-variant='blue'],
+/* тёмная сине-чёрная — основная (её цвета в @theme выше); здесь — только для превью */
 .tv-dark-blue {
   --color-bg: #0e1016;
   --color-surface: #151821;
   --color-surface-2: #1d2130;
   --color-border: #272c3d;
   --color-text: #e7e9f0;
-  --color-muted: #caced9;   /* было #a6acbd (21.12.2026) */
+  --color-muted: #caced9;
   --color-primary: #9585ff;
-  --color-primary-hover: #a89bff;
   --color-on-primary: #0e1016;
-  --color-logo-tile: #0b0d12;
-  --color-alloc-other: #3e4456;
-  --hero-down: #9aa1b3;
 }
-/* тёмная чёрная (OLED: настоящий чёрный, на телефонах с OLED-экраном бережёт батарею); тёмный текст на кнопке */
-:root:not([data-theme='light'])[data-variant='black'],
-.tv-dark-black {
-  --color-bg: #000000;
-  --color-surface: #0c0c0e;
-  --color-surface-2: #151518;
-  --color-border: #232327;
-  --color-text: #ededef;
-  --color-muted: #cbcbcf;   /* было #a1a1a8 (21.12.2026) */
-  --color-primary: #8d78ff;
-  --color-primary-hover: #a291ff;
-  --color-on-primary: #000000;
-  --color-logo-tile: #0a0a0c;
-  --color-alloc-other: #3a3a40;
-  --hero-down: #a8a8ae;
+/* светлая «кобальт» — спокойный синий, как у банков и бирж */
+:root[data-theme='light'][data-variant='cobalt'],
+.tv-light-cobalt {
+  --color-bg: #f2f4f7;
+  --color-surface: #fefeff;
+  --color-surface-2: #e9ecef;
+  --color-border: #d9dce0;
+  --color-text: #15191e;
+  --color-muted: #3c4046;
+  --color-primary: #1156dc;
+  --color-primary-hover: #0445c0;
+  --color-on-primary: #ffffff;
+  --color-primary-ink: #0849c3;
+  --color-link: #0849c3;
+  --color-accent: #0849c3;
+  --color-accent-fill: #1156dc;
+  --color-eye-iris-core: #dce9fe;
+  --color-eye-iris: #72a3fe;
+  --color-eye-iris-edge: #1b3a76;
+  --color-eye-glow: #6095fa;
+  --color-eye-sclera: #ebedf1;
+  --color-eye-lid: #b8bec8;
+  --color-warning: #895709;
+  --color-alloc-1: #0d40a4;
+  --color-alloc-2: #1156dc;
+  --color-alloc-3: #6593eb;
+  --color-alloc-4: #96b8f5;
+  --color-alloc-other: #caced3;
+  --color-alloc-ink-1: #ffffff;
+  --color-alloc-ink-2: #ffffff;
+  --color-alloc-ink-3: #15191e;
+  --color-alloc-ink-4: #15191e;
+  --color-alloc-ink-other: #15191e;
+  --hero-down: #a9abaf;
+}
+:root[data-theme='light'][data-variant='cobalt']:not([data-palette]),
+:root[data-theme='light'][data-variant='cobalt'] [data-palette='classic'] {
+  --color-profit: #018557;
+  --color-loss: #b30223;
+}
+/* тёмная «кобальт» — спокойный синий, как у банков и бирж */
+:root:not([data-theme='light'])[data-variant='cobalt'],
+.tv-dark-cobalt {
+  --color-bg: #101113;
+  --color-surface: #181a1d;
+  --color-surface-2: #222427;
+  --color-border: #303336;
+  --color-text: #e8eaeb;
+  --color-muted: #c5c7ca;
+  --color-primary: #256fe6;
+  --color-primary-hover: #3f7fea;
+  --color-on-primary: #ffffff;
+  --color-primary-ink: #8dbaf7;
+  --color-link: #8dbaf7;
+  --color-accent: #8dbaf7;
+  --color-accent-fill: #256fe6;
+  --color-eye-iris-core: #dce9fe;
+  --color-eye-iris: #6ea4fe;
+  --color-eye-iris-edge: #173a76;
+  --color-eye-glow: #5b96fa;
+  --color-eye-sclera: #eaedf1;
+  --color-eye-lid: #b8bec8;
+  --color-warning: #f2b95a;
+  --color-logo-tile: #14161a;
+  --color-alloc-1: #69a6fb;
+  --color-alloc-2: #3e7ce4;
+  --color-alloc-3: #2f60b2;
+  --color-alloc-4: #264982;
+  --color-alloc-other: #45484c;
+  --color-alloc-ink-1: #101113;
+  --color-alloc-ink-2: #101113;
+  --color-alloc-ink-3: #ffffff;
+  --color-alloc-ink-4: #ffffff;
+  --color-alloc-ink-other: #ffffff;
+  --hero-up: #256fe6;
+  --hero-down: #6f7275;
+}
+:root:not([data-theme='light'])[data-variant='cobalt']:not([data-palette]),
+:root:not([data-theme='light'])[data-variant='cobalt'] [data-palette='classic'] {
+  --color-profit: #5bda96;
+  --color-loss: #f36d77;
+}
+/* светлая «чернила» — кнопки и линии чёрно-белые, цвет — только у денег */
+:root[data-theme='light'][data-variant='ink'],
+.tv-light-ink {
+  --color-bg: #f6f6f5;
+  --color-surface: #fefefe;
+  --color-surface-2: #ececea;
+  --color-border: #dcdcda;
+  --color-text: #191816;
+  --color-muted: #41403d;
+  --color-primary: #1f1e1c;
+  --color-primary-hover: #363533;
+  --color-on-primary: #ffffff;
+  --color-primary-ink: #1f1e1c;
+  --color-link: #1f1e1c;
+  --color-accent: #1f1e1c;
+  --color-accent-fill: #1f1e1c;
+  --color-eye-iris-core: #f1f1f0;
+  --color-eye-iris: #a4a4a4;
+  --color-eye-iris-edge: #3d3d3d;
+  --color-eye-glow: #989898;
+  --color-eye-sclera: #eeede8;
+  --color-eye-lid: #c1bdb3;
+  --color-warning: #895709;
+  --color-alloc-1: #1f1e1c;
+  --color-alloc-2: #4e4d4b;
+  --color-alloc-3: #72716f;
+  --color-alloc-4: #acaba8;
+  --color-alloc-other: #d5d4d2;
+  --color-alloc-ink-1: #ffffff;
+  --color-alloc-ink-2: #ffffff;
+  --color-alloc-ink-3: #ffffff;
+  --color-alloc-ink-4: #191816;
+  --color-alloc-ink-other: #191816;
+  --hero-down: #b1b1b1;
+}
+:root[data-theme='light'][data-variant='ink']:not([data-palette]),
+:root[data-theme='light'][data-variant='ink'] [data-palette='classic'] {
+  --color-profit: #018557;
+  --color-loss: #b6011c;
+}
+/* тёмная «чернила» — кнопки и линии чёрно-белые, цвет — только у денег */
+:root:not([data-theme='light'])[data-variant='ink'],
+.tv-dark-ink {
+  --color-bg: #0c0c0b;
+  --color-surface: #151514;
+  --color-surface-2: #1f1e1d;
+  --color-border: #2d2c2b;
+  --color-text: #eae9e8;
+  --color-muted: #c8c7c6;
+  --color-primary: #efeeec;
+  --color-primary-hover: #ffffff;
+  --color-on-primary: #121211;
+  --color-primary-ink: #efeeec;
+  --color-link: #efeeec;
+  --color-accent: #efeeec;
+  --color-accent-fill: #efeeec;
+  --color-eye-iris-core: #f1f1f0;
+  --color-eye-iris: #a4a4a4;
+  --color-eye-iris-edge: #3d3d3d;
+  --color-eye-glow: #989898;
+  --color-eye-sclera: #eeede8;
+  --color-eye-lid: #c1bdb3;
+  --color-warning: #f2b95a;
+  --color-logo-tile: #111110;
+  --color-alloc-1: #efeeec;
+  --color-alloc-2: #b5b4b2;
+  --color-alloc-3: #81807e;
+  --color-alloc-4: #5b5b59;
+  --color-alloc-other: #3b3a39;
+  --color-alloc-ink-1: #0c0c0b;
+  --color-alloc-ink-2: #0c0c0b;
+  --color-alloc-ink-3: #0c0c0b;
+  --color-alloc-ink-4: #ffffff;
+  --color-alloc-ink-other: #ffffff;
+  --hero-up: #efeeec;
+  --hero-down: #5d5d5d;
+}
+:root:not([data-theme='light'])[data-variant='ink']:not([data-palette]),
+:root:not([data-theme='light'])[data-variant='ink'] [data-palette='classic'] {
+  --color-profit: #54e091;
+  --color-loss: #fb5f64;
+}
+/* светлая «янтарь» — hex — шестиугольник, соты; кнопка с тёмным текстом */
+:root[data-theme='light'][data-variant='honey'],
+.tv-light-honey {
+  --color-bg: #f5f4f2;
+  --color-surface: #fffefe;
+  --color-surface-2: #edece9;
+  --color-border: #dddbd8;
+  --color-text: #1a1814;
+  --color-muted: #423f3a;
+  --color-primary: #d28007;
+  --color-primary-hover: #be7100;
+  --color-on-primary: #1c140c;
+  --color-primary-ink: #844b07;
+  --color-link: #844b07;
+  --color-accent: #844b07;
+  --color-accent-fill: #d28007;
+  --color-eye-iris-core: #fae4cc;
+  --color-eye-iris: #df911a;
+  --color-eye-iris-edge: #573400;
+  --color-eye-glow: #d08506;
+  --color-eye-sclera: #efece9;
+  --color-eye-lid: #c4bcb4;
+  --color-warning: #895709;
+  --color-alloc-1: #915006;
+  --color-alloc-2: #d28007;
+  --color-alloc-3: #e8a545;
+  --color-alloc-4: #f0cb8d;
+  --color-alloc-other: #cfcdc9;
+  --color-alloc-ink-1: #ffffff;
+  --color-alloc-ink-2: #1a1814;
+  --color-alloc-ink-3: #1a1814;
+  --color-alloc-ink-4: #1a1814;
+  --color-alloc-ink-other: #1a1814;
+  --hero-down: #adaaa7;
+}
+:root[data-theme='light'][data-variant='honey']:not([data-palette]),
+:root[data-theme='light'][data-variant='honey'] [data-palette='classic'] {
+  --color-profit: #058461;
+  --color-loss: #b3002c;
+}
+/* тёмная «янтарь» — hex — шестиугольник, соты; кнопка с тёмным текстом */
+:root:not([data-theme='light'])[data-variant='honey'],
+.tv-dark-honey {
+  --color-bg: #12110f;
+  --color-surface: #1b1a18;
+  --color-surface-2: #252421;
+  --color-border: #34322f;
+  --color-text: #eae9e8;
+  --color-muted: #c9c7c5;
+  --color-primary: #fbb035;
+  --color-primary-hover: #ffc25a;
+  --color-on-primary: #1f1306;
+  --color-primary-ink: #fbb035;
+  --color-link: #fbb035;
+  --color-accent: #fbb035;
+  --color-accent-fill: #fbb035;
+  --color-eye-iris-core: #f8e5cb;
+  --color-eye-iris: #da950b;
+  --color-eye-iris-edge: #543600;
+  --color-eye-glow: #ca8907;
+  --color-eye-sclera: #efece8;
+  --color-eye-lid: #c4bdb3;
+  --color-warning: #e6cd6d;
+  --color-logo-tile: #171613;
+  --color-alloc-1: #fbb035;
+  --color-alloc-2: #cc8c2f;
+  --color-alloc-3: #9e6b27;
+  --color-alloc-4: #744f20;
+  --color-alloc-other: #4a4744;
+  --color-alloc-ink-1: #12110f;
+  --color-alloc-ink-2: #12110f;
+  --color-alloc-ink-3: #ffffff;
+  --color-alloc-ink-4: #ffffff;
+  --color-alloc-ink-other: #ffffff;
+  --hero-up: #fbb035;
+  --hero-down: #74716e;
+}
+:root:not([data-theme='light'])[data-variant='honey']:not([data-palette]),
+:root:not([data-theme='light'])[data-variant='honey'] [data-palette='classic'] {
+  --color-profit: #51d9ad;
+  --color-loss: #f56379;
+}
+/* чернила: ссылка того же цвета, что текст, — видна по тонкому подчёркиванию */
+:root[data-variant='ink'] .text-primary:is(.hover\:underline, .group-hover\:underline) {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+}
+:root[data-variant='ink'] .text-primary:is(.hover\:underline:hover, :hover > .group-hover\:underline) {
+  text-decoration-color: currentColor;
 }
 
 /*
@@ -1006,4 +1199,91 @@
 .eq-draw .eq-end text {
   animation: var(--animate-fade-in);
   animation-delay: 1.2s;
+}
+
+/* Телефон и планшет (аудит 22.12.2026): поле мельче 16px — iPhone при нажатии сам увеличивает страницу и не возвращает обратно.
+   Вне @layer — поэтому главнее text-sm / text-xs у самих полей; на компьютере всё как было */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Окно открыто — страница под ним стоит (аудит телефона 22.12.2026: на телефоне палец прокручивал и окно, и страницу под ним).
+   Только палец: на компьютере полоса прокрутки при overflow: hidden пропала бы и сдвинула страницу */
+@media (pointer: coarse) {
+  html:has(dialog:modal) {
+    overflow: hidden;
+  }
+}
+dialog {
+  overscroll-behavior: contain;
+}
+
+/* ——— «Итоги месяца»: заставка B «Кривая месяца» (features/recap/RecapIntro.tsx, владелец 22.12.2026) ———
+   Вся сцена — transform / opacity / stroke-dashoffset; перо и итог двигает JS по кадру, здесь — появления и вспышки по классу .ri-on */
+.ri-veil { animation: ri-fade 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.ri-glow {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--color-primary) 16%, transparent), transparent);
+  opacity: 0;
+  animation: ri-fade 1.2s 0.6s ease-out forwards;
+}
+.ri-letter { opacity: 0; transform: translateY(0.45em); animation: ri-rise 0.6s var(--d, 0ms) cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.ri-total { opacity: 0; animation: ri-fade 0.5s 0.55s ease-out forwards; transform-origin: left center; }
+.ri-final .ri-total { animation: ri-settle 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.ri-compare { opacity: 0; transform: translateY(8px); }
+.ri-final .ri-compare { animation: ri-rise 0.6s 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.ri-zero { transform-box: fill-box; transform-origin: center; transform: scaleX(0); animation: ri-scalex 0.9s 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.ri-beam { opacity: 0.22; }
+.ri-pen, .ri-beam, .ri-tag { opacity: 0; animation: ri-fade 0.4s 0.8s ease-out forwards; }
+.ri-beam { animation-name: ri-fade-beam; }
+.ri-final .ri-tag, .ri-final .ri-beam { animation: ri-out 0.5s ease-in forwards; }
+.ri-dot { transform-box: fill-box; transform-origin: center; transform: scale(0); }
+.ri-dot.ri-on { animation: ri-pop 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.ri-ripple { transform-box: fill-box; transform-origin: center; opacity: 0; }
+.ri-ripple.ri-on { animation: ri-ripple 1s cubic-bezier(0.16, 1, 0.3, 1); }
+.ri-bar-up { transform-origin: bottom; transform: scaleY(0); }
+.ri-bar-down { transform-origin: top; transform: scaleY(0); }
+.ri-bar.ri-on { transform: none; transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1); }
+.ri-callout { opacity: 0; transition: opacity 0.5s ease-out; }
+.ri-callout-box { scale: 0.92; transition: scale 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+.ri-callout.ri-on .ri-callout-box { scale: 1; }
+.ri-callout.ri-on { opacity: 1; }
+.ri-kpi { opacity: 0; transform: translateY(14px); }
+.ri-final .ri-kpi { animation: ri-rise 0.6s calc(0.25s + var(--d, 0ms)) cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.ri-hint { opacity: 0; animation: ri-fade 0.6s 1.6s ease-out forwards; }
+@keyframes ri-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ri-fade-beam { from { opacity: 0; } to { opacity: 0.22; } }
+@keyframes ri-out { to { opacity: 0; } }
+@keyframes ri-rise { to { opacity: 1; transform: none; } }
+@keyframes ri-scalex { to { transform: none; } }
+@keyframes ri-pop { 0% { transform: scale(0); } 60% { transform: scale(1.35); } 100% { transform: scale(1); } }
+@keyframes ri-ripple { from { opacity: 0.7; transform: scale(1); } to { opacity: 0; transform: scale(4.5); } }
+@keyframes ri-settle { 0% { opacity: 1; transform: scale(1); } 35% { opacity: 1; transform: scale(1.045); } 100% { opacity: 1; transform: scale(1); } }
+
+/* кнопка «Итоги ноября», пока итоги этого месяца не открывали: рамка цвета кнопок и отблеск раз в 3,2 с */
+.recap-fresh {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-color: color-mix(in srgb, var(--color-primary) 60%, var(--color-border)) !important;
+  box-shadow: 0 2px 10px -2px color-mix(in srgb, var(--color-primary) 30%, transparent);
+}
+.recap-fresh::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, transparent 30%, color-mix(in srgb, var(--color-primary) 22%, transparent) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: recap-sheen 3.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+@keyframes recap-sheen {
+  0%, 35% { transform: translateX(-120%); }
+  80%, 100% { transform: translateX(120%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .recap-fresh::after { animation: none; }
 }

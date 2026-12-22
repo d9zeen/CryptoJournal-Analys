@@ -5,8 +5,15 @@ import { displayTimeZone, dtf, formatPercent, formatPnl } from '@/lib/format'
 
 export type EquityUnit = 'usd' | 'pct'
 
-/** Значение в выбранных единицах: $ или % от стартового депозита */
-export const inUnit = (v: number, unit: EquityUnit, balance: number | null) => (unit === 'pct' && balance ? (v / balance) * 100 : v)
+/** Капитал на момент (0040: депозит + пополнения − выводы до этого времени); at = null — старт / сейчас */
+export type CapitalFn = (at: string | null) => number | null
+
+/** Значение в выбранных единицах: $ или % от вложенного капитала на момент точки (число — один депозит на всё время) */
+export const inUnit = (v: number, unit: EquityUnit, balance: number | CapitalFn | null, at: string | null = null) => {
+  if (unit !== 'pct' || !balance) return v
+  const base = typeof balance === 'function' ? balance(at) : balance
+  return base ? (v / base) * 100 : v
+}
 
 /** +1 234,56 $ / +12,3 % */
 export function formatUnit(v: number, unit: EquityUnit): string {

@@ -13,16 +13,17 @@ import { useGlare, useShown, useSpotlight } from '@/lib/motion'
 import { AnimatedNumber } from '@/components/AnimatedNumber'
 import { daysBetween, withTime } from './equityTime'
 
-/** Цвета шкал — в тон кривой капитала (выбор владельца 06.11.2026): выигрыш фиолетовый, проигрыш приглушённый */
+/** Плюс и минус — одними цветами на всём сайте, как в календаре: --color-up / --color-down выбранной палитры
+ * (владелец 22.12.2026; до этого здесь было «выигрыш — цвет кнопок, проигрыш — серый») */
 const TONE = {
-  aStroke: 'stroke-primary',
-  bStroke: 'stroke-muted/40',
-  aBg: 'bg-primary',
-  bBg: 'bg-muted/40',
-  aPill: 'bg-primary/15 text-primary-ink',
-  bPill: 'bg-surface-2 text-muted',
-  aText: 'text-text',
-  bText: 'text-muted',
+  aStroke: 'stroke-up',
+  bStroke: 'stroke-down',
+  aBg: 'bg-up',
+  bBg: 'bg-down',
+  aPill: 'bg-up/15 text-up',
+  bPill: 'bg-down/15 text-down',
+  aText: 'text-up',
+  bText: 'text-down',
 }
 
 /** Мини-кривая капитала в карточке PnL: фиолетовая линия с мягкой заливкой, как большая кривая; рисуется слева направо (№9), drawKey — перерисовать */
@@ -417,17 +418,17 @@ function KeysPanels({ summary: s, rwl, ddValue, ddDays, recovered, children }: K
           <span>{k.bestTrade}</span>
         </div>
         <div className="relative mt-3 h-2 rounded-full bg-surface-2">
-          <i className="absolute inset-y-0 rounded-l-full bg-muted/45" style={{ left: 0, width: pos(0) }} />
-          <i className="absolute inset-y-0 rounded-r-full bg-primary/70" style={{ left: pos(0), right: 0 }} />
+          <i className="absolute inset-y-0 rounded-l-full bg-down" style={{ left: 0, width: pos(0) }} />
+          <i className="absolute inset-y-0 rounded-r-full bg-up" style={{ left: pos(0), right: 0 }} />
           <i
-            className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-primary"
+            className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-text"
             style={{ left: pos(s.expectancy ?? 0) }}
           />
         </div>
         <div className="num mt-2 flex items-baseline justify-between text-sm font-semibold">
-          <span className="text-muted">{formatPnl(s.worst)}</span>
+          <span className="text-down">{formatPnl(s.worst)}</span>
           <span>{formatPnl(s.expectancy)}</span>
-          <span>{formatPnl(s.best)}</span>
+          <span className="text-up">{formatPnl(s.best)}</span>
         </div>
       </div>
       {/* просадка: глубина от 0 до 50 % */}
@@ -438,7 +439,7 @@ function KeysPanels({ summary: s, rwl, ddValue, ddDays, recovered, children }: K
         </div>
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
           <i
-            className="block h-full rounded-full bg-primary transition-[width] duration-[900ms] ease-out"
+            className="block h-full rounded-full bg-down transition-[width] duration-[900ms] ease-out"
             style={{ width: shown ? `${Math.min(1, dd / 0.5) * 100}%` : 0 }}
           />
         </div>
@@ -456,8 +457,8 @@ function KeysPanels({ summary: s, rwl, ddValue, ddDays, recovered, children }: K
             <span className="num text-lg font-semibold">{formatR(s.avgR)}</span>
           </div>
           <div className="mt-2 flex h-1.5 gap-0.5 overflow-hidden rounded-full">
-            <i className="block bg-primary" style={{ flex: win || 1 }} />
-            <i className="block bg-muted/45" style={{ flex: loss || 1 }} />
+            <i className="block bg-up" style={{ flex: win || 1 }} />
+            <i className="block bg-down" style={{ flex: loss || 1 }} />
           </div>
           <div className="num mt-2 flex justify-between text-xs">
             <span>

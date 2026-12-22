@@ -72,7 +72,7 @@ export function SharedPortfolioPage() {
               <p className="rounded-lg border border-border bg-surface p-6 text-center text-sm text-muted">{s.empty}</p>
             ) : (
               <>
-                <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+                <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
                   <section style={{ '--i': 1 } as CSSProperties} className="rise flex min-w-0 flex-col rounded-lg border border-border bg-surface p-4 sm:p-5">
                     <h2 className="text-sm font-semibold">
                       {s.chart} {!amounts && <span className="font-normal text-muted">· {s.chartPct}</span>}

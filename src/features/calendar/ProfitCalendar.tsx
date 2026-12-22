@@ -16,12 +16,11 @@ import { useTrades } from '@/features/trades/api'
 import { closedTrades } from '@/lib/calc/stats'
 import { calendarSpan, compactPnl, monthPairs, monthSummary, monthWeeks, profitCalendar, type CalCell, type CalDay, type MonthPairs } from '@/lib/calc/calendar'
 import { formatDay, formatPercent, formatPnl, formatPnlShort } from '@/lib/format'
-import { parseYmd } from '@/lib/period'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { AnimatedNumber } from '@/components/AnimatedNumber'
 import { CalendarSkeleton } from '@/components/Skeleton'
 import { PaletteStrip } from '@/features/palette/PaletteStrip'
-import { zonedParts } from '@/lib/tz'
+import { addDays, zonedMidnight, zonedParts } from '@/lib/tz'
 import { useGlare } from '@/lib/motion'
 import { DayPanel, type DayTrade } from './DayPanel'
 import { CoinChip } from '@/features/portfolio/CoinChip'
@@ -32,9 +31,6 @@ const monthLabel = (y: number, m: number) => {
   const s = monthTitle().format(new Date(y, m, 1)).replace(/\s*г\.?$/, '')
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
-/** сделка могла открыться задолго до закрытия — грузим с запасом */
-const LOOKBACK_DAYS = 60
-
 /** Фон клетки: «плюс» (--color-up) или «минус» (--color-down) — один ровный оттенок, без яркости по сумме (выбор владельца 07.11.2026) */
 function heat(pnl: number): CSSProperties | undefined {
   if (!pnl) return undefined
@@ -63,13 +59,11 @@ export function ProfitCalendar({ timeZone }: { timeZone: string }) {
   const isCurrentMonth = view.y === now.getFullYear() && view.m === now.getMonth()
 
   const span = calendarSpan(view.y, view.m)
-  const range = useMemo(() => {
-    const from = parseYmd(span.first)
-    from.setDate(from.getDate() - LOOKBACK_DAYS)
-    const to = parseYmd(span.last)
-    to.setDate(to.getDate() + 2)
-    return { from: from.toISOString(), to: to.toISOString() }
-  }, [span.first, span.last])
+  // дни сетки в поясе пользователя: период — по дате закрытия, сколько бы сделка ни длилась
+  const range = useMemo(
+    () => ({ from: zonedMidnight(span.first, timeZone).toISOString(), to: zonedMidnight(addDays(span.last, 1), timeZone).toISOString() }),
+    [span.first, span.last, timeZone],
+  )
   const { data: trades = [], isLoading, isPlaceholderData } = useTrades(range)
   // месяц, чьи сделки уже на экране: волна клеток (№11) и прокрутка итога — когда пришли данные нового месяца
   const monthKey = `${view.y}-${view.m}`

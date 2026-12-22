@@ -161,3 +161,31 @@ export function recapMonths(trades: { exit_at: string }[], timeZone: string, tod
   const set = new Set(trades.map((t) => monthOf(t.exit_at, timeZone)).filter((m) => m < current))
   return [...set].sort().reverse()
 }
+
+/** День месяца для заставки «Итогов» (кривая по дням): итог дня, сделок и накопленный итог к концу дня */
+export type RecapDay = { date: string; pnl: number; count: number; cum: number }
+
+/**
+ * Все календарные дни месяца по порядку (и пустые — кривая идёт ровно по оси времени), день — по закрытию в поясе пользователя.
+ * Сделки других месяцев не берём.
+ */
+export function monthDays(trades: { exit_at: string; pnl: number }[], month: string, timeZone: string): RecapDay[] {
+  const [y, m] = month.split('-').map(Number)
+  const len = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  const byDay = new Map<string, { pnl: number; count: number }>()
+  for (const t of trades) {
+    const date = zonedParts(t.exit_at, timeZone).date
+    if (date.slice(0, 7) !== month) continue
+    const d = byDay.get(date) ?? { pnl: 0, count: 0 }
+    d.pnl += t.pnl
+    d.count += 1
+    byDay.set(date, d)
+  }
+  let cum = 0
+  return Array.from({ length: len }, (_, i) => {
+    const date = `${month}-${String(i + 1).padStart(2, '0')}`
+    const d = byDay.get(date) ?? { pnl: 0, count: 0 }
+    cum += d.pnl
+    return { date, pnl: d.pnl, count: d.count, cum }
+  })
+}

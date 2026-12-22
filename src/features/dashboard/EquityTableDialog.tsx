@@ -9,12 +9,12 @@ import { fmt, useT } from '@/i18n'
 import type { EquityPoint } from '@/lib/calc/stats'
 import { formatDateTime, pnlClass } from '@/lib/format'
 import { Button } from '@/components/ui/Button'
-import { formatUnit, inUnit, type EquityUnit } from './equityTime'
+import { formatUnit, inUnit, type CapitalFn, type EquityUnit } from './equityTime'
 import { CoinChip } from '@/features/portfolio/CoinChip'
 
 const PAGE = 100
 
-type Props = { open: boolean; onClose: () => void; curve: EquityPoint[]; unit: EquityUnit; balance: number | null }
+type Props = { open: boolean; onClose: () => void; curve: EquityPoint[]; unit: EquityUnit; balance: number | CapitalFn | null }
 
 export function EquityTableDialog({ open, onClose, curve, unit, balance }: Props) {
   const t = useT()
@@ -74,9 +74,9 @@ export function EquityTableDialog({ open, onClose, curve, unit, balance }: Props
           <tbody>
             {open &&
               rows.slice(0, shown).map((r) => {
-                const trade = inUnit(r.pnl, unit, balance)
-                const total = inUnit(r.cum, unit, balance)
-                const dd = inUnit(r.fromPeak, unit, balance)
+                const trade = inUnit(r.pnl, unit, balance, r.at)
+                const total = inUnit(r.cum, unit, balance, r.at)
+                const dd = inUnit(r.fromPeak, unit, balance, r.at)
                 return (
                   <tr
                     key={r.n}

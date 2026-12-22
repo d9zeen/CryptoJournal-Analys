@@ -9,8 +9,6 @@ type Props = {
   custom: CustomRange
   onPreset: (p: PeriodPreset) => void
   onCustom: (c: CustomRange) => void
-  /** название группы для дикторов — когда на странице два переключателя периода */
-  label?: string
 }
 
 /**
@@ -18,7 +16,7 @@ type Props = {
  * «Свой диапазон» открывает календарь; период меняется только после «Применить».
  * На кнопке — выбранные даты («1 окт. — 15 окт.»); уже sm — только иконка (подпись в aria-label / title).
  */
-export function PeriodFilter({ preset, custom, onPreset, onCustom, label }: Props) {
+export function PeriodFilter({ preset, custom, onPreset, onCustom }: Props) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -49,7 +47,7 @@ export function PeriodFilter({ preset, custom, onPreset, onCustom, label }: Prop
         ref={group}
         className="relative flex max-w-full overflow-x-auto rounded-lg border border-border bg-surface p-1"
         role="radiogroup"
-        aria-label={label ?? t.period.label}
+        aria-label={t.period.label}
         onKeyDown={radioKeys}
       >
         {pill && (
