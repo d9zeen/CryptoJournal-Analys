@@ -11,17 +11,17 @@ import { useSyncExternalStore } from 'react'
 export type Theme = 'dark' | 'light'
 
 /**
- * Оттенки (04.12.2026, кобальт / чернила / янтарь — 22.12.2026): у каждого режима по шесть. Порядок — как в настройках: сначала кобальт, чернила, янтарь (владелец 22.12.2026).
- * По умолчанию — DEFAULT_VARIANT (тёплая светлая / графитовая тёмная, как было), а не первый в списке.
+ * Оттенки (04.12.2026, кобальт / чернила / янтарь — 22.12.2026): у каждого режима по четыре. Порядок — как в настройках: сначала кобальт, чернила, янтарь, последним — единственный фиолетовый (владелец 22.12.2026).
+ * По умолчанию — DEFAULT_VARIANT (тёплая светлая / сине-чёрная тёмная), а не первый в списке. Выбранный раньше убранный оттенок (graphite, black, white, sage) = основной.
  * На странице — data-variant на <html> (у основного атрибута нет); цвета — theme.css. Названий нет: в настройках — превью (ThemeVariants).
  * Выбор помнится для каждого режима отдельно: кнопка в шапке меняет режим, а оттенок у режима остаётся свой.
  */
 export const VARIANTS = {
-  light: ['cobalt', 'ink', 'honey', 'warm', 'white', 'sage'],
-  dark: ['cobalt', 'ink', 'honey', 'graphite', 'blue', 'black'],
+  light: ['cobalt', 'ink', 'honey', 'warm'],
+  dark: ['cobalt', 'ink', 'honey', 'blue'],
 } as const
 export type Variant<T extends Theme = Theme> = (typeof VARIANTS)[T][number]
-export const DEFAULT_VARIANT: { [T in Theme]: Variant<T> } = { light: 'warm', dark: 'graphite' }
+export const DEFAULT_VARIANT: { [T in Theme]: Variant<T> } = { light: 'warm', dark: 'blue' }
 const VARIANT_KEY: Record<Theme, string> = { light: 'cj-theme-light', dark: 'cj-theme-dark' }
 
 // v2: 08.11.2026 сброшен старый выбор (у многих осталась «тёмная» с тех пор, когда она была по умолчанию) — все снова начинают со светлой

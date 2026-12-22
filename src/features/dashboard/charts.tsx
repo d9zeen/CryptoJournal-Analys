@@ -15,6 +15,8 @@ import { prefersReducedMotion } from '@/lib/motion'
 const C = {
   profit: 'var(--color-profit)',
   loss: 'var(--color-loss)',
+  up: 'var(--color-up)',
+  down: 'var(--color-down)',
   primary: 'var(--color-primary)',
   accent: 'var(--color-accent-fill)',
   muted: 'var(--color-muted)',
@@ -248,19 +250,16 @@ export function DailyPnlChart({
             )
           }}
         />
-        {/* в тон кривой (выбор владельца 06.11.2026): прибыльный день — фиолетовый, убыточный — приглушённый серый */}
+        {/* день в плюс / в минус — цвета палитры, как в календаре (владелец 22.12.2026; раньше — цвет кнопок и серый) */}
         <Bar dataKey="pnl" radius={[4, 4, 0, 0]} maxBarSize={28} {...anim()}>
-          {days.map((d) => {
-            const base = d.pnl >= 0 ? 1 : 0.45
-            return (
-              <Cell
-                key={d.date}
-                fill={d.pnl >= 0 ? C.primary : C.muted}
-                fillOpacity={active && d.date !== active ? base * 0.3 : base}
-                style={{ transition: 'fill-opacity 0.15s' }}
-              />
-            )
-          })}
+          {days.map((d) => (
+            <Cell
+              key={d.date}
+              fill={d.pnl >= 0 ? C.up : C.down}
+              fillOpacity={active && d.date !== active ? 0.3 : 1}
+              style={{ transition: 'fill-opacity 0.15s' }}
+            />
+          ))}
         </Bar>
       </BarChart>
     </ResponsiveContainer>

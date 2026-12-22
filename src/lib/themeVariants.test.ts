@@ -1,5 +1,5 @@
 // Оттенки темы (theme.css, блоки .tv-*): у новых оттенков контраст по WCAG не ниже 4,5 — текст, подписи, кнопка, ссылки.
-// Основные (тёплая светлая и графитовая тёмная) не проверяем: их цвета утвердил владелец (CLAUDE.md), кнопка тёмной — 3,4 осознанно.
+// Тёплую светлую (основную) не проверяем: её цвета утвердил владелец (CLAUDE.md).
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_VARIANT, VARIANTS } from './theme'
 // текст файла через Vite (?raw): без node:fs — проверка типов собирает тесты без описаний Node
@@ -27,7 +27,7 @@ describe('оттенки темы', () => {
     for (const mode of ['light', 'dark'] as const) for (const v of VARIANTS[mode]) expect(Object.keys(tokens(`tv-${mode}-${v}`)).length).toBeGreaterThan(5)
   })
 
-  const fresh = (['light', 'dark'] as const).flatMap((mode) => VARIANTS[mode].filter((v) => v !== DEFAULT_VARIANT[mode]).map((v) => `tv-${mode}-${v}`))
+  const fresh = (['light', 'dark'] as const).flatMap((mode) => VARIANTS[mode].filter((v) => mode === 'dark' || v !== DEFAULT_VARIANT[mode]).map((v) => `tv-${mode}-${v}`))
   for (const cls of fresh)
     it(`${cls}: текст, подписи, кнопка и ссылки читаются (≥ 4,5)`, () => {
       const t = tokens(cls)
@@ -42,6 +42,11 @@ describe('оттенки темы', () => {
       ]
       for (const [name, a, b] of pairs) expect(contrast(a, b), `${cls}: ${name}`).toBeGreaterThanOrEqual(4.5)
     })
+
+  it('основная тёмная: превью (.tv-dark-blue) — те же цвета, что у сайта (@theme)', () => {
+    const base = css.slice(css.indexOf('@theme static {'), css.indexOf('@keyframes'))
+    for (const [k, v] of Object.entries(tokens('tv-dark-blue'))) expect(base, k).toContain(`--color-${k}: ${v};`)
+  })
 
   it('theme-init.js знает все оттенки, и фон до загрузки — тот же, что в theme.css', () => {
     for (const mode of ['light', 'dark'] as const) for (const v of VARIANTS[mode]) expect(init, `${mode} ${v}`).toContain(`${v}: '${tokens(`tv-${mode}-${v}`).bg}'`)

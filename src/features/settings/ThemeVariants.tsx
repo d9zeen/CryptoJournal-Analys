@@ -1,5 +1,5 @@
 /**
- * «Оттенок» в «Настройки → Оформление» (04.12.2026): шесть превью для включённого режима (светлая / тёмная), без названий — владелец:
+ * «Оттенок» в «Настройки → Оформление» (04.12.2026; с 22.12.2026 — четыре): превью для включённого режима (светлая / тёмная), без названий — владелец:
  * «не ставь названия». Превью — маленькое окно в цветах оттенка: фон, карточка с двумя строками текста, кнопка (класс .tv-* в theme.css).
  * Стрелки ← → — по правилам ARIA (lib/radioKeys); подпись для дикторов — «Светлая, оттенок 2».
  */
@@ -16,7 +16,7 @@ export function ThemeVariants() {
   return (
     <div className="flex flex-col gap-2">
       <span className="text-base font-semibold">{a.variant}</span>
-      <div role="radiogroup" aria-label={a.variant} onKeyDown={radioKeys} className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+      <div role="radiogroup" aria-label={a.variant} onKeyDown={radioKeys} className="grid grid-cols-4 gap-2">
         {(VARIANTS[theme] as readonly Variant[]).map((v, i) => {
           const on = v === current
           return (

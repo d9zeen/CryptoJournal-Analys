@@ -456,33 +456,47 @@ test.describe('оформление', () => {
     await expect(html).toHaveAttribute('data-theme', 'light')
   })
 
-  test('оттенки: по шесть у светлой и тёмной, выбор помнится у каждого режима и ставится до загрузки', async ({ page, db }) => {
+  test('оттенки: по четыре у светлой и тёмной, выбор помнится у каждого режима и ставится до загрузки', async ({ page, db }) => {
     await fakeSupabase(page, db)
     await page.goto('settings#appearance')
     const html = page.locator('html')
     const shades = page.getByRole('radiogroup', { name: 'Оттенок' })
-    // светлая: шесть превью без названий, впереди кобальт, чернила, янтарь; выбран основной (четвёртый), атрибута оттенка нет
-    await expect(shades.getByRole('radio')).toHaveCount(6)
+    // светлая: четыре превью без названий, впереди кобальт, чернила, янтарь; выбран основной (последний, единственный фиолетовый), атрибута оттенка нет
+    await expect(shades.getByRole('radio')).toHaveCount(4)
     await expect(shades.getByRole('radio', { name: 'Светлая, оттенок 4' })).toHaveAttribute('aria-checked', 'true')
     await expect(html).not.toHaveAttribute('data-variant')
-    await shades.getByRole('radio', { name: 'Светлая, оттенок 5' }).click()
-    await expect(html).toHaveAttribute('data-variant', 'white')
+    await shades.getByRole('radio', { name: 'Светлая, оттенок 1' }).click()
+    await expect(html).toHaveAttribute('data-variant', 'cobalt')
     await expect(html).toHaveAttribute('data-theme', 'light')
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-    expect(bg).toBe('rgb(245, 247, 251)')
-    // тёмная: свои шесть, выбираем последний (чёрный)
+    expect(bg).toBe('rgb(242, 244, 247)')
+    // тёмная: свои четыре, основной — сине-чёрный; выбираем второй (чернила)
     await page.getByRole('radiogroup', { name: 'Тема' }).getByRole('radio', { name: 'Тёмная' }).click()
     await expect(html).not.toHaveAttribute('data-variant')
-    await shades.getByRole('radio', { name: 'Тёмная, оттенок 6' }).click()
-    await expect(html).toHaveAttribute('data-variant', 'black')
-    // после перезагрузки — сразу чёрная (public/theme-init.js, без вспышки)
+    await expect(shades.getByRole('radio')).toHaveCount(4)
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(14, 16, 22)')
+    await shades.getByRole('radio', { name: 'Тёмная, оттенок 2' }).click()
+    await expect(html).toHaveAttribute('data-variant', 'ink')
+    // после перезагрузки — сразу чернила (public/theme-init.js, без вспышки)
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await expect(html).toHaveAttribute('data-variant', 'black')
+    await expect(html).toHaveAttribute('data-variant', 'ink')
     await expect(html).not.toHaveAttribute('data-theme', 'light')
-    // обратно на светлую — её оттенок (белый) остался свой
+    // обратно на светлую — её оттенок (кобальт) остался свой
     await page.getByRole('radiogroup', { name: 'Тема' }).getByRole('radio', { name: 'Светлая' }).click()
-    await expect(html).toHaveAttribute('data-variant', 'white')
-    await expect(shades.getByRole('radio', { name: 'Светлая, оттенок 5' })).toHaveAttribute('aria-checked', 'true')
+    await expect(html).toHaveAttribute('data-variant', 'cobalt')
+    await expect(shades.getByRole('radio', { name: 'Светлая, оттенок 1' })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  test('убранный оттенок, выбранный раньше, — основной, а не пустая тема', async ({ page, db }) => {
+    await fakeSupabase(page, db)
+    await page.addInitScript(() => {
+      localStorage.setItem('cj-theme-v2', 'dark')
+      localStorage.setItem('cj-theme-dark', 'graphite')
+    })
+    await page.goto('settings#look')
+    await expect(page.getByRole('radiogroup', { name: 'Оттенок' }).getByRole('radio', { name: 'Тёмная, оттенок 4' })).toHaveAttribute('aria-checked', 'true')
+    await expect(page.locator('html')).not.toHaveAttribute('data-variant')
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(14, 16, 22)')
   })
 
   test('янтарь: свои плюс и минус, тёмный текст на кнопке; выбранная палитра плюса и минуса главнее оттенка', async ({ page, db }) => {
@@ -1069,7 +1083,7 @@ test('«Топ ошибок»: «Ср. убыток» и «Убытки» без
   await expect(page.locator('[data-bar="true"] i.bg-down.right-1\\/2').first()).toBeAttached()
 })
 
-test.describe('«Статистика»: сравнение с прошлым периодом, последние сделки, итог PnL по дням', () => {
+test.describe('«Статистика»: сравнение с прошлым периодом, последние сделки, цвета «PnL по дням»', () => {
   const at = (d: string) => new Date(`${d}T12:00:00Z`).toISOString()
   test.beforeEach(async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-11-12T12:00:00Z'))
@@ -1096,8 +1110,11 @@ test.describe('«Статистика»: сравнение с прошлым п
     await expect(kpi.locator('[data-delta]').nth(2)).toHaveText(/▲\s*было 0,75/)
     await expect(kpi.locator('[data-delta="up"]').first()).toHaveClass(/text-up/)
     await expect(kpi.locator('[data-delta="down"]').first()).toHaveClass(/text-down/)
-    // итог периода в шапке «PnL по дням»
-    await expect(page.locator('[data-shot="period-total"]')).toHaveText(/\+200,00\s\$/)
+    // «PnL по дням» (владелец 22.12.2026): суммы в шапке нет; плюс и минус — цвета палитры, как в календаре, а не цвет кнопок и серый
+    const daily = page.locator('section, div').filter({ has: page.getByRole('heading', { name: 'PnL по дням', exact: true }) }).last()
+    await expect(daily.getByText(/\+200,00/)).toHaveCount(0)
+    const fills = () => page.locator('.recharts-bar-rectangle path').evaluateAll((els) => els.map((e) => e.getAttribute('fill')))
+    await expect.poll(fills).toEqual(['var(--color-up)', 'var(--color-down)'])
   })
 
   test('нет сделок за прошлый период — сравнения нет', async ({ page, db }) => {
