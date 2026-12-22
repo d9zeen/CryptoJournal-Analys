@@ -19,7 +19,7 @@ import { Block, Line, ROWS } from './parts'
 export function SecurityBlock() {
   const t = useT()
   return (
-    <Block name="security" title={t.security.title}>
+    <Block name="security" className="xl:col-span-3" title={t.security.title}>
       <div className={ROWS}>
         <MfaBlock />
         <PasswordBlock />

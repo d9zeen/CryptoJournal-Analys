@@ -22,6 +22,8 @@ export type FakeDb = {
   /** названия сетапов / эмоций / тегов (по умолчанию — один «Пробой уровня») */
   listNames?: string[]
   /** админка: пользователь — админ; список пользователей; вызванные действия */
+  /** сетапы / ошибки / эмоции по таблицам (setups, mistake_tags, emotions); нет — из listNames; правки «Тегов» меняют их */
+  lists?: Record<string, { id: string; name: string; archived: boolean }[]>
   isAdmin?: boolean
   adminUsers?: Row[]
   adminRequests?: string[]
@@ -359,8 +361,20 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       })
     }
     if (['/rest/v1/setups', '/rest/v1/emotions', '/rest/v1/mistake_tags'].includes(path)) {
+      const kind = path.split('/').pop()!
       const names = db.listNames ?? ['Пробой уровня']
-      return json(names.map((name, i) => ({ id: i === 0 ? 's1' : `s${i + 1}`, user_id: UID, name, archived: false, sort_order: i, created_at: '' })))
+      const lists = (db.lists ??= {})
+      const rows = (lists[kind] ??= names.map((name, i) => ({ id: i === 0 ? 's1' : `s${i + 1}`, name, archived: false })))
+      const id = url.searchParams.get('id')?.replace('eq.', '')
+      if (method === 'POST') {
+        const row = { id: `${kind}-${rows.length + 1}`, name: String(body().name), archived: false }
+        rows.push(row)
+        return json(row, 201)
+      }
+      if (method === 'PATCH') Object.assign(rows.find((r) => r.id === id) ?? {}, body())
+      if (method === 'DELETE') lists[kind] = rows.filter((r) => r.id !== id)
+      if (method !== 'GET') return route.fulfill({ status: 204, body: '' })
+      return json(rows.map((r, i) => ({ ...r, user_id: UID, sort_order: i, created_at: '' })))
     }
     if (path === '/rest/v1/trades') {
       if (method === 'GET' || method === 'HEAD') {

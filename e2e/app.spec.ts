@@ -408,7 +408,7 @@ test.describe('настройки', () => {
 })
 
 test.describe('настройки: вкладки', () => {
-  test('на 390px «Оформление» не длиннее ~1,5 экрана', async ({ page, db }) => {
+  test('на 390px «Оформление» (вместе с тегами) не длиннее двух экранов', async ({ page, db }) => {
     db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
     await page.setViewportSize({ width: 390, height: 844 })
     await fakeSupabase(page, db)
@@ -417,7 +417,7 @@ test.describe('настройки: вкладки', () => {
       await expect(page.getByRole('tab', { selected: true })).toBeVisible()
       await page.waitForTimeout(200)
       const h = await page.evaluate(() => document.documentElement.scrollHeight)
-      expect(h, tab).toBeLessThanOrEqual(844 * 1.5)
+      expect(h, tab).toBeLessThanOrEqual(844 * 2)
     }
   })
 

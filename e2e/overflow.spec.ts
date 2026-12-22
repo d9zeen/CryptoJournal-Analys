@@ -59,12 +59,14 @@ test.describe('страница не шире окна', () => {
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto('settings#lists')
+      await page.reload() // тот же адрес с # — без перезагрузки, плашки прошлой ширины остались бы открыты
       await expect(page.locator('[data-lists]')).toBeVisible()
       await fits(page, `Списки ${width}`)
-      // редактор списка — тоже
-      const edit = page.getByRole('button', { name: /^Изменить/ })
-      while (await edit.count()) await edit.first().click() // нажатая становится «Готово»
-      await fits(page, `Списки, редактор ${width}`)
+      // плашка в правке и новая — тоже
+      for (const kind of ['setups', 'mistake_tags']) await page.locator(`[data-tag-chips="${kind}"] [data-tag="s1"]`).click()
+      await page.locator('[data-tag-chips="emotions"] [data-tag="new"]').click()
+      await expect(page.locator('[data-tag-edit]')).toHaveCount(3)
+      await fits(page, `Списки, правка ${width}`)
     }
   })
 

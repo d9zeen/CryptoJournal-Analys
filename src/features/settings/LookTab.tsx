@@ -1,4 +1,4 @@
-/** «Настройки → Оформление»: тема и оттенок, цвета плюса и минуса, язык, что показывать на экране. Всё, кроме палитры, — в этом браузере */
+/** «Настройки → Оформление»: цвета (тема, оттенок, плюс / минус), что на экране (язык, скрыть суммы, подсказка), теги во всю ширину. Тема, язык и «На экране» — в этом браузере, палитра и теги — в аккаунте */
 import { setLang, useLang, useT, type Lang } from '@/i18n'
 import { Segmented } from '@/components/ui/Segmented'
 import { Switch } from '@/components/ui/Switch'
@@ -8,6 +8,7 @@ import { setAmountsHidden, useAmountsHidden } from '@/lib/privacy'
 import { PaletteStrip } from '@/features/palette/PaletteStrip'
 import { setPlanNudgeOff, usePlanNudgeOff } from '@/features/plans/PlanNudge'
 import { ThemeVariants } from './ThemeVariants'
+import { TagsBlock } from './TagsBlock'
 import { Block, GRID, Line, ROWS } from './parts'
 
 export function LookTab() {
@@ -31,15 +32,14 @@ export function LookTab() {
           ]}
         />
         <ThemeVariants />
-      </Block>
-      <Block name="palette" title={a.paletteTitle}>
         <PaletteStrip />
-      </Block>
-      <Block name="lang" title={t.lang.label}>
-        <Segmented<Lang> size="lg" ariaLabel={t.lang.label} value={lang} onChange={setLang} options={LANGS.map((l) => ({ value: l, label: t.lang.names[l] }))} />
       </Block>
       <Block name="screen" title={a.screenTitle}>
         <div className={ROWS}>
+          <Line
+            title={t.lang.label}
+            action={<Segmented<Lang> ariaLabel={t.lang.label} value={lang} onChange={setLang} options={LANGS.map((l) => ({ value: l, label: t.lang.names[l] }))} />}
+          />
           <Line
             data-hide-amounts
             title={a.hideTitle}
@@ -54,6 +54,7 @@ export function LookTab() {
           />
         </div>
       </Block>
+      <TagsBlock className="xl:col-span-2" />
     </div>
   )
 }

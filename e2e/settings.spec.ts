@@ -1,21 +1,21 @@
 /**
- * Настройки (владелец 28.11.2026): четыре вкладки (21.12.2026), «Торговля» (0028, 0039), «Скрыть суммы», дневной лимит убытка.
+ * Настройки (владелец 28.11.2026): три вкладки (21–22.12.2026), «Торговля» (0028, 0039), «Скрыть суммы», дневной лимит убытка.
  */
 import { test, expect, fakeSupabase, makeTrade } from './fixtures'
 
-test('четыре вкладки: без адреса — «Торговля», клик и стрелки меняют адрес, старые адреса ведут на новые места', async ({ page, db }) => {
+test('три вкладки: без адреса — «Торговля», клик и стрелки меняют адрес, старые адреса ведут на новые места', async ({ page, db }) => {
   await fakeSupabase(page, db)
   await page.goto('settings')
   const tab = (name: string) => page.getByRole('tab', { name })
-  await expect(page.getByRole('tab')).toHaveText(['Торговля', 'Теги', 'Оформление', 'Аккаунт'])
+  await expect(page.getByRole('tab')).toHaveText(['Торговля', 'Оформление', 'Аккаунт'])
   await expect(tab('Торговля')).toHaveAttribute('aria-selected', 'true')
-  await tab('Теги').click()
-  await expect(page).toHaveURL(/\/settings#tags$/)
+  await tab('Оформление').click()
+  await expect(page).toHaveURL(/\/settings#look$/)
   await expect(page.locator('[data-tag-chips="setups"] li').first()).toBeVisible()
   await page.keyboard.press('ArrowRight')
-  await expect(page).toHaveURL(/\/settings#look$/)
-  await expect(tab('Оформление')).toBeFocused()
-  for (const [old, name] of [['overview', 'Торговля'], ['profile', 'Аккаунт'], ['security', 'Аккаунт'], ['data', 'Аккаунт'], ['plan', 'Аккаунт'], ['appearance', 'Оформление'], ['lists', 'Теги']]) {
+  await expect(page).toHaveURL(/\/settings#account$/)
+  await expect(tab('Аккаунт')).toBeFocused()
+  for (const [old, name] of [['overview', 'Торговля'], ['profile', 'Аккаунт'], ['security', 'Аккаунт'], ['data', 'Аккаунт'], ['plan', 'Аккаунт'], ['appearance', 'Оформление'], ['lists', 'Оформление'], ['tags', 'Оформление']]) {
     await page.goto(`settings#${old}`)
     await expect(tab(name), old).toHaveAttribute('aria-selected', 'true')
   }
@@ -37,6 +37,77 @@ test('аккаунт: тариф и лимит, «Тарифы и оплата»
   await page.getByLabel('Часовой пояс').selectOption('Europe/Berlin')
   await expect(page.getByText('Сохранено')).toBeVisible()
   expect(db.profilePatches?.at(-1)).toEqual({ timezone: 'Europe/Berlin' })
+})
+
+test('теги: добавить, переименовать, скрыть, вернуть, удалить — прямо в плашках', async ({ page, db }) => {
+  db.lists = { setups: [{ id: 'a', name: 'Пробой', archived: false }, { id: 'b', name: 'Ретест', archived: false }] }
+  await fakeSupabase(page, db)
+  await page.goto('settings#tags')
+  const row = page.locator('[data-tag-chips="setups"]')
+  const names = () => db.lists!.setups.map((x) => `${x.name}${x.archived ? ' (скрыт)' : ''}`)
+  // Enter добавляет и оставляет поле для следующего
+  await row.getByRole('button', { name: 'Добавить: Сетапы' }).click()
+  const add = row.getByLabel('Новое название: Сетапы')
+  await expect(add).toBeFocused()
+  await add.fill('Отбой')
+  await add.press('Enter')
+  await expect(row.locator('[data-tag]')).toHaveText(['Пробой', 'Ретест', 'Отбой'])
+  await expect(add).toHaveValue('')
+  await add.press('Escape')
+  await expect(row.locator('[data-tag="new"]')).toBeFocused()
+  // переименовать; Esc — без изменений
+  await row.getByRole('button', { name: 'Пробой, изменить' }).click()
+  await row.getByLabel('Переименовать').fill('Не то')
+  await page.keyboard.press('Escape')
+  await expect(row.locator('[data-tag="a"]')).toHaveText('Пробой')
+  await row.locator('[data-tag="a"]').click()
+  await row.getByLabel('Переименовать').fill('Пробой уровня')
+  await page.keyboard.press('Enter')
+  await expect(row.locator('[data-tag="a"]')).toHaveText('Пробой уровня')
+  // скрыть — уходит в конец, вернуть — на место
+  await row.locator('[data-tag="a"]').click()
+  await row.getByRole('button', { name: 'Скрыть' }).click()
+  await expect(row.getByRole('button', { name: 'Пробой уровня, скрыт, изменить' })).toBeVisible()
+  expect(names()).toContain('Пробой уровня (скрыт)')
+  await row.locator('[data-tag="a"]').click()
+  await row.getByRole('button', { name: 'Вернуть' }).click()
+  await expect(row.getByRole('button', { name: 'Пробой уровня, изменить' })).toBeVisible()
+  // удалить — только после подтверждения
+  await row.locator('[data-tag="b"]').click()
+  await row.getByRole('button', { name: 'Удалить' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Удалить' }).click()
+  await expect(row.locator('[data-tag="b"]')).toHaveCount(0)
+  expect(names()).toEqual(['Пробой уровня', 'Отбой'])
+})
+
+test('подписка: что предлагаем на каждом тарифе; «Купить» — сразу окно покупки с этим тарифом', async ({ page, db }) => {
+  await fakeSupabase(page, db)
+  const offers = page.locator('[data-offer]')
+  const month = new Date(Date.now() + 20 * 86_400_000).toISOString()
+  for (const [plan, until, trial, want] of [
+    ['free', null, false, ['pro:Купить', 'pro_plus:Купить']],
+    ['pro_plus', month, true, ['pro:Купить', 'pro_plus:Купить']],
+    ['pro', month, false, ['pro:Продлить', 'pro_plus:Купить']],
+    ['pro', null, false, ['pro_plus:Купить']],
+    ['pro_plus', month, false, ['pro_plus:Продлить']],
+    ['pro_plus', null, false, []],
+  ] as const) {
+    db.usage = { plan, trades_created: 3, trade_limit: plan === 'free' ? 50 : null }
+    db.planUntil = until
+    db.planTrial = trial
+    await page.goto('dashboard')
+    await page.goto('settings#account')
+    await expect(page.locator('[data-usage]')).toContainText('3')
+    await expect(offers, `${plan} ${until} ${trial}`).toHaveCount(want.length)
+    expect(await offers.evaluateAll((els) => els.map((e) => `${(e as HTMLElement).dataset.offer}:${e.querySelector('a')!.textContent}`))).toEqual(want)
+  }
+  db.usage = { plan: 'free', trades_created: 3, trade_limit: 50 }
+  await page.goto('dashboard')
+  await page.goto('settings#account')
+  await expect(page.locator('[data-offer="pro_plus"]')).toContainText('16,75 $')
+  await page.getByRole('link', { name: 'Купить Pro Plus' }).click()
+  const dlg = page.getByRole('dialog', { name: 'Оформление подписки' })
+  await expect(dlg).toContainText('Pro Plus')
 })
 
 test('торговля: риск в % от депозита, комиссии, биржа и плечо — сохраняются; «Отмена» возвращает', async ({ page, db }) => {
@@ -338,7 +409,7 @@ test('настройки: на 2560 каждая вкладка — на оди�
   await fakeSupabase(page, db)
   for (const [w, h] of [[2560, 1308], [390, 844], [360, 740]]) {
     await page.setViewportSize({ width: w, height: h })
-    for (const tab of ['trading', 'tags', 'look', 'account']) {
+    for (const tab of ['trading', 'look', 'account']) {
       await page.goto(`settings#${tab}`)
       await expect(page.locator('[data-settings-block]').first()).toBeVisible()
       const size = await page.evaluate(() => {

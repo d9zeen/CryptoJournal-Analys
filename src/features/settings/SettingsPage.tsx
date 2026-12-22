@@ -2,17 +2,16 @@ import { useRef, type KeyboardEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useT } from '@/i18n'
 import { TradingTab } from './TradingTab'
-import { TagsTab } from './TagsTab'
 import { LookTab } from './LookTab'
 import { AccountTab } from './AccountTab'
 import { SubscriptionPanel } from '@/features/plans/SubscriptionPanel'
 
 /** Вкладки настроек — порядок, ключи в адресе (/settings#look) и в словаре settings.tabs; без # — «Торговля» */
-export const SETTINGS_TABS = ['trading', 'tags', 'look', 'account'] as const
+export const SETTINGS_TABS = ['trading', 'look', 'account'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
-/** Старые адреса (до 21.12.2026 разделов было восемь) — ведут туда, где эти настройки теперь */
-const OLD: Record<string, SettingsTab> = { profile: 'account', security: 'account', data: 'account', appearance: 'look', lists: 'tags' }
+/** Старые адреса (до 21.12.2026 разделов было восемь, 22.12.2026 теги переехали в «Оформление») — ведут туда, где эти настройки теперь */
+const OLD: Record<string, SettingsTab> = { profile: 'account', security: 'account', data: 'account', appearance: 'look', lists: 'look', tags: 'look' }
 
 /** Какая вкладка открыта по адресу; #plan — тарифы и оплата, экран внутри «Аккаунта» (карточкам нужна вся ширина) */
 export function settingsView(hash: string): { tab: SettingsTab; plan: boolean } {
@@ -23,7 +22,7 @@ export function settingsView(hash: string): { tab: SettingsTab; plan: boolean } 
 }
 
 /**
- * Настройки (владелец 21.12.2026: «распасуй их… сделай пару вкладок аккуратных»): четыре вкладки капсулой по центру, как в «Разборе»,
+ * Настройки (владелец 21.12.2026: «распасуй их… сделай пару вкладок аккуратных»): три вкладки капсулой по центру, как в «Разборе»,
  * на каждой — до четырёх блоков в две колонки. От 2200px содержимое крупнее (settings-body в theme.css) — на большом мониторе не мельчит.
  */
 export function SettingsPage() {
@@ -48,7 +47,6 @@ export function SettingsPage() {
         ) : (
           <div className="settings-body">
             {tab === 'trading' && <TradingTab />}
-            {tab === 'tags' && <TagsTab />}
             {tab === 'look' && <LookTab />}
             {tab === 'account' && <AccountTab />}
           </div>

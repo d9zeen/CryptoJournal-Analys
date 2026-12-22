@@ -12,27 +12,32 @@ import { useConnections } from '@/features/connections/api'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { SelectField, TextField } from '@/components/ui/Field'
-import { formatDateShort } from '@/lib/format'
+import { formatDateShort, formatPlanPrice } from '@/lib/format'
 import { SUPPORT_EMAIL, supportUrl } from '@/lib/links'
-import { planInfo, planTerm } from '@/lib/plans'
+import { DEFAULT_MONTHS, MAIN_PLAN, periodMonthly, planInfo, PLANS, planTerm, type PlanInfo, type PlanTerm } from '@/lib/plans'
+import type { Plan } from '@/types/db'
 import { dbErrorMessage } from '@/lib/errors'
 import { SecurityBlock } from './AccountSecurity'
 import { useProfile, useUpdateProfile, useUsage } from './api'
 import { deleteAllTrades, deleteMyAccount, downloadNotesCsv, downloadTradesCsv } from './dataApi'
-import { Block, GRID, Line, ROWS, TWO } from './parts'
+import { Block, Line, ROWS } from './parts'
 
 const LINK_BUTTON =
   'inline-flex items-center justify-center rounded-lg border border-border bg-surface-2 px-4 py-2.5 text-sm font-semibold text-text transition-colors hover:border-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 
+const BUY_BUTTON =
+  'inline-flex items-center justify-center rounded-lg border border-transparent bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+
 export function AccountTab() {
   const { isGuest } = useAuth()
   return (
-    <div className={GRID}>
+    // сверху профиль (треть) и подписка с покупкой (две трети), ниже защита и данные пополам
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-6 xl:grid-cols-6">
       <ProfileBlock />
       <PlanBlock />
       {/* у гостя демо нет ни пароля, ни почты */}
       {!isGuest && <SecurityBlock />}
-      <DataBlock />
+      <DataBlock wide={isGuest} />
       <PhoneBlock />
     </div>
   )
@@ -63,8 +68,8 @@ function ProfileBlock() {
   }
 
   return (
-    <Block name="profile" title={s.profile}>
-      <div className={TWO}>
+    <Block name="profile" title={s.profile} className="xl:col-span-2">
+      <div className="flex flex-col gap-5">
         <TextField label={s.email} value={user?.email ?? ''} readOnly disabled hint={s.emailHint} />
         <SelectField label={s.timezone} hint={msg?.ok ? msg.text : s.timezoneHint} value={tz} disabled={!profile || update.isPending} onChange={(e) => void save(e.target.value)}>
           {(timezones.includes(tz) ? timezones : [tz, ...timezones]).map((z) => (
@@ -79,8 +84,46 @@ function ProfileBlock() {
   )
 }
 
+/** Что предложить у подписки: админу и Basic / пробному — оба тарифа, на Pro — продлить или перейти выше, на Pro Plus — только продлить; бессрочный продлевать нечего */
+function planOffers(plan: Plan, term: PlanTerm | null, admin: boolean): PlanInfo[] {
+  const paid = PLANS.filter((p) => p.price > 0)
+  if (admin || plan === 'free' || term?.kind === 'trial') return paid
+  return paid.filter((p) => (p.id === plan ? term !== null : plan === 'pro'))
+}
+
+/** Тариф с ценой и кнопкой — сразу в окно покупки (/settings?pay=…#plan) */
+function Offer({ plan, renew }: { plan: PlanInfo; renew: boolean }) {
+  const t = useT()
+  const a = t.settings.accountPlan
+  const main = plan.id === MAIN_PLAN
+  return (
+    // телефон — одной строкой (название и цена слева, кнопка справа), шире — плиткой с описанием
+    <div
+      data-offer={plan.id}
+      className={`flex min-w-0 items-center justify-between gap-3 rounded-lg border p-4 sm:flex-col sm:items-stretch sm:p-5 ${main ? 'border-primary bg-primary/5' : 'border-border'}`}
+    >
+      <div className="flex min-w-0 flex-col gap-1">
+        <h3 className="font-semibold">{t.plans.names[plan.id]}</h3>
+        <p className="flex flex-wrap items-baseline gap-x-1.5">
+          <span className="num text-xl font-semibold sm:text-2xl">{formatPlanPrice(periodMonthly(plan, DEFAULT_MONTHS))}</span>
+          <span className="text-sm text-muted">{a.perMonth}</span>
+        </p>
+        <p className="hidden text-sm text-pretty text-muted sm:block">{t.plans.cards.desc[plan.id]}</p>
+      </div>
+      <Link
+        to={{ search: `?pay=${plan.id}`, hash: '#plan' }}
+        aria-label={`${renew ? t.plans.cards.renew : t.plans.cards.buy} ${t.plans.names[plan.id]}`}
+        className={`shrink-0 ${main ? BUY_BUTTON : LINK_BUTTON}`}
+      >
+        {renew ? t.plans.cards.renew : t.plans.cards.buy}
+      </Link>
+    </div>
+  )
+}
+
 function PlanBlock() {
   const t = useT()
+  const { isGuest } = useAuth()
   const a = t.settings.accountPlan
   const { data: usage } = useUsage()
   const { data: profile } = useProfile()
@@ -91,9 +134,11 @@ function PlanBlock() {
   // Basic: 80 % лимита сделок — цветом предупреждения
   const near = usage?.trade_limit != null && usage.trades_created >= usage.trade_limit * 0.8
   const n = conns?.length ?? 0
+  const offers = isGuest || !usage ? [] : planOffers(usage.plan, term, Boolean(isAdmin))
   return (
     <Block
       name="plan"
+      className="xl:col-span-4"
       title={t.settings.planTitle}
       right={
         <Link to="#plan" className={LINK_BUTTON}>
@@ -101,29 +146,43 @@ function PlanBlock() {
         </Link>
       }
     >
-      <div>
-        <div className="font-display text-4xl font-semibold">{usage ? t.plans.names[usage.plan] : '…'}</div>
-        {term && (
-          <p className="mt-2 text-sm text-muted">
-            {term.kind === 'trial' ? fmt(a.trial, { days: plural(term.daysLeft, t.plans.daysN) }) : fmt(a.until, { date: formatDateShort(term.until) })}
-          </p>
+      <div className={offers.length ? 'grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-8' : 'contents'}>
+        <div className="flex flex-col gap-5">
+          <div>
+            <div className="font-display text-4xl font-semibold">{usage ? t.plans.names[usage.plan] : '…'}</div>
+            {term && (
+              <p className="mt-2 text-sm text-muted">
+                {term.kind === 'trial' ? fmt(a.trial, { days: plural(term.daysLeft, t.plans.daysN) }) : fmt(a.until, { date: formatDateShort(term.until) })}
+              </p>
+            )}
+          </div>
+          <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-sm">
+            <dt className="text-muted">{a.trades}</dt>
+            <dd data-usage data-warn={near || undefined} className={`text-right font-semibold ${near ? 'text-warning' : ''}`}>
+              {!usage ? '…' : usage.trade_limit === null ? fmt(a.unlimited, { n: usage.trades_created }) : fmt(a.of, { n: usage.trades_created, max: usage.trade_limit })}
+            </dd>
+            <dt className="text-muted">{a.exchanges}</dt>
+            <dd className="text-right font-semibold">{max ? fmt(a.of, { n, max }) : n}</dd>
+          </dl>
+        </div>
+        {offers.length > 0 && (
+          <div className="flex flex-col gap-3">
+            <div className={`grid flex-1 gap-3 ${offers.length > 1 ? 'sm:grid-cols-2' : ''}`}>
+              {offers.map((p) => (
+                <Offer key={p.id} plan={p} renew={p.id === usage?.plan && term?.kind === 'paid'} />
+              ))}
+            </div>
+            <p className="text-xs text-muted">{a.yearNote}</p>
+          </div>
         )}
       </div>
-      <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-sm">
-        <dt className="text-muted">{a.trades}</dt>
-        <dd data-usage data-warn={near || undefined} className={`text-right font-semibold ${near ? 'text-warning' : ''}`}>
-          {!usage ? '…' : usage.trade_limit === null ? fmt(a.unlimited, { n: usage.trades_created }) : fmt(a.of, { n: usage.trades_created, max: usage.trade_limit })}
-        </dd>
-        <dt className="text-muted">{a.exchanges}</dt>
-        <dd className="text-right font-semibold">{max ? fmt(a.of, { n, max }) : n}</dd>
-      </dl>
     </Block>
   )
 }
 
 type Msg = { ok: boolean; text: string } | null
 
-function DataBlock() {
+function DataBlock({ wide }: { wide: boolean }) {
   const t = useT()
   const d = t.settings.data
   const { isGuest } = useAuth()
@@ -143,7 +202,7 @@ function DataBlock() {
   }
 
   return (
-    <Block name="data" title={d.title}>
+    <Block name="data" title={d.title} className={wide ? 'xl:col-span-6' : 'xl:col-span-3'}>
       <div className={ROWS}>
         <Line
           title={d.exportTitle}

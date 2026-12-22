@@ -8,11 +8,11 @@ export const ROWS = 'flex flex-col divide-y divide-border [&>*]:py-5 [&>*:first-
 /** блоки вкладки: на широком экране — в две колонки */
 export const GRID = 'grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-6 xl:grid-cols-2'
 
-export function Block({ title, hint, right, name, children }: { title: string; hint?: ReactNode; right?: ReactNode; name: string; children: ReactNode }) {
+export function Block({ title, hint, right, name, className = '', children }: { title: string; hint?: ReactNode; right?: ReactNode; name: string; className?: string; children: ReactNode }) {
   return (
-    <section data-settings-block={name} className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-5 sm:gap-6 sm:p-8">
+    <section data-settings-block={name} className={`flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-5 sm:gap-6 sm:p-8 ${className}`}>
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0 flex-1 basis-40">
+        <div className="min-w-0 flex-1 basis-32">
           <h2 className="text-xl font-semibold">{title}</h2>
           {hint && <p className="mt-1 text-sm text-pretty text-muted">{hint}</p>}
         </div>
