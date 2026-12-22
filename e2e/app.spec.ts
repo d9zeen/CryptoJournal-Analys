@@ -354,6 +354,29 @@ test.describe('импорт', () => {
     expect(rows.map((r) => [r.symbol, r.side, r.exchange, r.market_type, r.pnl])).toEqual([['AAPL', 'long', 'trading212', 'spot', 23]])
   })
 
+  test('даты через косую без подсказки в файле (03/11/2026) — сайт спрашивает, день впереди или месяц', async ({ page, db }) => {
+    await fakeSupabase(page, db)
+    await page.goto('import')
+    const file = (day: string) => ({
+      name: 'dates.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(['Symbol,Side,Open time,Close time,Entry price,Exit price,Qty,Closed PnL', `BTCUSDT,Long,${day}/2026 10:00:00,${day}/2026 12:00:00,100,110,1,10`].join('\n')),
+    })
+    await page.locator('input[type=file]').setInputFiles(file('03/11'))
+    const order = page.getByLabel('Даты в файле')
+    await order.selectOption('true')
+    await expect(order.locator('option:checked')).toContainText('3 ноября')
+    await page.getByRole('button', { name: 'Импортировать 1' }).click()
+    await expect(page.getByText('Готово: импортировано сделок — 1.')).toBeVisible()
+    const rows = db.inserted.filter((x) => x.table === 'trades').flatMap((x) => x.body as Record<string, unknown>[])
+    expect(String(rows[0].exit_at)).toMatch(/^2026-11-03/)
+    // число больше 12 — всё понятно, вопроса нет
+    await page.goto('import')
+    await page.locator('input[type=file]').setInputFiles(file('25/11'))
+    await expect(page.getByText('Новых: 1')).toBeVisible()
+    await expect(order).toHaveCount(0)
+  })
+
   test('большой файл: при записи в базу — полоса прогресса «500 из 1 040 сделок» (по пачкам)', async ({ page, db }) => {
     db.usage = { plan: 'pro_plus', trades_created: 0, trade_limit: null }
     await fakeSupabase(page, db)

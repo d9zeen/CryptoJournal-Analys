@@ -18,14 +18,15 @@ const BASE_SELECT = '*, trade_mistakes(tag_id), trade_screenshots(id, trade_id, 
  */
 let groupTags = true
 const select = () => (groupTags ? `${BASE_SELECT}, trade_group_tags(tag_id)` : BASE_SELECT)
-const missingGroups = (e: { message?: string; code?: string } | null) => Boolean(e && groupTags && `${e.code} ${e.message}`.includes('trade_group_tags'))
+const missingGroups = (e: { message?: string; code?: string } | null) => Boolean(e && `${e.code} ${e.message}`.includes('trade_group_tags'))
 
 /** Запрос к сделкам; без таблицы своих групп — повтор без неё */
 async function withGroups<R extends { error: { message?: string; code?: string } | null }>(run: (sel: string) => PromiseLike<R>): Promise<R> {
+  // запросы уходят по нескольку сразу: смотрим, что просил именно этот, а не общий флаг — его мог уже переключить соседний
   const res = await run(select())
   if (!missingGroups(res.error)) return res
   groupTags = false
-  return run(select())
+  return run(BASE_SELECT)
 }
 
 /** Можно ли сохранять теги своих групп (таблица есть) */

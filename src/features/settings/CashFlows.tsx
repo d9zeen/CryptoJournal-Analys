@@ -4,7 +4,7 @@
  * и риск «% от депозита» считаются от денег на счёте на нужную дату. Дата — день в поясе профиля (с начала этого дня).
  * Живёт внутри формы «Торговли», поэтому своей <form> нет: Enter в полях добавляет запись, а не сохраняет настройки.
  */
-import { useState, type KeyboardEvent } from 'react'
+import { useRef, useState, type KeyboardEvent } from 'react'
 import { fmt, useT } from '@/i18n'
 import { Button } from '@/components/ui/Button'
 import { NumberField, TextField } from '@/components/ui/Field'
@@ -15,8 +15,7 @@ import { dbErrorMessage } from '@/lib/errors'
 import { formatDay, formatUsd } from '@/lib/format'
 import { zonedMidnight, zonedParts } from '@/lib/tz'
 import { useTimeZone } from '@/lib/useTimeZone'
-import { flowTotals } from '@/lib/calc/cashflow'
-import { FLOW_NOTE_MAX, useAddCashFlow, useCashFlows, useDeleteCashFlow } from './cashflowApi'
+import { FLOW_NOTE_MAX, useAddCashFlow, useCashFlows, useDeleteCashFlow, useFlowTotals } from './cashflowApi'
 
 /** сколько строк видно сразу; остальные — «Показать все» */
 const SHOWN = 4
@@ -37,14 +36,18 @@ export function CashFlows({ start }: { start: number | null }) {
   const [day, setDay] = useState(today)
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const totals = flowTotals(start, flows)
+  const totals = useFlowTotals(start)
+  // пока запись уходит в базу, второе нажатие Enter не должно добавить её ещё раз (isPending обновится только со следующей отрисовкой)
+  const saving = useRef(false)
   const list = all ? flows : flows.slice(0, SHOWN)
 
   async function save() {
+    if (saving.current) return
     setError(null)
     const n = parseDecimal(amount)
     if (n === null || !(n > 0) || n >= 1e12) return setError(s.errorAmount)
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today) return setError(s.errorDay)
+    saving.current = true
     try {
       await add.mutateAsync({ at: zonedMidnight(day, tz).toISOString(), amount: kind === 'in' ? n : -n, note })
       setAmount('')
@@ -52,6 +55,8 @@ export function CashFlows({ start }: { start: number | null }) {
       setOpen(false)
     } catch (e) {
       setError(dbErrorMessage(e, t))
+    } finally {
+      saving.current = false
     }
   }
   // Enter — добавить запись (иначе сработала бы общая форма «Торговли»)
@@ -67,7 +72,14 @@ export function CashFlows({ start }: { start: number | null }) {
         <div className="min-w-0 flex-1 basis-48">
           <h3 className="font-semibold">{s.title}</h3>
           <p data-capital className="mt-0.5 text-sm text-pretty text-muted">
-            {flows.length ? fmt(s.capital, { sum: formatUsd(totals.capital), plus: formatUsd(totals.deposits), minus: formatUsd(totals.withdrawals) }) : s.hint}
+            {flows.length
+              ? fmt(totals.fromProfit > 0.005 ? s.capitalProfit : s.capital, {
+                  sum: formatUsd(totals.capital),
+                  plus: formatUsd(totals.deposits),
+                  minus: formatUsd(totals.withdrawals),
+                  profit: formatUsd(totals.fromProfit),
+                })
+              : s.hint}
           </p>
         </div>
         {!open && (

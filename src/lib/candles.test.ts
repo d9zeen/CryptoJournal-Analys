@@ -53,6 +53,14 @@ describe('откуда свечи', () => {
     expect(candleSources('hyperliquid', 'XYZ-TSLAUSDC', 'linear')).toEqual([{ source: 'hyperliquid', symbol: 'xyz:TSLA' }])
     expect(candleSources('polymarket', 'X', 'prediction')).toEqual([])
   })
+  it('kPEPE у Hyperliquid (в дневнике KPEPEUSDC): своё имя у биржи, запасные — 1000PEPE; KAVA не трогаем', () => {
+    expect(candleSources('hyperliquid', 'KPEPEUSDC', 'linear')).toEqual([
+      { source: 'hyperliquid', symbol: 'kPEPE' },
+      { source: 'binance', symbol: '1000PEPEUSDT' },
+      { source: 'bybit', symbol: '1000PEPEUSDT' },
+    ])
+    expect(candleSources('hyperliquid', 'KAVAUSDC', 'linear')[0]).toEqual({ source: 'hyperliquid', symbol: 'KAVA' })
+  })
   it('инверсные — без Binance; мусорный код пары — никуда', () => {
     expect(candleSources('bybit', 'BTCUSD', 'inverse').map((s) => s.source)).toEqual(['bybit', 'okx'])
     expect(candleSources('manual', 'BTC USDT?', 'linear')).toEqual([])

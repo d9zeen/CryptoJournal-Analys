@@ -142,6 +142,9 @@ export function feeCoinOf(feeCell: string | undefined, coinCell: string | undefi
   return m ? m[1].toUpperCase() : null
 }
 
+/** Комиссия — самой монетой пары (BTC у BTCUSDT)? */
+export const isBaseCoin = (coin: string | null, symbol: string) => Boolean(coin) && !USD_COINS.has(coin!) && symbol.startsWith(coin!)
+
 /**
  * Комиссия → USD. Валюта-доллар — как есть; базовая монета пары (BTC у BTCUSDT, BTC у BTCUSD) — × цену;
  * посторонняя монета (BNB и т.п.) — перевести нельзя: null.
@@ -150,6 +153,6 @@ export function feeToUsd(amount: number, coin: string | null, symbol: string, pr
   const a = Math.abs(amount)
   if (!coin) return market === 'inverse' ? a * price : a
   if (USD_COINS.has(coin)) return a
-  if (symbol.startsWith(coin)) return a * price
+  if (isBaseCoin(coin, symbol)) return a * price
   return null
 }

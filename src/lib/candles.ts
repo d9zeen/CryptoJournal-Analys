@@ -9,6 +9,7 @@
  * Нет свечей у первой (монеты нет на бирже, старше хранимой истории) — пробуем следующую.
  */
 import { splitPair } from '@/lib/portfolio/fills'
+import { K_COINS } from '@/lib/coin'
 import type { MarketType } from '@/lib/calc/trade'
 
 export type Candle = { t: number; o: number; h: number; l: number; c: number }
@@ -59,9 +60,12 @@ export function candleSources(exchange: string, symbol: string, market: MarketTy
     // HL: «BTCUSDC», биржи-строители — «XYZ-TSLAUSDC» (в базе «:» заменено на «-»)
     const raw = symbol.toUpperCase().replace(/USDC$/, '')
     const dash = raw.indexOf('-')
-    const coin = dash > 0 ? `${raw.slice(0, dash).toLowerCase()}:${raw.slice(dash + 1)}` : raw
+    // kPEPE и подобные (×1000): у Hyperliquid — со строчной k, у Binance и Bybit — 1000PEPE (цена та же, за 1000 монет)
+    const k = K_COINS.test(raw)
+    const coin = dash > 0 ? `${raw.slice(0, dash).toLowerCase()}:${raw.slice(dash + 1)}` : k ? `k${raw.slice(1)}` : raw
+    const cex = `${k ? `1000${raw.slice(1)}` : raw}USDT`
     const out: { source: CandleSource; symbol: string }[] = [{ source: 'hyperliquid', symbol: coin }]
-    if (dash < 0 && /^[A-Z0-9]{1,20}$/.test(raw)) out.push({ source: 'binance', symbol: `${raw}USDT` }, { source: 'bybit', symbol: `${raw}USDT` })
+    if (dash < 0 && /^[A-Z0-9]{1,20}$/.test(raw)) out.push({ source: 'binance', symbol: cex }, { source: 'bybit', symbol: cex })
     return out
   }
   if (!/^[A-Z0-9]{2,30}$/.test(s)) return []

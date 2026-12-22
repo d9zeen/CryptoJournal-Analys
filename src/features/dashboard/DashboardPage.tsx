@@ -5,8 +5,8 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { fmt, useT } from '@/i18n'
 import { useTrades } from '@/features/trades/api'
 import { useProfile } from '@/features/settings/api'
-import { useFlows } from '@/features/settings/cashflowApi'
-import { capitalFn } from '@/lib/calc/cashflow'
+import { useEarned, useFlows } from '@/features/settings/cashflowApi'
+import { hasCapital } from '@/lib/calc/cashflow'
 import { PeriodFilter } from '@/components/PeriodFilter'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -50,15 +50,20 @@ export function DashboardPage() {
   if (!isPlaceholderData && !isLoading) shownKey.current = periodKey
   const { data: profile } = useProfile()
   const flows = useFlows()
+  const deposit = profile?.starting_balance
+  // от чего считать %: депозит или пополнения; заработанное до периода — чтобы просадка месяца была от денег на счёте, а не от одного депозита
+  const capital = hasCapital(deposit, flows)
+  const { data: before } = useEarned(range.from, capital && range.from !== null)
+  const earned = range.from === null ? 0 : (before ?? null)
 
   const stats = useMemo(() => {
     const all: StatTrade[] = (trades ?? []).map((tr) => ({ ...tr, tagIds: tr.trade_mistakes.map((m) => m.tag_id) }))
     const closed = closedTrades(all)
-    const curve = equityCurve(closed)
+    const curve = equityCurve(closed, deposit, flows, earned ?? 0)
     return {
       openCount: all.filter((tr) => tr.exit_at === null).length,
       closed,
-      summary: summarize(closed, profile?.starting_balance, flows),
+      summary: summarize(closed, deposit, flows, earned),
       curve,
       // для графиков — не больше нескольких сотен точек: иначе браузер тормозит на тысячах сделок
       equity: downsampleEquity(curve),
@@ -66,11 +71,8 @@ export function DashboardPage() {
       rwl: rWinLoss(closed),
       days: pnlByDay(closed, tz),
     }
-  }, [trades, profile?.starting_balance, flows, tz])
+  }, [trades, deposit, flows, earned, tz])
 
-  // капитал на момент: стартовый депозит + пополнения − выводы (0040); % к депозиту — от капитала на конец периода
-  const capital = useMemo(() => capitalFn(profile?.starting_balance, flows), [profile?.starting_balance, flows])
-  const balance = capital ? capital(stats.closed[stats.closed.length - 1]?.exit_at ?? null) : null
   const ch = t.dashboard.charts
   const [eqUnitRaw, setEqUnit] = useState<EquityUnit>('usd')
   const eqUnit: EquityUnit = capital ? eqUnitRaw : 'usd' // % без депозита не посчитать
@@ -87,9 +89,9 @@ export function DashboardPage() {
   const deltas = useMemo(() => {
     if (!prev || !prevTrades || prevPlaceholder) return null
     const pc = closedTrades(prevTrades.map((tr) => ({ ...tr, tagIds: [] })))
-    const ps = summarize(pc, profile?.starting_balance, flows)
+    const ps = summarize(pc)
     return compareKpis(kpiSnapshot(stats.summary, score.dayWinrate), kpiSnapshot(ps, traderScore(ps, pnlByDay(pc, tz)).dayWinrate))
-  }, [prev, prevTrades, prevPlaceholder, stats.summary, score.dayWinrate, profile?.starting_balance, flows, tz])
+  }, [prev, prevTrades, prevPlaceholder, stats.summary, score.dayWinrate, tz])
   const kv = t.dashboard.kpi.vs
   const vs = !prev ? '' : prev.vs === 'month' ? kv.month[prev.month] : prev.vs === 'week' ? kv.week : kv.custom
   const bars = useMemo(() => pnlBars(stats.days), [stats.days])
@@ -135,7 +137,6 @@ export function DashboardPage() {
           <KpiRow
             summary={s}
             score={score}
-            startingBalance={balance}
             equity={stats.equity}
             rollKey={shownKey.current}
             days={stats.days}
@@ -151,11 +152,11 @@ export function DashboardPage() {
                 <div>
                   <h2 className="font-semibold">{ch.equity}</h2>
                   <p className="mt-0.5 text-xs text-muted">
-                    {eqUnit === 'pct' && balance ? fmt(ch.equityHintPct, { b: formatUsd(balance) }) : ch.equityHintUsd}
+                    {eqUnit === 'usd' ? ch.equityHintUsd : flows.length ? ch.equityHintPctFlows : fmt(ch.equityHintPct, { b: formatUsd(deposit) })}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  {balance && (
+                  {capital && (
                     <Segmented<EquityUnit>
                       value={eqUnit}
                       onChange={setEqUnit}
@@ -175,7 +176,6 @@ export function DashboardPage() {
                   <EquityChart
                     points={stats.equity}
                     unit={eqUnit}
-                    balance={capital}
                     flows={flows}
                     height={wide ? 420 : 260}
                     drawKey={`${shownKey.current}|${eqUnit}`}
@@ -199,7 +199,7 @@ export function DashboardPage() {
             <DailyPnlChart days={bars.bars} unit={bars.unit} height={wide ? 300 : 220} highlight={highlight} />
           </ChartCard>
 
-          <EquityTableDialog open={tableOpen} onClose={() => setTableOpen(false)} curve={stats.curve} unit={eqUnit} balance={capital} />
+          <EquityTableDialog open={tableOpen} onClose={() => setTableOpen(false)} curve={stats.curve} unit={eqUnit} />
         </>
       )}
     </div>

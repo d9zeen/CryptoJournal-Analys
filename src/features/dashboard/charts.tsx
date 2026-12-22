@@ -7,7 +7,7 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ReferenceDot, Refe
 import { fmt, useT } from '@/i18n'
 import { formatDateTime, formatDay, formatDayShort, formatPercent, formatPnl, formatUsdShort, pnlClass } from '@/lib/format'
 import { useMediaQuery } from '@/lib/useMediaQuery'
-import { dateStyle, formatUnit, inUnit, shortDate, withTime, type CapitalFn, type EquityUnit, type TimedPoint } from './equityTime'
+import { dateStyle, formatUnit, shortDate, totalIn, tradeIn, withTime, type EquityUnit, type TimedPoint } from './equityTime'
 import type { CashFlow } from '@/lib/calc/cashflow'
 import type { BarUnit, DayPnl, EquityPoint } from '@/lib/calc/stats'
 import { axisWidth, niceAxis, textWidth } from '@/lib/calc/axis'
@@ -55,7 +55,6 @@ type EqRow = TimedPoint & { v: number; trade: number; fromPeak: number; i: numbe
 export function EquityChart({
   points,
   unit,
-  balance,
   flows = [],
   height = HEIGHT + 40,
   drawKey,
@@ -63,8 +62,6 @@ export function EquityChart({
 }: {
   points: EquityPoint[]
   unit: EquityUnit
-  /** депозит или капитал на момент (с пополнениями и выводами, 0040) — для % */
-  balance: number | CapitalFn | null
   /** пополнения и выводы — отметки на кривой (тонкая линия с суммой) */
   flows?: readonly CashFlow[]
   height?: number
@@ -85,11 +82,11 @@ export function EquityChart({
   const data = useMemo<EqRow[]>(() => {
     let peak = -Infinity
     return withTime(points).map((p, i) => {
-      const v = inUnit(p.cum, unit, balance, p.at)
+      const v = totalIn(p, unit)
       peak = Math.max(peak, v)
-      return { ...p, i, v, trade: inUnit(p.pnl, unit, balance, p.at), fromPeak: v - peak }
+      return { ...p, i, v, trade: tradeIn(p, unit), fromPeak: v - peak }
     })
-  }, [points, unit, balance])
+  }, [points, unit])
   // пополнение / вывод — между сделками, когда деньги пришли (ось X — по сделкам); до первой сделки периода и после последней — не рисуем
   const flowMarks = useMemo(() => {
     if (data.length < 2) return []

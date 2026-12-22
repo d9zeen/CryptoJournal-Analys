@@ -3,7 +3,7 @@ import { parseCsv, type CsvTable } from './csv'
 import { autoMap, type ColumnMapping } from './mapping'
 import { FUZZY, bareSide, fillSign } from './fields'
 import type { ImportedTrade, ImportMode, ImportParser, MarketChoice, ParsedRow, SideFallback } from './types'
-import { offsetFromHeader, parseNumberCell } from './values'
+import { offsetFromHeader, parseNumberCell, slashDateOrder, type SlashDates } from './values'
 
 export type Prepared = {
   table: CsvTable
@@ -12,6 +12,8 @@ export type Prepared = {
   utcOffsetMinutes: number
   /** пояс найден в заголовке файла (иначе — предположили UTC) */
   offsetDetected: boolean
+  /** даты вида 03/11/2026: что первым, день или месяц (null — таких дат в файле нет) */
+  slashDates: SlashDates | null
   missing: string[]
   /** вид выгрузки: закрытые позиции или история исполнений */
   mode: ImportMode | null
@@ -24,7 +26,7 @@ export type Prepared = {
 export function prepareImport(
   source: string | CsvTable,
   parser: ImportParser,
-  overrides: { mapping?: ColumnMapping<string>; utcOffsetMinutes?: number; market?: MarketChoice } = {},
+  overrides: { mapping?: ColumnMapping<string>; utcOffsetMinutes?: number; dayFirst?: boolean; market?: MarketChoice } = {},
 ): Prepared {
   const table = typeof source === 'string' ? parseCsv(source) : source
   const auto = !overrides.mapping
@@ -39,7 +41,11 @@ export function prepareImport(
   const utcOffsetMinutes = overrides.utcOffsetMinutes ?? fromHeader ?? 0
   const missing = parser.missing(mapping)
   const mode = parser.mode(mapping)
-  const base = { utcOffsetMinutes, market: overrides.market ?? 'auto' } as const
+  const timeCells = (i: number) => (i >= 0 ? table.rows.map((r) => r[i]) : [])
+  // порядок строк в файле — по времени закрытия; время входа — только если его там нет
+  const slashDates = slashDateOrder(timeCells(timeCol)) ?? slashDateOrder(timeCells(mapping.openTime ?? -1))
+  const dayFirst = overrides.dayFirst ?? slashDates?.dayFirst
+  const base = { utcOffsetMinutes, dayFirst, market: overrides.market ?? 'auto' } as const
   let rows = missing.length ? [] : parser.parse(table, mapping, base)
   let sideFallback: Prepared['sideFallback'] = null
   // История исполнений, где направление — просто «Long» / «Short»: пробуем понять его как покупку / продажу
@@ -76,7 +82,7 @@ export function prepareImport(
       }
     }
   }
-  return { table, mapping, utcOffsetMinutes, offsetDetected: fromHeader !== null, missing, mode, rows, sideFallback }
+  return { table, mapping, utcOffsetMinutes, offsetDetected: fromHeader !== null, slashDates, missing, mode, rows, sideFallback }
 }
 
 /**

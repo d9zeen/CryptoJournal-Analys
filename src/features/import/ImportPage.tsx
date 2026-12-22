@@ -12,7 +12,8 @@ import { Alert } from '@/components/ui/Alert'
 import { SelectField } from '@/components/ui/Field'
 import { exchangeName } from '@/lib/exchanges'
 import { dbErrorMessage } from '@/lib/errors'
-import { formatDateTime, formatNumber, formatPnl, formatUsd, pnlClass } from '@/lib/format'
+import { intlLocale } from '@/lib/locale'
+import { dtf, formatDateTime, formatNumber, formatPnl, formatUsd, pnlClass } from '@/lib/format'
 import { IMPORT_PARSERS, parserFor } from '@/lib/import/registry'
 import { planImport, prepareImport, type RowStatus } from '@/lib/import/plan'
 import type { ColumnMapping } from '@/lib/import/mapping'
@@ -55,6 +56,8 @@ export function ImportPage() {
   const [fileError, setFileError] = useState<string | null>(null)
   const [mappingOverride, setMappingOverride] = useState<ColumnMapping<string> | null>(null)
   const [offsetOverride, setOffsetOverride] = useState<number | null>(null)
+  /** даты вида 03/11/2026: день или месяц первым — если по файлу точно не понять, выбирает человек */
+  const [dayFirst, setDayFirst] = useState<boolean | null>(null)
   const [market, setMarket] = useState<MarketChoice>('auto')
   const [showMapping, setShowMapping] = useState(false)
   const [result, setResult] = useState<RunImportResult | null>(null)
@@ -83,8 +86,8 @@ export function ImportPage() {
   const run = useRunImport()
 
   const prepared = useMemo(
-    () => (table ? prepareImport(table, parser, { mapping: mappingOverride ?? undefined, utcOffsetMinutes: offsetOverride ?? undefined, market }) : null),
-    [table, parser, mappingOverride, offsetOverride, market],
+    () => (table ? prepareImport(table, parser, { mapping: mappingOverride ?? undefined, utcOffsetMinutes: offsetOverride ?? undefined, dayFirst: dayFirst ?? undefined, market }) : null),
+    [table, parser, mappingOverride, offsetOverride, dayFirst, market],
   )
 
   const ids = useMemo(() => prepared?.rows.flatMap((r) => (r.trade ? [r.trade.external_id] : [])) ?? [], [prepared])
@@ -99,6 +102,14 @@ export function ImportPage() {
       return found
     },
   })
+
+  // по файлу точно не понять, где день, а где месяц, — показываем выбор с примером из файла
+  const slash = prepared?.slashDates && !prepared.slashDates.sure ? prepared.slashDates : null
+  const slashDay = (first: boolean) => {
+    const [a, b, y] = (slash?.sample ?? '').split('/').map(Number)
+    const date = new Date(Date.UTC(y, (first ? b : a) - 1, first ? a : b))
+    return `${slash?.sample} — ${dtf(intlLocale(), { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(date)}`
+  }
 
   const remaining = usage && usage.trade_limit !== null ? Math.max(0, usage.trade_limit - usage.trades_created) : null
   // если в файле нет ни одной годной строки — проверять дубли не нужно
@@ -128,6 +139,7 @@ export function ImportPage() {
     setFileError(null)
     setMappingOverride(null)
     setOffsetOverride(null)
+    setDayFirst(null)
     const preset = presetExchange.current
     presetExchange.current = null
     if (f.size > MAX_BYTES) {
@@ -284,7 +296,7 @@ export function ImportPage() {
       {fileError && <Alert tone="error">{fileError}</Alert>}
 
       {file && (
-        <div className="grid grid-cols-2 gap-3 sm:max-w-xl">
+        <div className={`grid grid-cols-2 gap-3 ${slash ? 'sm:max-w-4xl sm:grid-cols-3' : 'sm:max-w-xl'}`}>
           <SelectField
             label={t.import.exchange}
             value={exchangeChoice}
@@ -306,6 +318,19 @@ export function ImportPage() {
             <option value="inverse">{t.market.inverse}</option>
             <option value="spot">{t.market.spot}</option>
           </SelectField>
+          {slash && (
+            <SelectField
+              data-date-order
+              wrapClassName="col-span-2 sm:col-span-1"
+              label={t.import.dateOrder}
+              hint={t.import.dateOrderHint}
+              value={String(dayFirst ?? slash.dayFirst)}
+              onChange={(e) => setDayFirst(e.target.value === 'true')}
+            >
+              <option value="true">{slashDay(true)}</option>
+              <option value="false">{slashDay(false)}</option>
+            </SelectField>
+          )}
         </div>
       )}
 

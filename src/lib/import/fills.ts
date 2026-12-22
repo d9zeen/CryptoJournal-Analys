@@ -9,7 +9,7 @@
  */
 import { grossPnl, round, type MarketType, type Side } from '@/lib/calc/trade'
 import { parseDateCell, parseNumberCell, stableHash } from './values'
-import { bareSide, feeCoinOf, feeToUsd, fillSign, isNonTradeRow, marketOf, normalizeSymbol, type ImportField } from './fields'
+import { bareSide, feeCoinOf, feeToUsd, fillSign, isBaseCoin, isNonTradeRow, marketOf, normalizeSymbol, type ImportField } from './fields'
 import type { CsvTable } from './csv'
 import type { ColumnMapping } from './mapping'
 import type { ImportedTrade, ParsedRow, ParseOptions, RowError, RowWarning } from './types'
@@ -25,7 +25,11 @@ type Fill = {
   at: string
   fee: number // уже в $
   feeUnknown: boolean
+  /** спот: комиссия покупки удержана самой монетой — на счёт пришло меньше купленного (в монетах) */
+  feeCoins: number
   pnl: number | null // реализованный PnL из файла (в $)
+  /** в файле прямо написано «закрытие» («Close Long», 平多) */
+  closing: boolean
   /** sideFallback 'positionSide': сторона позиции (+1 лонг / −1 шорт) — открытие это или закрытие, решаем при сборке */
   posDir: 1 | -1 | null
   key: string // id исполнения / ордера — для стабильного id сделки
@@ -36,6 +40,8 @@ type Position = {
   market: MarketType
   sign: 1 | -1
   open: number // открытый объём
+  /** себестоимость открытого объёма (средняя цена входа × объём) — сверить PnL закрытия с тем, что видно в файле */
+  openCost: number
   entryQty: number
   entryNotional: number // Σ q·p
   entryCoins: number // Σ q/p — для inverse
@@ -56,6 +62,12 @@ type Position = {
 }
 
 const EPS = 1e-9
+
+/**
+ * Спот: хвост, который не продать, — комиссия монетой и округление до шага биржи (0,001 BTC − 0,1 % = 0,000999, продаётся 0,00099).
+ * Такая покупка — уже закрытая сделка: не больше 0,2 % купленного или дешевле 5 $ (минимальный ордер бирж) и не больше 5 %.
+ */
+const isDust = (left: number, total: number, price: number) => left <= total * 0.002 || (left * price < 5 && left <= total * 0.05)
 
 /**
  * Long / Short без PnL и без «открытие / закрытие»: какие исполнения закрывают позицию?
@@ -110,7 +122,12 @@ function guessCloses(fills: Fill[], keyOf: (f: Fill) => string): Set<Fill> {
   return closes
 }
 
-export function parseFills(table: CsvTable, mapping: ColumnMapping<string>, { utcOffsetMinutes, market: marketChoice, sideFallback }: ParseOptions, exchange: string): ParsedRow[] {
+export function parseFills(
+  table: CsvTable,
+  mapping: ColumnMapping<string>,
+  { utcOffsetMinutes, dayFirst, market: marketChoice, sideFallback }: ParseOptions,
+  exchange: string,
+): ParsedRow[] {
   const has = (f: ImportField) => mapping[f] >= 0
   const out: ParsedRow[] = []
   const fills: Fill[] = []
@@ -129,7 +146,7 @@ export function parseFills(table: CsvTable, mapping: ColumnMapping<string>, { ut
     if (!symbol) return fail('symbol')
     // строка фандинга (Bybit UTA: Filled Type = Funding) — не сделка: её сумму добавим к фандингу открытой позиции
     if (/fund|фандинг|资金/i.test(cell('rowType') ?? '')) {
-      const at = parseDateCell(cell('closeTime'), utcOffsetMinutes)
+      const at = parseDateCell(cell('closeTime'), utcOffsetMinutes, dayFirst)
       const amount = n('fee') ?? n('funding')
       if (at && amount !== null) fundings.push({ line, symbol, at, amount: -amount }) // комиссия фандинга «+» — заплатили
       return
@@ -155,20 +172,25 @@ export function parseFills(table: CsvTable, mapping: ColumnMapping<string>, { ut
     }
     const qty = Math.abs(qtyRaw ?? (value !== null ? (market === 'inverse' ? value : value / price) : 0))
     if (!(qty > 0)) return fail('size')
-    const at = parseDateCell(cell('closeTime'), utcOffsetMinutes)
+    const at = parseDateCell(cell('closeTime'), utcOffsetMinutes, dayFirst)
     if (!at) return fail('time')
 
     let fee = 0
     let feeUnknown = false
+    let feeCoins = 0
     if (has('fee')) {
-      const usd = feeToUsd(n('fee') ?? 0, feeCoinOf(cell('fee'), cell('feeCoin')), symbol, price, market)
+      const amount = Math.abs(n('fee') ?? 0)
+      const coin = feeCoinOf(cell('fee'), cell('feeCoin'))
+      const usd = feeToUsd(amount, coin, symbol, price, market)
       if (usd === null) feeUnknown = true
       else fee = usd
+      if (market === 'spot' && sign === 1 && isBaseCoin(coin, symbol) && amount < qty * 0.05) feeCoins = amount
     }
     const pnlRaw = n('pnl')
     const pnl = pnlRaw === null ? null : market === 'inverse' ? pnlRaw * price : pnlRaw
     const key = (cell('orderId') ?? '').trim() || `${price}|${qty}`
-    fills.push({ line, symbol, market, sign, qty, price, at, fee, feeUnknown, pnl, posDir, key })
+    const closing = /clos|закр|平/i.test(`${cell('side') ?? ''} ${cell('sideHint') ?? ''}`)
+    fills.push({ line, symbol, market, sign, qty, price, at, fee, feeUnknown, feeCoins, pnl, closing, posDir, key })
   })
 
   // 2. Собираем позиции: по времени, при равном времени — по порядку строк
@@ -186,7 +208,8 @@ export function parseFills(table: CsvTable, mapping: ColumnMapping<string>, { ut
     symbol: f.symbol,
     market: f.market,
     sign: f.sign,
-    open: qty,
+    open: qty - f.feeCoins,
+    openCost: (qty - f.feeCoins) * f.price,
     entryQty: qty,
     entryNotional: qty * f.price,
     entryCoins: qty / f.price,
@@ -267,10 +290,25 @@ export function parseFills(table: CsvTable, mapping: ColumnMapping<string>, { ut
     }
   }
 
+  // Встречное исполнение больше позиции из файла: разворот — или закрылась позиция, набранная ещё до начала файла?
+  // PnL биржи — только по закрытой части: у разворота он сходится со средней ценой входа из файла, у старой позиции — нет.
+  const closesOlder = (f: Fill, p: Position): boolean => {
+    if (f.closing) return true
+    if (!realized(f) || f.market !== 'linear') return false
+    const expected = p.sign * (f.price * p.open - p.openCost)
+    return Math.abs(f.pnl! - expected) > p.fee + f.fee + 0.005 * f.price * p.open
+  }
+
   for (const f of fills) {
     applyFunding(f.at)
     const k = posKey(f)
-    const p = open.get(k)
+    let p = open.get(k)
+    // спот: осталась непродаваемая «пыль», а дальше — новая покупка: прошлая сделка уже закрыта
+    if (p && p.market === 'spot' && p.exitQty > 0 && f.sign === p.sign && isDust(p.open, p.entryQty, f.price)) {
+      emit(p)
+      open.delete(k)
+      p = undefined
+    }
     if (f.posDir) {
       const closing = isClose(f, p)
       if (!p && byPnl && realized(f)) {
@@ -283,6 +321,11 @@ export function parseFills(table: CsvTable, mapping: ColumnMapping<string>, { ut
       if (closing && p && f.qty > p.open) f.qty = p.open // закрытие не разворачивает позицию: другая сторона — отдельная позиция
     }
     if (!p) {
+      // файл начинается посреди позиции: закрытие (по тексту или по PnL исполнения) — не вход в обратную сторону
+      if (!f.posDir && f.market !== 'spot' && (f.closing || realized(f))) {
+        out.push({ line: f.line, trade: null, error: 'closeNoOpen', warnings: [] })
+        continue
+      }
       if (f.market === 'spot' && f.sign === -1) {
         out.push({ line: f.line, trade: null, error: 'spotNoBuy', warnings: [] })
         continue
@@ -295,7 +338,8 @@ export function parseFills(table: CsvTable, mapping: ColumnMapping<string>, { ut
     p.feeUnknown ||= f.feeUnknown
     if (f.sign === p.sign) {
       // доливка
-      p.open += f.qty
+      p.open += f.qty - f.feeCoins
+      p.openCost += (f.qty - f.feeCoins) * f.price
       p.entryQty += f.qty
       p.entryNotional += f.qty * f.price
       p.entryCoins += f.qty / f.price
@@ -304,14 +348,17 @@ export function parseFills(table: CsvTable, mapping: ColumnMapping<string>, { ut
     }
     // закрытие (частичное, полное или с разворотом)
     const close = Math.min(f.qty, p.open)
-    const part = close / f.qty
+    // спот: продали чуть больше, чем числится (хвост прошлых покупок), — это та же продажа целиком
+    const part = f.market === 'spot' && isDust(f.qty - close, f.qty, f.price) ? 1 : close / f.qty
+    const older = !f.posDir && f.market !== 'spot' && f.qty - close > EPS * f.qty && closesOlder(f, p)
+    p.openCost *= 1 - close / p.open
     p.open -= close
     p.exitQty += close
     p.exitNotional += close * f.price
     p.exitCoins += close / f.price
     p.fee += f.fee * part
     if (f.pnl !== null) {
-      p.pnl += f.pnl
+      p.pnl += older ? f.pnl * part : f.pnl
       p.pnlSeen = true
     }
     p.exitAt = f.at
@@ -320,7 +367,9 @@ export function parseFills(table: CsvTable, mapping: ColumnMapping<string>, { ut
       open.delete(k)
       const rest = f.qty - close
       if (rest > EPS * f.qty) {
-        if (f.market === 'spot') out.push({ line: f.line, trade: null, error: 'spotNoBuy', warnings: [] })
+        if (f.market === 'spot') {
+          if (part < 1) out.push({ line: f.line, trade: null, error: 'spotNoBuy', warnings: [] })
+        } else if (older) out.push({ line: f.line, trade: null, error: 'closeNoOpen', warnings: [] })
         else open.set(k, start(f, rest, f.fee * (1 - part)))
       }
     }
@@ -328,8 +377,10 @@ export function parseFills(table: CsvTable, mapping: ColumnMapping<string>, { ut
 
   applyFunding(null)
 
-  // 3. Не закрытые к концу файла позиции не импортируем — сообщаем
-  for (const p of open.values()) out.push({ line: p.firstLine, lineTo: p.lastLine, trade: null, error: 'stillOpen', warnings: [] })
+  // 3. Не закрытые к концу файла позиции не импортируем — сообщаем (спот с одной «пылью» — закрытая сделка)
+  for (const p of open.values())
+    if (p.market === 'spot' && p.exitQty > 0 && isDust(p.open, p.entryQty, p.exitNotional / p.exitQty)) emit(p)
+    else out.push({ line: p.firstLine, lineTo: p.lastLine, trade: null, error: 'stillOpen', warnings: [] })
 
   return out.sort((a, b) => a.line - b.line)
 }

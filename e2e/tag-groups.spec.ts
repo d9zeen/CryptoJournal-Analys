@@ -77,4 +77,8 @@ test('таблиц своих групп нет (миграция не прим�
   await expect(page.locator('[data-group-pickers]')).toHaveCount(0)
   await page.goto('analysis')
   await expect(page.locator('[data-analysis-tab]')).toHaveCount(5)
+  // «Статистика» спрашивает сделки сразу несколькими запросами — все должны перейти на запрос без групп, а не только первый
+  await page.goto('dashboard')
+  await expect(page.locator('[data-shot="kpi"]')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })

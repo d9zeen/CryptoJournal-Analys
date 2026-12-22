@@ -71,6 +71,8 @@ export type SideFallback = 'longIsBuy' | 'qtySign' | 'positionSide'
 export type ParseOptions = {
   /** в каком поясе записано время без явного смещения, минуты (UTC+3 → 180) */
   utcOffsetMinutes: number
+  /** даты через косую черту (03/11/2026): true — сначала день, false — сначала месяц; одно правило на весь файл (values.slashDateOrder) */
+  dayFirst?: boolean
   market: MarketChoice
   /**
    * История исполнений, где направление — просто «Long» / «Short» без открытия / закрытия:

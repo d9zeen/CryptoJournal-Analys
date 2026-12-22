@@ -184,7 +184,6 @@ export const big = 'num shrink-0 whitespace-nowrap text-xl leading-tight font-se
 export function KpiRow({
   summary: s,
   score,
-  startingBalance,
   equity = [],
   rollKey,
   days,
@@ -193,7 +192,6 @@ export function KpiRow({
 }: {
   summary: Summary
   score: TraderScore
-  startingBalance: number | null
   equity?: EquityPoint[]
   rollKey?: unknown
   /** PnL по дням — для квадратиков последних торговых дней у «Винрейта дней» (нет — полукруг, как раньше) */
@@ -213,7 +211,7 @@ export function KpiRow({
   const num = (value: number | null, format: (n: number) => string) =>
     value === null || !Number.isFinite(value) ? <>{value === null ? '—' : format(value)}</> : <AnimatedNumber value={value} format={format} rollKey={rollKey} />
   const ratio = s.avgWin !== null && s.avgLoss !== null && s.avgLoss < 0 ? s.avgWin / -s.avgLoss : null
-  const toDeposit = startingBalance ? fmt(k.toDeposit, { p: signedPercent(s.totalPnl / startingBalance) }) : null
+  const toDeposit = s.pnlPct !== null ? fmt(k.toDeposit, { p: signedPercent(s.pnlPct) }) : null
 
   return (
     <div ref={spotRef} data-shot="kpi" className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-[minmax(0,1.35fr)_repeat(4,minmax(0,1fr))]">

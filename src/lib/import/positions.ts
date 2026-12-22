@@ -22,7 +22,7 @@ export function sideFromPnl(grossLong: number, pnl: number | null, fees: number)
 export function parsePositions(
   table: CsvTable,
   mapping: ColumnMapping<string>,
-  { utcOffsetMinutes, market: marketChoice }: ParseOptions,
+  { utcOffsetMinutes, dayFirst, market: marketChoice }: ParseOptions,
   exchange: string,
   sideMeaning: SideMeaning,
 ): ParsedRow[] {
@@ -71,11 +71,11 @@ export function parsePositions(
     if (!side) return fail('side', cell('side'))
     if (market === 'spot' && side === 'short') return fail('side')
 
-    const exitAt = parseDateCell(cell('closeTime'), utcOffsetMinutes)
+    const exitAt = parseDateCell(cell('closeTime'), utcOffsetMinutes, dayFirst)
     if (!exitAt) return fail('time')
     let entryAt = exitAt
     if (has('openTime')) {
-      const parsed = parseDateCell(cell('openTime'), utcOffsetMinutes)
+      const parsed = parseDateCell(cell('openTime'), utcOffsetMinutes, dayFirst)
       if (!parsed) return fail('time')
       entryAt = parsed
     } else warnings.push('noEntryTime')

@@ -24,9 +24,9 @@ const parser = makeParser('hyperliquid', 'opening', {
  *  - закрыто больше, чем открыто в файле, — берём только свою часть (комиссию и PnL — пропорционально), а не «шорт» из остатка;
  *  - закрытие без открытия (позиция старше файла) — не сделка: убираем пару, номера таких строк возвращаем для понятной ошибки.
  */
-function resolvePositions(rows: string[][], { symbol, side, qty, fee, pnl, closeTime }: ColumnMapping<string>, offset: number): Set<number> {
+function resolvePositions(rows: string[][], { symbol, side, qty, fee, pnl, closeTime }: ColumnMapping<string>, offset: number, dayFirst?: boolean): Set<number> {
   const tails = new Set<number>()
-  const at = rows.map((r) => parseDateCell(r[closeTime], offset) ?? '')
+  const at = rows.map((r) => parseDateCell(r[closeTime], offset, dayFirst) ?? '')
   const newestFirst = rows.length > 1 && at[0] > at[rows.length - 1]
   const order = rows.map((_, i) => i).sort((a, b) => at[a].localeCompare(at[b]) || (newestFirst ? b - a : a - b))
   const pos = new Map<string, number>()
@@ -77,7 +77,7 @@ export const hyperliquidParser: ImportParser = {
       if (/^short\s*>\s*long$/i.test(dir)) cells[side] = 'Buy'
       return cells
     })
-    const tails = resolvePositions(rows, mapping, options.utcOffsetMinutes)
+    const tails = resolvePositions(rows, mapping, options.utcOffsetMinutes, options.dayFirst)
     return parser.parse({ ...table, rows }, mapping, options).map((r) => (tails.has(r.line) ? { ...r, error: 'closeNoOpen' as const, detail: undefined } : r))
   },
 }

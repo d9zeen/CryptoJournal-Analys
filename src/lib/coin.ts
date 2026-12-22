@@ -4,7 +4,12 @@
  * Пустая строка / непонятный тикер — как есть (в верхнем регистре).
  */
 const QUOTES = /[-_/:]?(USDT|USDC|FDUSD|BUSD|USDE|USD|PERP)$/
-const MULT = /^(1000000|100000|10000|1000|100|K)(?=[A-Z]{2,})/
+const MULT = /^(1000000|100000|10000|1000|100)(?=[A-Z]{2,})/
+/**
+ * Монеты «×1000» у Hyperliquid (kPEPE = 1000 PEPE). В дневнике пара записана заглавными (KPEPEUSDC), строчной k уже нет,
+ * поэтому — по списку: иначе отрезали бы K у настоящих монет (KAVA, KAS, KAITO). Тот же список — в SQL (coin_symbol, 0043).
+ */
+export const K_COINS = /^K(PEPE|SHIB|BONK|FLOKI|LUNC|NEIRO|DOGS)$/
 /**
  * Опцион: Bybit — BTC-27DEC24-100000-C, ETH-3JAN25-3500-P-USDT (без котировки — расчёт в USDC);
  * Binance — BTC-241227-100000-C (дата ГГММДД, расчёт в USDT)
@@ -43,10 +48,9 @@ export function baseCoin(symbol: string): string {
   // не отрезаем котировку, если от тикера ничего не останется (USDT → USDT)
   const cut = s.replace(QUOTES, '').replace(/[-_/:]$/, '')
   if (cut) s = cut
-  // kPEPE у Hyperliquid — строчная k: проверяем по исходной записи
-  const raw = symbol.trim()
-  if (/^k[A-Z]{2,}/.test(raw)) s = s.slice(1)
-  else s = s.replace(MULT, (m) => (m === 'K' ? 'K' : ''))
+  // kPEPE у Hyperliquid: строчная k в исходной записи — или заглавная у монет из списка
+  if (/^k[A-Z]{2,}/.test(symbol.trim()) || K_COINS.test(s)) s = s.slice(1)
+  else s = s.replace(MULT, '')
   // множитель в конце (Bybit SHIB1000USDT)
   s = s.replace(/^([A-Z]{2,})(1000000|1000)$/, '$1')
   return s
