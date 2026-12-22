@@ -21,9 +21,10 @@ const parser = makeParser('hyperliquid', 'opening', {
  * Идём по времени и ведём позицию по каждой монете (меняет rows на месте):
  *  - «Auto-Deleveraging» и «Liquidated…» — биржа принудительно закрыла позицию, стороны в строке нет: ставим закрывающую. Иначе закрытие терялось
  *    и позиция склеивалась со следующими сделками;
+ *  - закрыто больше, чем открыто в файле, — берём только свою часть (комиссию и PnL — пропорционально), а не «шорт» из остатка;
  *  - закрытие без открытия (позиция старше файла) — не сделка: убираем пару, номера таких строк возвращаем для понятной ошибки.
  */
-function resolvePositions(rows: string[][], { symbol, side, qty, closeTime }: ColumnMapping<string>, offset: number): Set<number> {
+function resolvePositions(rows: string[][], { symbol, side, qty, fee, pnl, closeTime }: ColumnMapping<string>, offset: number): Set<number> {
   const tails = new Set<number>()
   const at = rows.map((r) => parseDateCell(r[closeTime], offset) ?? '')
   const newestFirst = rows.length > 1 && at[0] > at[rows.length - 1]
@@ -33,7 +34,7 @@ function resolvePositions(rows: string[][], { symbol, side, qty, closeTime }: Co
     const row = rows[i]
     const coin = row[symbol]
     const dir = row[side]?.trim() ?? ''
-    const size = Math.abs(parseNumberCell(row[qty]) ?? 0)
+    let size = Math.abs(parseNumberCell(row[qty]) ?? 0)
     if (!coin || !size) continue
     const now = pos.get(coin) ?? 0
     const adl = /auto.?delever|liquidat/i.test(dir)
@@ -41,6 +42,15 @@ function resolvePositions(rows: string[][], { symbol, side, qty, closeTime }: Co
       tails.add(i + 2)
       row[symbol] = ''
       continue
+    }
+    if ((adl || /close/i.test(dir)) && size > Math.abs(now) * (1 + 1e-9)) {
+      const part = Math.abs(now) / size
+      for (const col of [fee, pnl]) {
+        const v = parseNumberCell(row[col])
+        if (v !== null) row[col] = String(v * part)
+      }
+      size = Math.abs(now)
+      row[qty] = String(size)
     }
     if (adl) row[side] = now > 0 ? 'Sell' : 'Buy'
     const sell = /^sell$|open short|close long/i.test(row[side])

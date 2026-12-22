@@ -1603,6 +1603,7 @@ async function ordered(call, account, market, group, since, end) {
 }
 /** Больше стольких страниц в отрезке — берём отрезок вдвое короче */
 const MAX_PAGES = 6;
+const MAX_FUNDING_PAGES = 12;
 /** Расхождение свежее — позиция могла просто не дойти целиком: столько ждём её, потом пропускаем и идём дальше */
 const WAIT_MS = 864e5;
 async function fetchLighterTrades(call, key, from, now, hint = Infinity) {
@@ -1614,9 +1615,12 @@ async function loadWindow(call, key, from, now, canSplit, hint) {
 	let upper = now;
 	let end = Math.min(now, since + Math.max(hint, 36e5));
 	let list, funds;
-	let requests = 0;
+	const used = {
+		aggregatedTrades: 0,
+		positionFunding: 0
+	};
 	const counted = (path, params) => {
-		requests++;
+		used[path]++;
 		return call(path, params);
 	};
 	for (;;) {
@@ -1626,7 +1630,7 @@ async function loadWindow(call, key, from, now, canSplit, hint) {
 				start_timestamp: since,
 				end_timestamp: end
 			};
-			requests = 0;
+			used.aggregatedTrades = used.positionFunding = 0;
 			list = await pages(counted, "aggregatedTrades", {
 				market_type: "perp",
 				limit: 1e3,
@@ -1637,10 +1641,10 @@ async function loadWindow(call, key, from, now, canSplit, hint) {
 				end = upper;
 				continue;
 			}
-			funds = list.length ? await pages(call, "positionFunding", {
+			funds = list.length ? await pages(counted, "positionFunding", {
 				limit: 100,
 				...range
-			}, since, split ? 12 : Infinity) : [];
+			}, since, split ? MAX_FUNDING_PAGES : Infinity) : [];
 			break;
 		} catch (e) {
 			if (!(e instanceof LargeWindow)) throw e;
@@ -1678,10 +1682,11 @@ async function loadWindow(call, key, from, now, canSplit, hint) {
 		for (const at of result.broken) if (now - at < WAIT_MS) cursor = Math.min(cursor, at);
 	}
 	if (end < now && cursor <= from + 6e4) return loadWindow(call, key, from, now, false, (end - since) * 2);
+	const half = used.aggregatedTrades <= MAX_PAGES / 2 && used.positionFunding <= MAX_FUNDING_PAGES / 2;
 	return {
 		trades,
 		cursor,
-		next: (end - since) * (requests > MAX_PAGES / 2 ? 1 : 2),
+		next: (end - since) * (half ? 2 : 1),
 		done: end >= now,
 		skipped: [...skipped]
 	};
@@ -2284,32 +2289,67 @@ const hlSymbol = (coin) => `${coin.toUpperCase().replace(/:/g, "-")}USDC`;
 const flat = (x) => Math.abs(x) < 1e-9;
 const startOf = (f) => f.startPosition === void 0 ? null : Number(f.startPosition);
 const endOf = (f) => (startOf(f) ?? 0) + (f.side === "B" ? 1 : -1) * Number(f.sz);
+/**
+* Исполнения одной миллисекунды — цепочкой позиций: конец одного = начало следующего, и так через все.
+* Размер может повторяться (0 → −2 → −5 → −2 → −1): первое подходящее брать нельзя, часть исполнений не сошлась бы.
+* Поэтому обход всех «рёбер» графа (алгоритм Хирхольцера).
+*/
+function chain(fills, from) {
+	const key = (x) => Math.round(x * 1e8) || 0;
+	const out = /* @__PURE__ */ new Map();
+	const balance = /* @__PURE__ */ new Map();
+	for (const f of fills) {
+		const [a, b] = [key(startOf(f) ?? 0), key(endOf(f))];
+		out.set(a, [...out.get(a) ?? [], f]);
+		balance.set(a, (balance.get(a) ?? 0) + 1);
+		balance.set(b, (balance.get(b) ?? 0) - 1);
+	}
+	const done = [];
+	let known = from;
+	while (done.length < fills.length) {
+		const left = fills.filter((f) => !done.includes(f)).map((f) => key(startOf(f) ?? 0));
+		const first = known !== void 0 && left.includes(key(known)) ? key(known) : left.find((k) => (balance.get(k) ?? 0) > 0) ?? left.find((k) => k === 0) ?? left[0];
+		known = void 0;
+		const stack = [{ at: first }];
+		const trail = [];
+		while (stack.length) {
+			const top = stack[stack.length - 1];
+			const next = out.get(top.at)?.shift();
+			if (next) stack.push({
+				at: key(endOf(next)),
+				via: next
+			});
+			else if (stack.pop().via) trail.push(top.via);
+		}
+		done.push(...trail.reverse());
+	}
+	return done;
+}
 /** По времени; в одной миллисекунде — по цепочке позиций (tid у Hyperliquid — хеш, порядка не даёт) */
 function inOrder(fills) {
 	const groups = /* @__PURE__ */ new Map();
 	for (const f of [...fills].sort((a, b) => a.time - b.time || a.tid - b.tid)) {
 		const k = `${f.time}|${f.coin}`;
-		groups.set(k, [...groups.get(k) ?? [], f]);
+		const group = groups.get(k);
+		if (group) group.push(f);
+		else groups.set(k, [f]);
 	}
 	const last = /* @__PURE__ */ new Map();
 	const out = [];
 	for (const group of groups.values()) {
-		const rest = [...group];
-		while (rest.length) {
-			const pos = last.get(rest[0].coin);
-			let i = rest.length > 1 ? rest.findIndex((f) => pos !== void 0 && startOf(f) !== null && flat(startOf(f) - pos)) : 0;
-			if (i < 0) i = rest.findIndex((f) => !rest.some((x) => x !== f && startOf(f) !== null && flat(endOf(x) - startOf(f))));
-			const [f] = rest.splice(Math.max(0, i), 1);
-			out.push(f);
-			if (startOf(f) !== null) last.set(f.coin, endOf(f));
-		}
+		const coin = group[0].coin;
+		const list = group.length > 1 && group.every((f) => startOf(f) !== null) ? chain(group, last.get(coin)) : group;
+		out.push(...list);
+		const end = list[list.length - 1];
+		if (startOf(end) !== null) last.set(coin, endOf(end));
 	}
 	return out;
 }
 /**
 * Исполнения → таблица в формате «истории исполнений».
 * По каждой монете пропускаем исполнения до первого открытия «с нуля» (startPosition = 0):
-* иначе закрытие позиции, открытой до начала периода, выглядело бы как новая позиция.
+* иначе закрытие позиции, открытой до начала периода, выглядело бы как новая позиция. Переворот — тоже открытие (на остаток):
+* курсор встаёт на него, и следующая загрузка начинается прямо с него.
 * Биржа говорит, что позиции уже нет (startPosition = 0) или она в другую сторону, а по исполнениям она ещё открыта —
 * какое-то закрытие до нас не дошло: такую позицию выбрасываем, чтобы она не склеилась со следующими сделками.
 */
@@ -2328,7 +2368,12 @@ function hlFillsToTable(fills) {
 			cur = void 0;
 		}
 		if (!cur) {
-			if (at !== null && !flat(at)) continue;
+			if (at !== null && !flat(at)) {
+				const rest = endOf(f);
+				if (flat(rest) || rest * at > 0) continue;
+				fee *= Math.abs(rest) / qty;
+				qty = Number(Math.abs(rest).toFixed(10));
+			}
 			open.set(f.coin, {
 				pos: sign * qty,
 				rows: [{
@@ -3114,7 +3159,8 @@ function binanceFillsToTrades(fills, funding = []) {
 					closeVal: 0,
 					fee: 0,
 					realized: 0,
-					pos: 0
+					pos: 0,
+					from: f.time
 				};
 			}
 			cur.end = f.time;
@@ -3135,6 +3181,7 @@ function binanceFillsToTrades(fills, funding = []) {
 			if (Math.abs(cur.pos) <= EPS * Math.max(1, cur.openQty)) {
 				finish(cur);
 				const rest = qty - closing;
+				const from = cur.from;
 				cur = null;
 				if (rest > EPS * qty && key.endsWith("|BOTH")) cur = {
 					key,
@@ -3149,11 +3196,12 @@ function binanceFillsToTrades(fills, funding = []) {
 					closeVal: 0,
 					fee: fee * (1 - share),
 					realized: 0,
-					pos: sign * rest
+					pos: sign * rest,
+					from
 				};
 			}
 		}
-		if (cur) openStarts.push(cur.start);
+		if (cur) openStarts.push(cur.from);
 	}
 	return {
 		trades,
@@ -3439,7 +3487,7 @@ async function findReentries(conn, deps, trades) {
 * Lighter: длинная история — отрезками от старых сделок к новым. Каждый отрезок сразу записан и двигает курсор,
 * поэтому закрытый сайт или отказ биржи посередине ничего не теряют. Не успели за HISTORY_BUDGET_MS — until: до какого времени загружено.
 */
-async function syncLighter(conn, deps, now) {
+async function syncLighter(conn, deps, now, noted) {
 	const started = Date.now();
 	const total = {
 		found: 0,
@@ -3455,10 +3503,12 @@ async function syncLighter(conn, deps, now) {
 		total.found += res.found;
 		total.inserted += res.inserted;
 		total.overLimit += res.overLimit;
-		for (const s of part.skipped) skipped.add(s);
-		const note = skipped.size ? `PARTIAL | ${[...skipped].join(", ")}`.slice(0, 500) : null;
+		for (const s of part.skipped) {
+			skipped.add(s);
+			noted.add(s);
+		}
 		const full = res.overLimit > 0;
-		await deps.touch(full ? null : new Date(part.cursor).toISOString(), note);
+		await deps.touch(full ? null : new Date(part.cursor).toISOString(), partialNote(noted));
 		if (skipped.size) total.skipped = [...skipped];
 		if (full || part.done) return total;
 		cursor = part.cursor;
@@ -3469,11 +3519,14 @@ async function syncLighter(conn, deps, now) {
 		};
 	}
 }
+const PARTIAL = "PARTIAL | ";
+const partialNote = (pairs) => pairs.size ? `${PARTIAL}${[...pairs].join(", ")}`.slice(0, 500) : null;
 /** Скачать новые сделки подключения и записать их (дубли и лимит — как при импорте файла) */
 async function runSync(conn, deps) {
 	const now = (deps.now ?? Date.now)();
+	const noted = new Set(conn.last_error?.startsWith(PARTIAL) ? conn.last_error.slice(10).split(", ") : []);
 	try {
-		if (conn.exchange === "lighter") return await syncLighter(conn, deps, now);
+		if (conn.exchange === "lighter") return await syncLighter(conn, deps, now, noted);
 		let trades;
 		let nextCursor;
 		let stopped;
@@ -3535,7 +3588,8 @@ async function runSync(conn, deps) {
 		} : res;
 	} catch (e) {
 		const err = toSyncError(e);
-		await deps.touch(null, `${err.code}${err.detail ? ` | ${err.detail}` : ""}`.slice(0, 500));
+		const note = err.code === "RATE_LIMIT" || err.code === "EXCHANGE_DOWN" ? partialNote(noted) : null;
+		await deps.touch(null, note ?? `${err.code}${err.detail ? ` | ${err.detail}` : ""}`.slice(0, 500));
 		throw err;
 	}
 }

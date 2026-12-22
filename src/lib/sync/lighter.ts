@@ -186,6 +186,7 @@ async function ordered(call: CexCall, account: number, market: number, group: Fi
 
 /** Больше стольких страниц в отрезке — берём отрезок вдвое короче */
 const MAX_PAGES = 6
+const MAX_FUNDING_PAGES = 12
 
 /** Расхождение свежее — позиция могла просто не дойти целиком: столько ждём её, потом пропускаем и идём дальше */
 const WAIT_MS = 86_400_000
@@ -213,16 +214,16 @@ async function loadWindow(call: CexCall, key: string, from: number, now: number,
   let upper = now
   let end = Math.min(now, since + Math.max(hint, 3_600_000))
   let list: Row[], funds: Row[]
-  let requests = 0
+  const used = { aggregatedTrades: 0, positionFunding: 0 }
   const counted: CexCall = (path, params) => {
-    requests++
+    used[path as keyof typeof used]++
     return call(path, params)
   }
   for (;;) {
     const split = canSplit && end - since > 3_600_000
     try {
       const range = { start_timestamp: since, end_timestamp: end }
-      requests = 0
+      used.aggregatedTrades = used.positionFunding = 0
       list = await pages(counted, 'aggregatedTrades', { market_type: 'perp', limit: 1000, ...range }, since, split ? MAX_PAGES : Infinity)
       // Если первая половина пуста, сразу переходим к следующей.
       if (!list.length && end < upper) {
@@ -230,7 +231,7 @@ async function loadWindow(call: CexCall, key: string, from: number, now: number,
         end = upper
         continue
       }
-      funds = list.length ? await pages(call, 'positionFunding', { limit: 100, ...range }, since, split ? 12 : Infinity) : []
+      funds = list.length ? await pages(counted, 'positionFunding', { limit: 100, ...range }, since, split ? MAX_FUNDING_PAGES : Infinity) : []
       break
     } catch (e) {
       if (!(e instanceof LargeWindow)) throw e
@@ -271,5 +272,6 @@ async function loadWindow(call: CexCall, key: string, from: number, now: number,
   }
   // Позиция длиннее отрезка: удлиняем его вдвое, пока она не закроется (всю историю одним куском сервер не успеет).
   if (end < now && cursor <= from + 60_000) return loadWindow(call, key, from, now, false, (end - since) * 2)
-  return { trades, cursor, next: (end - since) * (requests > MAX_PAGES / 2 ? 1 : 2), done: end >= now, skipped: [...skipped] }
+  const half = used.aggregatedTrades <= MAX_PAGES / 2 && used.positionFunding <= MAX_FUNDING_PAGES / 2
+  return { trades, cursor, next: (end - since) * (half ? 2 : 1), done: end >= now, skipped: [...skipped] }
 }

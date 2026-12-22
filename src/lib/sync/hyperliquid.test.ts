@@ -93,4 +93,26 @@ describe('hyperliquid', () => {
     ])
     expect(trades.map((t) => [t.side, t.entry_price, t.exit_price, t.fee])).toEqual([['long', 101, 110, 2], ['short', 110, 105, 1]])
   })
+
+  it('одна миллисекунда, размер повторяется (0 → −2 → −5 → −2 → 0) — позиция собирается целиком при любом порядке tid', () => {
+    const row = (tid: number, side: 'A' | 'B', sz: string, startPosition: string) => f({ time: 1000, tid, oid: tid, side, px: side === 'A' ? '110' : '100', sz, fee: '0', startPosition })
+    for (const [a, b, c, d] of [[1, 2, 3, 4], [4, 3, 2, 1], [3, 4, 1, 2], [2, 4, 3, 1]]) {
+      const { trades } = hlFillsToTrades([row(a, 'A', '2', '0'), row(b, 'A', '3', '-2'), row(c, 'B', '3', '-5'), row(d, 'B', '2', '-2')])
+      expect(trades.map((t) => [t.side, t.pnl])).toEqual([['short', 50]])
+    }
+  })
+
+  it('синхронизация между переворотом и закрытием: шорт не пропадает, id — как при загрузке целиком', () => {
+    const fills = [
+      f({ time: 1000, tid: 1, oid: 1, side: 'B', px: '100', sz: '1', fee: '0', startPosition: '0' }),
+      f({ time: 2000, tid: 2, oid: 2, side: 'A', px: '110', sz: '5', fee: '5', startPosition: '1', dir: 'Long > Short' }),
+      f({ time: 3000, tid: 3, oid: 3, side: 'B', px: '105', sz: '4', fee: '0', startPosition: '-4', dir: 'Close Short' }),
+    ]
+    const whole = hlFillsToTrades(fills).trades
+    const first = hlFillsToTrades(fills.slice(0, 2))
+    expect(first.trades).toEqual([whole.find((t) => t.side === 'long')])
+    const rest = hlFillsToTrades(fills.filter((x) => x.time >= first.cursor!)).trades
+    expect(rest).toEqual([whole.find((t) => t.side === 'short')])
+    expect(rest[0]).toMatchObject({ entry_price: 110, exit_price: 105, fee: 4, pnl: 16 })
+  })
 })

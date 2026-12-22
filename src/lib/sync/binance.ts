@@ -91,6 +91,7 @@ type Open = {
   fee: number
   realized: number
   pos: number // объём позиции со знаком
+  from: number // откуда читать в следующий раз: у открытой переворотом — с начала прошлой позиции, иначе переворот выглядел бы хвостом
 }
 
 /** Комиссия в долларах: USDT / USDC — как есть, BNB и прочее — 0 (курса нет) */
@@ -157,7 +158,7 @@ export function binanceFillsToTrades(fills: BinanceFill[], funding: BinanceIncom
         // режим хеджирования: LONG открывается покупкой, SHORT — продажей
         if (forced && sign !== forced) continue
         started = true
-        cur = { key, symbol: f.symbol, side: sign > 0 ? 'long' : 'short', firstId: f.id, start: f.time, end: f.time, openQty: 0, openVal: 0, closeQty: 0, closeVal: 0, fee: 0, realized: 0, pos: 0 }
+        cur = { key, symbol: f.symbol, side: sign > 0 ? 'long' : 'short', firstId: f.id, start: f.time, end: f.time, openQty: 0, openVal: 0, closeQty: 0, closeVal: 0, fee: 0, realized: 0, pos: 0, from: f.time }
       }
       cur.end = f.time
       const dirSign: number = cur.side === 'long' ? 1 : -1
@@ -179,13 +180,14 @@ export function binanceFillsToTrades(fills: BinanceFill[], funding: BinanceIncom
       if (Math.abs(cur.pos) <= EPS * Math.max(1, cur.openQty)) {
         finish(cur)
         const rest = qty - closing
+        const from: number = cur.from
         cur = null
         if (rest > EPS * qty && key.endsWith('|BOTH')) {
-          cur = { key, symbol: f.symbol, side: sign > 0 ? 'long' : 'short', firstId: f.id, start: f.time, end: f.time, openQty: rest, openVal: rest * price, closeQty: 0, closeVal: 0, fee: fee * (1 - share), realized: 0, pos: sign * rest }
+          cur = { key, symbol: f.symbol, side: sign > 0 ? 'long' : 'short', firstId: f.id, start: f.time, end: f.time, openQty: rest, openVal: rest * price, closeQty: 0, closeVal: 0, fee: fee * (1 - share), realized: 0, pos: sign * rest, from }
         }
       }
     }
-    if (cur) openStarts.push(cur.start)
+    if (cur) openStarts.push(cur.from)
   }
   return { trades, openStarts, tails: [...tails] }
 }

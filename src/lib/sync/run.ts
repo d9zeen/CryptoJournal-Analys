@@ -27,6 +27,8 @@ export type SyncConnection = {
   cursor_at: string | null
   /** прошлая синхронизация — поиск входа у старых сделок идёт только в первую за сутки (UTC) */
   last_sync_at?: string | null
+  /** прошлая ошибка или пометка: «PARTIAL | пары» держится, пока человек сам не нажмёт «Обновить» (тогда здесь null) */
+  last_error?: string | null
 }
 
 /** Закрытым не раньше скольких дней назад сделкам Bybit дописывать время входа */
@@ -164,7 +166,7 @@ async function findReentries(conn: SyncConnection, deps: SyncDeps, trades: Impor
  * Lighter: длинная история — отрезками от старых сделок к новым. Каждый отрезок сразу записан и двигает курсор,
  * поэтому закрытый сайт или отказ биржи посередине ничего не теряют. Не успели за HISTORY_BUDGET_MS — until: до какого времени загружено.
  */
-async function syncLighter(conn: SyncConnection, deps: SyncDeps, now: number): Promise<SyncResult> {
+async function syncLighter(conn: SyncConnection, deps: SyncDeps, now: number, noted: Set<string>): Promise<SyncResult> {
   const started = Date.now()
   const total: SyncResult = { found: 0, inserted: 0, overLimit: 0 }
   const skipped = new Set<string>()
@@ -177,10 +179,12 @@ async function syncLighter(conn: SyncConnection, deps: SyncDeps, now: number): P
     total.found += res.found
     total.inserted += res.inserted
     total.overLimit += res.overLimit
-    for (const s of part.skipped) skipped.add(s)
-    const note = skipped.size ? `PARTIAL | ${[...skipped].join(', ')}`.slice(0, 500) : null
+    for (const s of part.skipped) {
+      skipped.add(s)
+      noted.add(s)
+    }
     const full = res.overLimit > 0
-    await deps.touch(full ? null : new Date(part.cursor).toISOString(), note)
+    await deps.touch(full ? null : new Date(part.cursor).toISOString(), partialNote(noted))
     if (skipped.size) total.skipped = [...skipped]
     if (full || part.done) return total
     cursor = part.cursor
@@ -189,11 +193,16 @@ async function syncLighter(conn: SyncConnection, deps: SyncDeps, now: number): P
   }
 }
 
+const PARTIAL = 'PARTIAL | '
+const partialNote = (pairs: Set<string>) => (pairs.size ? `${PARTIAL}${[...pairs].join(', ')}`.slice(0, 500) : null)
+
 /** Скачать новые сделки подключения и записать их (дубли и лимит — как при импорте файла) */
 export async function runSync(conn: SyncConnection, deps: SyncDeps): Promise<SyncResult> {
   const now = (deps.now ?? Date.now)()
+  // пары, о пропущенных позициях которых человек ещё не видел (Lighter)
+  const noted = new Set(conn.last_error?.startsWith(PARTIAL) ? conn.last_error.slice(PARTIAL.length).split(', ') : [])
   try {
-    if (conn.exchange === 'lighter') return await syncLighter(conn, deps, now)
+    if (conn.exchange === 'lighter') return await syncLighter(conn, deps, now, noted)
     let trades: ImportedTrade[]
     let nextCursor: number | null
     let stopped: ExchangeError | undefined
@@ -269,7 +278,9 @@ export async function runSync(conn: SyncConnection, deps: SyncDeps): Promise<Syn
     return changes.length ? { ...res, updated: changes.length } : res
   } catch (e) {
     const err = toSyncError(e)
-    await deps.touch(null, `${err.code}${err.detail ? ` | ${err.detail}` : ''}`.slice(0, 500))
+    // временный отказ пройдёт сам — пометку о пропущенных позициях он не стирает
+    const note = err.code === 'RATE_LIMIT' || err.code === 'EXCHANGE_DOWN' ? partialNote(noted) : null
+    await deps.touch(null, note ?? `${err.code}${err.detail ? ` | ${err.detail}` : ''}`.slice(0, 500))
     throw err
   }
 }

@@ -60,26 +60,58 @@ const flat = (x: number) => Math.abs(x) < 1e-9
 const startOf = (f: HlFill) => (f.startPosition === undefined ? null : Number(f.startPosition))
 const endOf = (f: HlFill) => (startOf(f) ?? 0) + (f.side === 'B' ? 1 : -1) * Number(f.sz)
 
+/**
+ * Исполнения одной миллисекунды — цепочкой позиций: конец одного = начало следующего, и так через все.
+ * Размер может повторяться (0 → −2 → −5 → −2 → −1): первое подходящее брать нельзя, часть исполнений не сошлась бы.
+ * Поэтому обход всех «рёбер» графа (алгоритм Хирхольцера).
+ */
+function chain(fills: HlFill[], from: number | undefined): HlFill[] {
+  const key = (x: number) => Math.round(x * 1e8) || 0
+  const out = new Map<number, HlFill[]>()
+  const balance = new Map<number, number>()
+  for (const f of fills) {
+    const [a, b] = [key(startOf(f) ?? 0), key(endOf(f))]
+    out.set(a, [...(out.get(a) ?? []), f])
+    balance.set(a, (balance.get(a) ?? 0) + 1)
+    balance.set(b, (balance.get(b) ?? 0) - 1)
+  }
+  const done: HlFill[] = []
+  let known = from
+  while (done.length < fills.length) {
+    const left = fills.filter((f) => !done.includes(f)).map((f) => key(startOf(f) ?? 0))
+    // прошлая позиция неизвестна — с размера, из которого выходят чаще, чем в него приходят; круг — с нуля
+    const first = known !== undefined && left.includes(key(known)) ? key(known) : (left.find((k) => (balance.get(k) ?? 0) > 0) ?? left.find((k) => k === 0) ?? left[0])
+    known = undefined
+    const stack: { at: number; via?: HlFill }[] = [{ at: first }]
+    const trail: HlFill[] = []
+    while (stack.length) {
+      const top = stack[stack.length - 1]
+      const next = out.get(top.at)?.shift()
+      if (next) stack.push({ at: key(endOf(next)), via: next })
+      else if (stack.pop()!.via) trail.push(top.via!)
+    }
+    done.push(...trail.reverse())
+  }
+  return done
+}
+
 /** По времени; в одной миллисекунде — по цепочке позиций (tid у Hyperliquid — хеш, порядка не даёт) */
 function inOrder(fills: HlFill[]): HlFill[] {
   const groups = new Map<string, HlFill[]>()
   for (const f of [...fills].sort((a, b) => a.time - b.time || a.tid - b.tid)) {
     const k = `${f.time}|${f.coin}`
-    groups.set(k, [...(groups.get(k) ?? []), f])
+    const group = groups.get(k)
+    if (group) group.push(f)
+    else groups.set(k, [f])
   }
   const last = new Map<string, number>()
   const out: HlFill[] = []
   for (const group of groups.values()) {
-    const rest = [...group]
-    while (rest.length) {
-      const pos = last.get(rest[0].coin)
-      let i = rest.length > 1 ? rest.findIndex((f) => pos !== undefined && startOf(f) !== null && flat(startOf(f)! - pos)) : 0
-      // не с чем сравнить: первое — то, чьё начало не конец другого
-      if (i < 0) i = rest.findIndex((f) => !rest.some((x) => x !== f && startOf(f) !== null && flat(endOf(x) - startOf(f)!)))
-      const [f] = rest.splice(Math.max(0, i), 1)
-      out.push(f)
-      if (startOf(f) !== null) last.set(f.coin, endOf(f))
-    }
+    const coin = group[0].coin
+    const list = group.length > 1 && group.every((f) => startOf(f) !== null) ? chain(group, last.get(coin)) : group
+    out.push(...list)
+    const end = list[list.length - 1]
+    if (startOf(end) !== null) last.set(coin, endOf(end))
   }
   return out
 }
@@ -87,7 +119,8 @@ function inOrder(fills: HlFill[]): HlFill[] {
 /**
  * Исполнения → таблица в формате «истории исполнений».
  * По каждой монете пропускаем исполнения до первого открытия «с нуля» (startPosition = 0):
- * иначе закрытие позиции, открытой до начала периода, выглядело бы как новая позиция.
+ * иначе закрытие позиции, открытой до начала периода, выглядело бы как новая позиция. Переворот — тоже открытие (на остаток):
+ * курсор встаёт на него, и следующая загрузка начинается прямо с него.
  * Биржа говорит, что позиции уже нет (startPosition = 0) или она в другую сторону, а по исполнениям она ещё открыта —
  * какое-то закрытие до нас не дошло: такую позицию выбрасываем, чтобы она не склеилась со следующими сделками.
  */
@@ -107,7 +140,12 @@ export function hlFillsToTable(fills: HlFill[]): CsvTable {
       cur = undefined
     }
     if (!cur) {
-      if (at !== null && !flat(at)) continue
+      if (at !== null && !flat(at)) {
+        const rest = endOf(f)
+        if (flat(rest) || rest * at > 0) continue
+        fee *= Math.abs(rest) / qty
+        qty = Number(Math.abs(rest).toFixed(10))
+      }
       open.set(f.coin, { pos: sign * qty, rows: [{ f, qty, fee, n: n++ }] })
       continue
     }

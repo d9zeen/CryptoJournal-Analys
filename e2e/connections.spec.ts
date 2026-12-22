@@ -293,6 +293,33 @@ test('Карточка подключения: «Ошибка» с подска�
   await expect(page.getByText('Скоро по API: Binance')).toHaveCount(0)
 })
 
+test('Lighter: пропущена одна позиция — в списке бирж не «Ключ не работает»; «Обновить» снимает сообщение', async ({ page, db }) => {
+  db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
+  const now = new Date().toISOString()
+  db.connections = [
+    { id: 'c1', exchange: 'lighter', label: null, api_key: `${WALLET.toLowerCase()}:12`, last_sync_at: now, cursor_at: now, last_error: 'PARTIAL | SOLUSDC', key_expires_at: null, created_at: now },
+    { id: 'c2', exchange: 'okx', label: null, api_key: 'okx-key-123456', last_sync_at: now, cursor_at: null, last_error: 'KEY_INVALID | 50113', key_expires_at: null, created_at: now },
+  ]
+  await fakeSupabase(page, db)
+  await page.route(PROXY_URL, async (route) => {
+    const { path } = route.request().postDataJSON()
+    return route.fulfill({ json: path === 'positionFunding' ? { code: 200, position_fundings: [] } : { code: 200, trades: [] } })
+  })
+  await page.goto('import')
+  const row = (ex: string) => page.locator(`[data-linked-orbit] [data-brain-ex="${ex}"]`)
+  await row('okx').focus()
+  await expect(row('okx')).toContainText('Ключ не работает')
+  await row('lighter').focus()
+  await expect(row('lighter')).toContainText('Есть сообщение')
+  await expect(page.locator('[data-issue="lighter"]')).toContainText('Часть позиций пропущена')
+  const tile = await openConn(page, 'lighter')
+  await expect(tile).toContainText('SOLUSDC')
+  await tile.getByRole('button', { name: 'Обновить' }).click()
+  await expect(tile).toHaveAttribute('data-status', 'ok')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-issue="lighter"]')).toHaveCount(0)
+})
+
 test('Отключение подключения — только после подтверждения в окне', async ({ page, db }) => {
   db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
   db.connections = [

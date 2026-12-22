@@ -330,4 +330,16 @@ describe('runSync: Lighter — длинная история (21.12.2026)', () =
     expect(await runSync(conn, d)).toMatchObject({ inserted: 0, skipped: ['SOLUSDC'] })
     expect(log.touch).toEqual([[new Date(now).toISOString(), 'PARTIAL | SOLUSDC']])
   })
+  it('пометка PARTIAL держится и после следующих синхронизаций, и после временного отказа; «Обновить» (last_error = null) её снимает', async () => {
+    const empty = async (path: string) => (path === 'positionFunding' ? { code: 200, position_fundings: [] } : { code: 200, trades: [] })
+    const run = async (last_error: string | null, cexCall: SyncDeps['cexCall']) => {
+      const { d, log } = setup({ cexCall })
+      await runSync({ ...conn, last_error }, d).catch(() => undefined)
+      return log.touch.at(-1)![1]
+    }
+    expect(await run('PARTIAL | SOLUSDC', empty)).toBe('PARTIAL | SOLUSDC')
+    expect(await run('PARTIAL | SOLUSDC', async () => { throw new Error('network') })).toBe('PARTIAL | SOLUSDC')
+    expect(await run(null, empty)).toBeNull()
+    expect(await run('EXCHANGE_DOWN | сеть', empty)).toBeNull()
+  })
 })

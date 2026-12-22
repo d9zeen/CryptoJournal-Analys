@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
 
   const { data: conn } = await admin
     .from('exchange_connections')
-    .select('id, user_id, exchange, label, api_key, cursor_at, last_sync_at')
+    .select('id, user_id, exchange, label, api_key, cursor_at, last_sync_at, last_error')
     .eq('id', connectionId)
     .maybeSingle()
   if (!conn) return json({ error: 'NOT_FOUND' }, 404)
@@ -121,7 +121,7 @@ Deno.serve(async (req) => {
 
   try {
     const result = await runSync(
-      { id: conn.id as string, exchange: conn.exchange as string, label: conn.label as string | null, api_key: conn.api_key as string, cursor_at: conn.cursor_at as string | null, last_sync_at: conn.last_sync_at as string | null },
+      { id: conn.id as string, exchange: conn.exchange as string, label: conn.label as string | null, api_key: conn.api_key as string, cursor_at: conn.cursor_at as string | null, last_sync_at: conn.last_sync_at as string | null, last_error: conn.last_error as string | null },
       {
         cexCall,
         // какие сделки уже есть у пользователя на этой бирже

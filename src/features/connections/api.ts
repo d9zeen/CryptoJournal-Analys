@@ -259,7 +259,8 @@ export function syncConnection(conn: Connection, remaining: () => Promise<number
     return running
   }
   show()
-  const p = runSync(conn, {
+  // нажали «Обновить» сами — пометку о пропущенных позициях видели: старую не держим
+  const p = runSync({ ...conn, last_error: announce ? null : conn.last_error }, {
     cexCall: cexCall(conn.id),
     polymarketGet: polymarketGet(conn.id),
     existingIds: fetchExistingIds,

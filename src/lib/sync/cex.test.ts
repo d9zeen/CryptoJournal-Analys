@@ -256,6 +256,8 @@ describe('Binance', () => {
     expect(trades.map((t) => [t.side, t.entry_price, t.exit_price, t.size_usd])).toEqual([['long', 100, 110, 100], ['short', 110, 105, 220]])
     expect(trades[0].fee).toBeCloseTo(0.1 + 0.1 / 3)
     expect(openStarts).toEqual([])
+    // шорт после переворота ещё открыт — читать с начала лонга: сам переворот «с нуля» выглядел бы хвостом
+    expect(binanceFillsToTrades([f(1, 'BUY', '1', '100'), f(2, 'SELL', '3', '110', '10')]).openStarts).toEqual([f(1, 'BUY', '1', '100').time])
   })
   it('хвост позиции, открытой до начала периода, пропускаем; открытая позиция — в курсор', () => {
     const { trades, openStarts } = binanceFillsToTrades([f(1, 'SELL', '1', '100', '5'), f(2, 'BUY', '1', '100'), f(3, 'BUY', '1', '101')])
