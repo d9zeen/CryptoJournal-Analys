@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/Button'
 import { SelectField, TextField } from '@/components/ui/Field'
 import { formatDateShort, formatPlanPrice } from '@/lib/format'
 import { SUPPORT_EMAIL, supportUrl } from '@/lib/links'
-import { DEFAULT_MONTHS, MAIN_PLAN, periodMonthly, PLANS, planTerm, type PlanInfo, type PlanTerm } from '@/lib/plans'
+import { DEFAULT_MONTHS, isPaid, MAIN_PLAN, periodMonthly, PLANS, planTerm, type PlanInfo, type PlanTerm } from '@/lib/plans'
 import type { Plan } from '@/types/db'
 import { dbErrorMessage } from '@/lib/errors'
 import { SecurityBlock } from './AccountSecurity'
@@ -102,7 +102,7 @@ function Offer({ plan, renew }: { plan: PlanInfo; renew: boolean }) {
       className={`flex min-w-0 items-center justify-between gap-3 rounded-lg border p-4 sm:flex-col sm:items-stretch sm:p-5 ${main ? 'border-primary bg-primary/5' : 'border-border'}`}
     >
       <div className="flex min-w-0 flex-col gap-1">
-        <h3 className="font-semibold">{t.plans.names[plan.id]}</h3>
+        <h3 className="iris w-fit font-semibold">{t.plans.names[plan.id]}</h3>
         <p className="flex flex-wrap items-baseline gap-x-1.5">
           <span className="num text-xl font-semibold sm:text-2xl">{formatPlanPrice(periodMonthly(plan, DEFAULT_MONTHS))}</span>
           <span className="text-sm text-muted">{a.perMonth}</span>
@@ -142,7 +142,10 @@ function PlanBlock() {
     >
       <div className={offers.length ? 'grid gap-6 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-12' : 'contents'}>
         <div>
-          <div className="font-display text-4xl font-semibold">{usage ? t.plans.names[usage.plan] : '…'}</div>
+          {/* платный тариф переливается (.iris), Basic — обычным цветом */}
+          <div data-plan-name className={`w-fit font-display text-4xl font-semibold ${usage && isPaid(usage.plan) ? 'iris iris-lg' : ''}`}>
+            {usage ? t.plans.names[usage.plan] : '…'}
+          </div>
           {term && (
             <p className="mt-2 text-sm text-muted">
               {term.kind === 'trial' ? fmt(a.trial, { days: plural(term.daysLeft, t.plans.daysN) }) : fmt(a.until, { date: formatDateShort(term.until) })}
