@@ -3439,8 +3439,12 @@ async function fixOldEntries(conn, deps, now) {
 }
 /** Записать новые из этих сделок: дубли, двойники и лимит тарифа — как при импорте файла */
 async function save(conn, deps, found, now) {
-	const trades = [...new Map(found.map((t) => [t.external_id, t])).values()];
+	const byId = new Map(found.map((t) => [t.external_id, t]));
+	const trades = [...byId.values()];
 	const existing = await deps.existingIds(conn.exchange, trades.map((t) => t.external_id));
+	if (deps.deletedIds) {
+		for (const [id, at] of await deps.deletedIds(conn.exchange, trades.map((t) => t.external_id))) if (Date.parse(byId.get(id)?.exit_at ?? "") <= Date.parse(at)) existing.add(id);
+	}
 	if (deps.twins) for (const id of await deps.twins(conn.exchange, trades.filter((t) => !existing.has(t.external_id)))) existing.add(id);
 	const rows = trades.map((trade, i) => ({
 		line: i + 2,

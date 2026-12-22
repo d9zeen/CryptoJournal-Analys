@@ -1285,6 +1285,49 @@ select pg_temp.expect_error($$select * from public.tag_groups$$, 'permission den
 select pg_temp.expect_error($$select * from public.trade_group_tags$$, 'permission denied');
 set role authenticated;
 
+-- 0042: удалённая сделка биржи запоминается, чтобы синхронизация её не вернула
+reset role;
+delete from exchange_connections where user_id = 'aaaaaaaa-0000-0000-0000-000000000001' and exchange = 'okx';
+delete from trades where exchange = 'okx' and user_id in ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002');
+delete from deleted_trades;
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+insert into imports (id, exchange, filename) values
+  ('dddddddd-0042-0000-0000-000000000001', 'okx', 'API · первая'),
+  ('dddddddd-0042-0000-0000-000000000002', 'okx', 'API · вторая');
+insert into trades (id, exchange, symbol, side, entry_at, exit_at, entry_price, exit_price, size_usd, pnl, source, import_id, external_id) values
+  ('cccccccc-0042-0000-0000-000000000001', 'okx', 'AUSDT', 'long', now() - interval '1 day', now(), 100, 110, 1000, 100, 'api', 'dddddddd-0042-0000-0000-000000000001', 'okx:1'),
+  ('cccccccc-0042-0000-0000-000000000002', 'okx', 'BUSDT', 'long', now() - interval '1 day', now(), 100, 110, 1000, 100, 'api', 'dddddddd-0042-0000-0000-000000000002', 'okx:2'),
+  ('cccccccc-0042-0000-0000-000000000003', 'okx', 'CUSDT', 'long', now() - interval '1 day', now(), 100, 110, 1000, 100, 'api', 'dddddddd-0042-0000-0000-000000000002', 'okx:3'),
+  ('cccccccc-0042-0000-0000-000000000004', 'okx', 'DUSDT', 'long', now() - interval '1 day', now(), 100, 110, 1000, 100, 'manual', null, null),
+  ('cccccccc-0042-0000-0000-000000000005', 'okx', 'EUSDT', 'long', now() - interval '1 day', now(), 100, 110, 1000, 100, 'api', 'dddddddd-0042-0000-0000-000000000001', 'okx:5');
+delete from trades where id in ('cccccccc-0042-0000-0000-000000000002', 'cccccccc-0042-0000-0000-000000000004');
+select pg_temp.check((select array_agg(external_id) from deleted_trades) = array['okx:2'], '0042: удалённая сделка биржи запомнилась, записанная руками — нет');
+select pg_temp.expect_error($$insert into deleted_trades (user_id, exchange, external_id) values ('aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'x')$$, 'permission denied');
+select pg_temp.expect_error($$delete from deleted_trades$$, 'permission denied');
+select pg_temp.check(true, '0042: сам пользователь список не меняет');
+set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
+select pg_temp.check((select count(*) from deleted_trades) = 0, '0042: B не видит удалённые сделки A');
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+-- отменили первый импорт целиком: его сделки, потом запись о нём
+delete from trades where import_id = 'dddddddd-0042-0000-0000-000000000001';
+delete from imports where id = 'dddddddd-0042-0000-0000-000000000001';
+select pg_temp.check((select array_agg(external_id order by external_id) from deleted_trades) = array['okx:1', 'okx:2', 'okx:5'], '0042: отменённый импорт тоже запомнился');
+-- подключил биржу заново, сделки этой биржи ещё есть: отменённый импорт можно загрузить снова, удалённую по одной — нет
+reset role;
+insert into exchange_connections (user_id, exchange, api_key) values ('aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'KEY00420001');
+select pg_temp.check((select array_agg(external_id) from deleted_trades where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = array['okx:2'], '0042: новый ключ — удалённая по одной не вернётся, отменённый импорт загрузится');
+-- «Начать с нуля» и подключил заново — вся история загружается
+delete from trades where user_id = 'aaaaaaaa-0000-0000-0000-000000000001' and exchange = 'okx';
+select pg_temp.check((select count(*) from deleted_trades where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 2, '0042: после «Начать с нуля» старое само не возвращается');
+delete from exchange_connections where user_id = 'aaaaaaaa-0000-0000-0000-000000000001' and exchange = 'okx';
+insert into exchange_connections (user_id, exchange, api_key) values ('aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'KEY00420002');
+select pg_temp.check((select count(*) from deleted_trades where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, '0042: сделок биржи не осталось и подключил заново — память чистая');
+delete from exchange_connections where user_id = 'aaaaaaaa-0000-0000-0000-000000000001' and exchange = 'okx';
+-- сделка для проверки удаления аккаунта ниже: триггер не должен мешать
+insert into trades (user_id, exchange, symbol, side, entry_at, entry_price, size_usd, source, external_id)
+values ('aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'ZUSDT', 'long', now(), 1, 10, 'api', 'okx:last');
+
 -- Удаление аккаунта чистит всё
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
@@ -1300,5 +1343,6 @@ select pg_temp.check((select count(*) from day_notes where user_id = 'aaaaaaaa-0
 select pg_temp.check((select count(*) from cash_flows where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, 'удаление аккаунта удаляет и пополнения / выводы');
 select pg_temp.check((select count(*) from tag_groups where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0
   and (select count(*) from group_tags where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, 'удаление аккаунта удаляет и свои группы тегов');
+select pg_temp.check((select count(*) from deleted_trades where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, '0042: удаление аккаунта проходит и списка удалённых сделок не оставляет');
 
 \echo 'ВСЕ ТЕСТЫ БАЗЫ ПРОЙДЕНЫ'

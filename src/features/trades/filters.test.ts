@@ -52,12 +52,16 @@ describe('быстрые фильтры и адрес', () => {
 describe('sortTrades', () => {
   const list = [
     mk('a', { pnl: 10, entry_at: '2026-11-01T10:00:00Z', symbol: 'ETHUSDT', size_usd: 300 }),
-    mk('b', { pnl: -50, entry_at: '2026-11-03T10:00:00Z', symbol: 'BTCUSDT', size_usd: 100, r_multiple: -1 }),
+    mk('b', { pnl: -50, entry_at: '2026-11-03T10:00:00Z', exit_at: '2026-11-03T10:10:00Z', symbol: 'BTCUSDT', size_usd: 100, r_multiple: -1 }),
     mk('c', { pnl: null, exit_at: null, entry_at: '2026-11-02T10:00:00Z', symbol: 'SOLUSDT', size_usd: 200 }),
     mk('d', { pnl: 90, entry_at: '2026-11-04T10:00:00Z', exit_at: '2026-11-04T14:12:00Z', symbol: 'ADAUSDT', size_usd: 50, r_multiple: 2 }),
   ]
   const ids = (key: Parameters<typeof sortTrades>[1]['key'], dir: 'asc' | 'desc') => sortTrades(list, { key, dir }).map((t) => t.id)
   it('по умолчанию — дата, новые сверху', () => expect(ids('date', 'desc')).toEqual(['d', 'b', 'c', 'a']))
+  it('дата сделки — закрытие: открытая раньше, но закрытая позже — выше', () => {
+    const late = mk('late', { entry_at: '2026-10-01T10:00:00Z', exit_at: '2026-11-05T10:00:00Z' })
+    expect(sortTrades([...list, late], DEFAULT_SORT).map((t) => t.id)).toEqual(['late', 'd', 'b', 'c', 'a'])
+  })
   it('PnL: по убыванию и возрастанию, открытая — в конце всегда', () => {
     expect(ids('pnl', 'desc')).toEqual(['d', 'a', 'b', 'c'])
     expect(ids('pnl', 'asc')).toEqual(['b', 'a', 'd', 'c'])
@@ -66,11 +70,12 @@ describe('sortTrades', () => {
     expect(ids('symbol', 'asc')).toEqual(['d', 'b', 'a', 'c'])
     expect(ids('size', 'desc')).toEqual(['a', 'c', 'b', 'd'])
     expect(ids('r', 'desc')).toEqual(['d', 'b', 'c', 'a'])
-    expect(ids('duration', 'desc')).toEqual(['d', 'a', 'b', 'c']) // у b выход раньше входа → 0
+    expect(ids('duration', 'desc')).toEqual(['d', 'a', 'b', 'c'])
   })
   it('durationMs: открытая — null', () => {
     expect(durationMs(list[3])).toBe((4 * 60 + 12) * 60_000)
     expect(durationMs(list[2])).toBeNull()
+    expect(durationMs({ entry_at: '2026-11-03T10:00:00Z', exit_at: '2026-11-01T11:00:00Z' })).toBeNull() // выход раньше входа
   })
   it('durationMs: время открытия неизвестно (Bybit по API: открытие = закрытие) — null, а не «< 1 мин»', () => {
     expect(durationMs({ entry_at: '2026-11-05T15:35:18Z', exit_at: '2026-11-05T15:35:18Z' })).toBeNull()

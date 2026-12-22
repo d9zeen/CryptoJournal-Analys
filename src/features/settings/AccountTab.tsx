@@ -11,6 +11,7 @@ import { useIsAdmin } from '@/features/admin/api'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { SelectField, TextField } from '@/components/ui/Field'
+import { invalidateTrades } from '@/lib/queryClient'
 import { formatDateShort, formatPlanPrice } from '@/lib/format'
 import { SUPPORT_EMAIL, supportUrl } from '@/lib/links'
 import { DEFAULT_MONTHS, isPaid, MAIN_PLAN, periodMonthly, PLANS, planTerm, type PlanInfo, type PlanTerm } from '@/lib/plans'
@@ -317,8 +318,7 @@ function StartOver() {
           await deleteAllTrades(user!.id)
         } finally {
           // не вышло до конца — список всё равно перечитываем
-          void qc.invalidateQueries({ queryKey: ['trades'] })
-          void qc.invalidateQueries({ queryKey: ['trade'] })
+          invalidateTrades(qc)
         }
         return d.resetDone
       }}

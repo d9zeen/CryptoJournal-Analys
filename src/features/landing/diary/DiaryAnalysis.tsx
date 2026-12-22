@@ -13,6 +13,7 @@ import { EMPTY_FILTERS, type TradeFilters } from '@/features/trades/filters'
 import { byEmotion, bySetup, bySide, bySymbol, closedTrades, groupTotal, topMistakes, type Group, type StatTrade } from '@/lib/calc/stats'
 import { rangeFor, type CustomRange, type PeriodPreset } from '@/lib/period'
 import { formatPnl } from '@/lib/format'
+import { inRange } from '@/lib/tradeDate'
 import { radioKeys } from '@/lib/radioKeys'
 import type { TradeWithTags } from '@/types/db'
 import type { DiaryNames } from './names'
@@ -36,7 +37,7 @@ export function DiaryAnalysis({ trades, names, onPick }: Props) {
   const range = useMemo(() => rangeFor(preset, custom, new Date(), 'UTC'), [preset, custom])
 
   const stats = useMemo(() => {
-    const inPeriod = trades.filter((tr) => (!range.from || tr.entry_at >= range.from) && (!range.to || tr.entry_at < range.to))
+    const inPeriod = trades.filter((tr) => inRange(tr, range))
     const closed = closedTrades(inPeriod.map((tr): StatTrade => ({ ...tr, tagIds: tr.trade_mistakes.map((m) => m.tag_id) })))
     return {
       closed,

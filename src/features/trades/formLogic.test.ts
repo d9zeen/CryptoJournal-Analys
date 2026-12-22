@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTrade, computeDerived, emptyForm, normalizeSymbol, type FormState } from './formLogic'
+import { buildTrade, changedFields, computeDerived, emptyForm, mergeFresh, normalizeSymbol, type FormState } from './formLogic'
 
 const base = { id: 'id-1', screenshot_path: null }
 const valid = (over: Partial<FormState> = {}) =>
@@ -95,5 +95,20 @@ describe('настройки торговли в форме (0028)', () => {
     const d = computeDerived({ ...f, stopLoss: '95' }, { riskUsd: 50 })
     expect(d.riskAssumed).toBe(false)
     expect(buildTrade({ ...f, stopLoss: '95' }, base, { riskUsd: 50 }).trade!.r_multiple).toBe(2)
+  })
+})
+
+describe('сделка изменилась, пока форма открыта', () => {
+  it('нетронутые поля берём свежие, поправленные человеком — оставляем', () => {
+    const opened = valid({ setupId: '', note: 'было', tagIds: ['a', 'b'] })
+    const form = { ...opened, note: 'моя правка', tagIds: ['b', 'a'] } // порядок тегов — не правка
+    const fresh = valid({ setupId: 's2', note: 'с телефона', tagIds: ['a'] })
+    expect(mergeFresh(form, opened, fresh)).toMatchObject({ setupId: 's2', note: 'моя правка', tagIds: ['a'] })
+  })
+  it('в базу уходят только изменённые поля; цена выхода тянет за собой PnL и R', () => {
+    const saved = buildTrade(valid(), base).trade!
+    expect(changedFields(buildTrade(valid(), base).trade!, saved)).toEqual({})
+    expect(changedFields(buildTrade(valid({ note: 'план' }), base).trade!, saved)).toEqual({ note: 'план' })
+    expect(Object.keys(changedFields(buildTrade(valid({ exitPrice: '62000' }), base).trade!, saved)).sort()).toEqual(['exit_price', 'pnl', 'r_multiple'])
   })
 })

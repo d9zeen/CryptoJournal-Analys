@@ -597,7 +597,9 @@ function ImportHistory() {
                 className="shrink-0 py-1.5"
                 loading={del.isPending && del.variables === imp.id}
                 onClick={async () => {
-                  if (await ask({ title: fmt(t.import.undoConfirm, { n: imp.rows_imported }), confirm: t.import.undo })) del.mutate(imp.id)
+                  // загрузка с биржи («API · …») после удаления сама не вернётся (0042), файл можно выбрать ещё раз
+                  const text = imp.filename?.startsWith('API · ') ? t.import.undoSynced : undefined
+                  if (await ask({ title: fmt(t.import.undoConfirm, { n: imp.rows_imported }), text, confirm: t.import.undo })) del.mutate(imp.id)
                 }}
               >
                 {t.import.undo}

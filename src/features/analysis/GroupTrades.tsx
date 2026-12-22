@@ -16,6 +16,7 @@ import { formatDateShort, formatPnl, tradePnlClass } from '@/lib/format'
 import { prefersReducedMotion } from '@/lib/motion'
 import { screenshotUrls } from '@/features/trades/screenshot'
 import type { TradeWithTags } from '@/types/db'
+import { tradeDate } from '@/lib/tradeDate'
 import { CoinChip } from '@/features/portfolio/CoinChip'
 
 type Props = {
@@ -44,7 +45,7 @@ export function GroupTrades({ name, trades, onReset, canPick = true }: Props) {
   const sorted = useMemo(
     () =>
       [...trades].sort((x, y) =>
-        order === 'loss' ? Number(x.pnl ?? 0) - Number(y.pnl ?? 0) : y.entry_at > x.entry_at ? 1 : y.entry_at < x.entry_at ? -1 : 0,
+        order === 'loss' ? Number(x.pnl ?? 0) - Number(y.pnl ?? 0) : tradeDate(y).localeCompare(tradeDate(x)),
       ),
     [trades, order],
   )
@@ -179,7 +180,7 @@ export function GroupTrades({ name, trades, onReset, canPick = true }: Props) {
                 </div>
                 <div className="flex items-center justify-between gap-1.5 px-1 pb-0.5 text-xs text-muted">
                   <SideBadge side={tr.side} />
-                  <span>{formatDateShort(tr.entry_at)}</span>
+                  <span>{formatDateShort(tradeDate(tr))}</span>
                 </div>
               </Link>
             </li>
