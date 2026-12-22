@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useT } from '@/i18n'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { availableMethods, fetchOpenInvoice, useCreateInvoice, usePaySettings } from '@/features/pay/api'
+import { Link } from 'react-router'
 import { InvoiceView, PayMethods } from '@/features/pay/PayFlow'
 import { Alert } from '@/components/ui/Alert'
 import { dbErrorMessage } from '@/lib/errors'
@@ -140,6 +141,21 @@ export function CheckoutDialog({
                 {c.pay}
               </Button>
               <p className="mt-2 text-center text-xs text-muted">{t.pay.upgradeNote}</p>
+              <p data-pay-agree className="mt-2 text-center text-xs text-muted">
+                {t.legal.agree.split(/(\{terms\}|\{refund\})/).map((part, i) =>
+                  part === '{terms}' ? (
+                    <Link key={i} to="/terms" target="_blank" className="text-primary hover:underline">
+                      {t.legal.terms.inline}
+                    </Link>
+                  ) : part === '{refund}' ? (
+                    <Link key={i} to="/refund" target="_blank" className="text-primary hover:underline">
+                      {t.legal.refund.inline}
+                    </Link>
+                  ) : (
+                    part
+                  ),
+                )}
+              </p>
             </>
           ) : (
             <>

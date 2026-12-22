@@ -1576,6 +1576,100 @@ export const en: Dict = {
     },
     footer: '© 2026 CryptoHex',
   },
+  legal: {
+    agree: 'By paying, you accept the {terms} and the {refund}.',
+    terms: {
+      link: 'Terms of use',
+      inline: 'terms of use',
+      title: 'Terms of use',
+      intro: 'In plain words: what CryptoHex is, how plans and payment work, and what the service is and isn’t responsible for. By using the site, you agree to these terms.',
+      sections: [
+        {
+          title: 'What the service is',
+          items: [
+            'CryptoHex is an online trading journal: logging trades, statistics, importing exchange files and connecting exchanges with read-only keys.',
+            'The service doesn’t trade for you, doesn’t hold your money and can’t withdraw it from an exchange.',
+            'The service doesn’t give investment advice. Numbers, scores and insights on the site describe your own trades; they aren’t a recommendation to buy or sell.',
+          ],
+        },
+        {
+          title: 'Account',
+          items: [
+            'One account is for one person. You’re responsible for your password and for what happens in your account; we recommend turning on two-factor sign-in (2FA).',
+            'We may block an account that is used to attack the service, bypass plan limits or flood the site with requests.',
+            'You can delete your account at any time in Settings → Account. Trades, screenshots, notes and exchange keys are deleted with it.',
+          ],
+        },
+        {
+          title: 'Plans and payment',
+          items: [
+            'Basic is free with no end date, with the limits shown on the pricing page. Pro and Pro Plus are paid, for 1, 3, 6 or 12 months.',
+            'Every new account gets 7 days of Pro Plus for free, to try everything before paying.',
+            'Payment is in crypto (USDT or USDC) to the address shown on the invoice, for the exact amount. The plan turns on by itself once the network confirms the transfer.',
+            'There are no automatic charges: when the term ends, the account moves to Basic and your trades stay. You can renew at any time; the new term is added to what’s left.',
+            'Prices may change. A term you’ve already paid for doesn’t change.',
+          ],
+        },
+        {
+          title: 'Your data',
+          items: [
+            'Your trades, screenshots and notes belong to you, and only you can see them — see Data and security for details.',
+            'You can download all your trades as a CSV file at any time, including after a paid plan ends.',
+          ],
+        },
+        {
+          title: 'Liability',
+          items: [
+            'The service is provided as is. We work to keep it running without interruptions, but can’t promise there will never be outages.',
+            'Exchange data comes from their APIs and files: if an exchange returns inaccurate data or doesn’t respond, numbers in the journal may differ from the exchange’s.',
+            'The service isn’t responsible for your trading decisions or their results.',
+          ],
+        },
+        {
+          title: 'Changes and contact',
+          items: [
+            'These terms may be updated. We’ll announce important changes on the site; by continuing to use the service, you accept the new version.',
+            'Questions — contact support: Telegram bot @Hexeei_Bot or cryptohex.support@gmail.com.',
+          ],
+        },
+      ],
+    },
+    refund: {
+      link: 'Refund policy',
+      inline: 'refund policy',
+      title: 'Refund policy',
+      intro: 'In short: subscription payments are non-refundable. That’s why everyone gets 7 days of Pro Plus for free before paying — try everything first, then decide.',
+      sections: [
+        {
+          title: 'Payments are non-refundable',
+          items: [
+            'Subscriptions are paid with crypto transfers, and these can’t be reversed. The plan turns on right after payment, so it isn’t refunded — neither in full nor for unused days.',
+            'By paying, you ask for the plan to start immediately and agree that once it starts, the 14-day right to withdraw from the purchase no longer applies.',
+          ],
+        },
+        {
+          title: 'Try it first',
+          items: [
+            'A new account gets 7 days of Pro Plus for free: exchange connections, sync and every section.',
+            'Basic stays free with no end date — you don’t need to pay just to keep a journal.',
+          ],
+        },
+        {
+          title: 'Nothing to cancel',
+          items: [
+            'There are no automatic charges. If you don’t want to renew, just don’t pay: when the term ends, the account moves to Basic and your trades stay.',
+          ],
+        },
+        {
+          title: 'If something went wrong with a payment',
+          items: [
+            'You paid but the plan didn’t turn on, or you sent the wrong amount — contact support with the transaction hash. If the transfer reached our address, we’ll turn the plan on manually.',
+            'A transfer sent on another network or to another address never reaches us, and we can’t return it — check the network and address on the invoice before sending.',
+          ],
+        },
+      ],
+    },
+  },
   privacy: {
     link: 'Data and security',
     title: 'Data and security',
