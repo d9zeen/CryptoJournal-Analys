@@ -13,13 +13,14 @@ import { Button } from '@/components/ui/Button'
 import { SelectField, TextField } from '@/components/ui/Field'
 import { formatDateShort, formatPlanPrice } from '@/lib/format'
 import { SUPPORT_EMAIL, supportUrl } from '@/lib/links'
-import { DEFAULT_MONTHS, MAIN_PLAN, periodMonthly, PLANS, planTerm, type PlanInfo, type PlanTerm } from '@/lib/plans'
+import { DEFAULT_MONTHS, isPaid, MAIN_PLAN, periodMonthly, PLANS, planTerm, type PlanInfo, type PlanTerm } from '@/lib/plans'
 import type { Plan } from '@/types/db'
 import { dbErrorMessage } from '@/lib/errors'
 import { SecurityBlock } from './AccountSecurity'
 import { useProfile, useUpdateProfile, useUsage } from './api'
 import { deleteAllTrades, deleteMyAccount, downloadNotesCsv, downloadTradesCsv } from './dataApi'
 import { Block, Line, ROWS } from './parts'
+import { PlanPass } from './PlanPass'
 
 const LINK_BUTTON =
   'inline-flex items-center justify-center rounded-lg border border-border bg-surface-2 px-4 py-2.5 text-sm font-semibold text-text transition-colors hover:border-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
@@ -136,10 +137,7 @@ function PlanBlock() {
       }
     >
       <div className={offers.length ? 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-center lg:gap-10' : 'contents'}>
-        <div>
-          <div data-plan-name className="font-display text-4xl font-semibold">{name}</div>
-          {sub && <p className="mt-2 text-sm text-muted">{sub}</p>}
-        </div>
+        <PlanPass name={name} sub={sub} paid={Boolean(usage && isPaid(usage.plan))} />
         {offers.length > 0 && (
           <div>
             <ul className="divide-y divide-border">

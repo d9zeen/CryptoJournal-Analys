@@ -79,6 +79,17 @@ test('теги: добавить, переименовать, скрыть, ве
   expect(names()).toEqual(['Пробой уровня', 'Отбой'])
 })
 
+test('карта тарифа: в светлой теме белая, в тёмной — тёмная', async ({ page, db }) => {
+  db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
+  await fakeSupabase(page, db)
+  await page.goto('settings#account')
+  const bg = () => page.locator('[data-plan-pass="paid"]').evaluate((el) => getComputedStyle(el).backgroundColor)
+  for (const [theme, want] of [['light', 'rgb(255, 255, 255)'], ['dark', 'rgb(20, 20, 24)']] as const) {
+    await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme)
+    expect(await bg()).toBe(want)
+  }
+})
+
 test('подписка: что предлагаем на каждом тарифе; «Купить» — сразу окно покупки с этим тарифом', async ({ page, db }) => {
   await fakeSupabase(page, db)
   const offers = page.locator('[data-offer]')
@@ -97,6 +108,7 @@ test('подписка: что предлагаем на каждом тариф
     await page.goto('dashboard')
     await page.goto('settings#account')
     await expect(page.locator('[data-settings-block="plan"]')).toContainText({ free: 'Basic', pro: 'Pro', pro_plus: 'Pro Plus' }[plan])
+    await expect(page.locator('[data-plan-pass]')).toHaveAttribute('data-plan-pass', plan === 'free' ? 'basic' : 'paid')
     await expect(offers, `${plan} ${until} ${trial}`).toHaveCount(want.length)
     expect(await offers.evaluateAll((els) => els.map((e) => `${(e as HTMLElement).dataset.offer}:${e.querySelector('a')!.textContent}`))).toEqual(want)
   }
