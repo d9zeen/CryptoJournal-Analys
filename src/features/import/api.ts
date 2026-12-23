@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { deleteScreenshots } from '@/features/trades/screenshot'
+import { hasPendingDeletes, pendingDeletesSettled } from '@/features/trades/pendingDelete'
 import { invalidateTrades } from '@/lib/queryClient'
 import type { ImportedTrade, TradeNames } from '@/lib/import/types'
 import { OWN } from '@/lib/import/own'
@@ -82,6 +83,11 @@ export async function fetchKnownIds(trades: ImportedTrade[]): Promise<Set<string
     const found = await fetchExistingIds(exchange, mine.map((t) => t.external_id))
     const twins = await fetchTwinIds(exchange, mine.filter((t) => !found.has(t.external_id)))
     for (const id of [...found, ...twins]) known.add(id)
+  }
+  // только что удалённая сделка (её ещё можно вернуть) пока в базе и сошла бы за «уже есть»: дождёмся, чем кончится, и сверим ещё раз
+  if (known.size && hasPendingDeletes()) {
+    await pendingDeletesSettled()
+    return fetchKnownIds(trades)
   }
   return known
 }

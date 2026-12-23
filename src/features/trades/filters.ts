@@ -121,6 +121,27 @@ export function toParams(base: URLSearchParams, f: TradeFilters, sort: Sort): UR
   return p
 }
 
+/* ---------- Наборы фильтров (0049) ---------- */
+
+/** Вид списка одной строкой — то, что хранит набор. '' — ничего не включено */
+export const viewQuery = (f: TradeFilters, sort: Sort): string => toParams(new URLSearchParams(), { ...f, symbol: f.symbol.trim() }, sort).toString()
+
+/** Один и тот же вид: порядок и незнакомые параметры не важны */
+export function sameView(a: string, b: string): boolean {
+  const norm = (q: string) => {
+    const { filters, sort } = fromParams(new URLSearchParams(q))
+    return viewQuery({ ...filters, symbol: filters.symbol.toUpperCase() }, sort)
+  }
+  return norm(a) === norm(b)
+}
+
+/** Набор → фильтры и сортировка. Сетап, ошибку или эмоцию с тех пор удалили — без них: иначе список пустой, а почему — не видно */
+export function fromView(query: string, lists: Record<'setupId' | 'tagId' | 'emotionId', { id: string }[] | undefined>): { filters: TradeFilters; sort: Sort } {
+  const { filters, sort } = fromParams(new URLSearchParams(query))
+  for (const k of ['setupId', 'tagId', 'emotionId'] as const) if (lists[k] && !lists[k].some((x) => x.id === filters[k])) filters[k] = ''
+  return { filters, sort }
+}
+
 /* ---------- Сортировка ---------- */
 
 /** Время в сделке, мс; открытая сделка — null */

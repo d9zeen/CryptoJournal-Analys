@@ -118,6 +118,15 @@ export type TagGroup = {
 /** Тег внутри своей группы (0041) */
 export type GroupTag = TagGroup & { group_id: string }
 
+/** Набор фильтров списка сделок (0049): query — строка адреса списка (features/trades/filters.ts viewQuery) */
+export type FilterSet = {
+  id: string
+  user_id: string
+  name: string
+  query: string
+  created_at: string
+}
+
 /** Поля, которые отправляем при создании/изменении */
 export type TradeInput = Omit<Trade, 'user_id' | 'created_at' | 'updated_at' | 'source' | 'import_id' | 'external_id'>
 
