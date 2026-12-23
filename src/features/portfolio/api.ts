@@ -54,12 +54,14 @@ export function useHoldings() {
   return useQuery({
     queryKey: ['holdings', user?.id],
     enabled: Boolean(user),
-    queryFn: async () => {
-      const { data, error } = await supabase.from('holdings').select('id, connection_id, account, symbol, amount, value_usd, note, updated_at').limit(1000)
-      if (error) throw error
-      return ((data ?? []) as Holding[]).map((h) => ({ ...h, amount: Number(h.amount), value_usd: h.value_usd === null ? null : Number(h.value_usd) }))
-    },
+    queryFn: fetchHoldings,
   })
+}
+
+export async function fetchHoldings(): Promise<Holding[]> {
+  const { data, error } = await supabase.from('holdings').select('id, connection_id, account, symbol, amount, value_usd, note, updated_at').limit(1000)
+  if (error) throw error
+  return ((data ?? []) as Holding[]).map((h) => ({ ...h, amount: Number(h.amount), value_usd: h.value_usd === null ? null : Number(h.value_usd) }))
 }
 
 export function useCosts() {
@@ -67,12 +69,14 @@ export function useCosts() {
   return useQuery({
     queryKey: ['asset_costs', user?.id],
     enabled: Boolean(user),
-    queryFn: async () => {
-      const { data, error } = await supabase.from('asset_costs').select('symbol, avg_price').limit(1000)
-      if (error) throw error
-      return Object.fromEntries(((data ?? []) as { symbol: string; avg_price: number }[]).map((r) => [r.symbol, Number(r.avg_price)])) as Record<string, number>
-    },
+    queryFn: fetchCosts,
   })
+}
+
+export async function fetchCosts(): Promise<Record<string, number>> {
+  const { data, error } = await supabase.from('asset_costs').select('symbol, avg_price').limit(1000)
+  if (error) throw error
+  return Object.fromEntries(((data ?? []) as { symbol: string; avg_price: number }[]).map((r) => [r.symbol, Number(r.avg_price)])) as Record<string, number>
 }
 
 /** Снимки за последний год: пачками по 1000 (больше Supabase за раз не отдаёт) */
@@ -203,22 +207,24 @@ export function useSpotFills() {
   return useQuery({
     queryKey: ['spot_fills', user?.id],
     enabled: Boolean(user),
-    queryFn: async () => {
-      const out: SpotFillLike[] = []
-      for (let from = 0; from < 200_000; from += 1000) {
-        const { data, error } = await supabase
-          .from('spot_fills')
-          .select('asset, quote, side, qty, price, fee, fee_asset, at')
-          .order('id')
-          .range(from, from + 999)
-        if (error) throw error
-        const rows = (data ?? []) as SpotFillLike[]
-        out.push(...rows.map((f) => ({ ...f, qty: Number(f.qty), price: Number(f.price), fee: Number(f.fee) })))
-        if (rows.length < 1000) break
-      }
-      return out
-    },
+    queryFn: fetchAllSpotFills,
   })
+}
+
+export async function fetchAllSpotFills(): Promise<SpotFillLike[]> {
+  const out: SpotFillLike[] = []
+  for (let from = 0; from < 200_000; from += 1000) {
+    const { data, error } = await supabase
+      .from('spot_fills')
+      .select('asset, quote, side, qty, price, fee, fee_asset, at')
+      .order('id')
+      .range(from, from + 999)
+    if (error) throw error
+    const rows = (data ?? []) as SpotFillLike[]
+    out.push(...rows.map((f) => ({ ...f, qty: Number(f.qty), price: Number(f.price), fee: Number(f.fee) })))
+    if (rows.length < 1000) break
+  }
+  return out
 }
 
 /** Подключения для портфеля с учётом тарифа */

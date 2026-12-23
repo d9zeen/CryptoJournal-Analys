@@ -44,6 +44,7 @@ import type { TradeWithTags } from '@/types/db'
 import { MonthCurve } from './MonthCurve'
 import { YearCurve } from './YearCurve'
 import { YearIntro } from './YearIntro'
+import { MonthSheet } from './MonthSheet'
 
 const SEEN_KEY = 'cj-recap-seen'
 const YEAR_SEEN_KEY = 'cj-recap-year-seen'
@@ -198,6 +199,9 @@ function RecapDialog({ initial, initialYear, kind, today, onClose }: { initial: 
   const recap: PeriodRecap | null = isYear ? y.recap : m.recap
   const loading = isYear ? y.loading : m.loading
   const query = isYear ? y.query : m.query
+  const tz = useTimeZone()
+  // «PDF»: лист А4 для печати браузера (MonthSheet); счётчик — каждое нажатие печатает заново
+  const [printing, setPrinting] = useState(0)
   // итог под пером, пока кривая рисуется
   const [pen, setPen] = useState<number | null>(null)
   // заставка — при КАЖДОМ открытии итогов (владелец 23.12.2026: «всегда первым шла заставка»), ещё раз — кнопкой «Заставка»; «уменьшить движение» — без неё
@@ -402,6 +406,11 @@ function RecapDialog({ initial, initialYear, kind, today, onClose }: { initial: 
               {r.replay}
             </Button>
           )}
+          {!isYear && m.recap && (
+            <Button variant="secondary" data-recap-pdf aria-label={r.pdfLabel} title={r.pdfLabel} onClick={() => setPrinting((n) => n + 1)}>
+              {r.pdf}
+            </Button>
+          )}
           <Button variant="secondary" autoFocus onClick={() => ref.current?.close()}>
             {r.close}
           </Button>
@@ -480,6 +489,23 @@ function RecapDialog({ initial, initialYear, kind, today, onClose }: { initial: 
             </p>
           )}
         </>
+      )}
+      {printing > 0 && !isYear && m.recap && (
+        <MonthSheet
+          key={printing}
+          title={r.titles[mi]}
+          year={month.slice(0, 4)}
+          recap={m.recap}
+          days={m.days}
+          trades={m.monthTrades}
+          kpis={kpis}
+          prevLabel={prevLabel}
+          good={full ? (good.filter((x) => x[1]) as [string, ReactNode][]) : []}
+          bad={bad.filter((x) => x[1]) as [string, ReactNode][]}
+          insight={insightText}
+          timeZone={tz}
+          onDone={() => setPrinting(0)}
+        />
       )}
     </dialog>
   )

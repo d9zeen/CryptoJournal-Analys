@@ -6,6 +6,9 @@ import { notesFilename, notesToCsv } from '@/lib/export/notesCsv'
 import { fetchAllNotes } from '@/features/calendar/notesApi'
 import type { ListItem, TradeWithTags } from '@/types/db'
 import { fetchTradesPaged } from '@/features/trades/api'
+import { fetchAllSpotFills, fetchCosts, fetchHoldings } from '@/features/portfolio/api'
+import { costBasis, heldAmounts, portfolioRows, type Coin } from '@/lib/calc/portfolio'
+import { portfolioFilename, portfolioToCsv, type ConnLike } from '@/lib/export/portfolioCsv'
 import { isTradeHidden } from '@/features/trades/pendingDelete'
 
 const PAGE = 1000
@@ -33,29 +36,55 @@ async function fetchGroupTags(): Promise<Map<string, string>> {
 export async function downloadTradesCsv(): Promise<number> {
   const [trades, setups, emotions, tags, groupTags] = await Promise.all([fetchAllTrades(), fetchNames('setups'), fetchNames('emotions'), fetchNames('mistake_tags'), fetchGroupTags()])
   const csv = tradesToCsv(trades, { setups, emotions, tags, groupTags })
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = exportFilename()
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  saveFile(csv, exportFilename())
   return trades.length
 }
 
 /** Скачать заметки дня (календарь) отдельным CSV-файлом. Возвращает число заметок. */
 export async function downloadNotesCsv(): Promise<number> {
   const notes = await fetchAllNotes()
-  const url = URL.createObjectURL(new Blob([notesToCsv(notes)], { type: 'text/csv;charset=utf-8' }))
+  saveFile(notesToCsv(notes), notesFilename())
+  return notes.length
+}
+
+/**
+ * Скачать портфель одним CSV-файлом — те же строки, что в таблице «Портфеля» (и мелочь, которую страница прячет).
+ * Монеты из справочника — только нужные символы (вся таблица coins — тысячи строк). Возвращает число монет.
+ */
+export async function downloadPortfolioCsv(): Promise<number> {
+  const [holdings, costs, fills, conns] = await Promise.all([
+    fetchHoldings(),
+    fetchCosts(),
+    fetchAllSpotFills(),
+    supabase.from('exchange_connections').select('id, exchange, label').then(({ data, error }) => {
+      if (error) throw error
+      return (data ?? []) as ConnLike[]
+    }),
+  ])
+  const symbols = [...new Set(holdings.map((h) => h.symbol))]
+  const coins: Coin[] = []
+  for (let i = 0; i < symbols.length; i += 200) {
+    const { data, error } = await supabase
+      .from('coins')
+      .select('id, symbol, name, rank, price, change_24h, change_7d, spark, icon, color')
+      .in('symbol', symbols.slice(i, i + 200))
+    if (error) throw error
+    coins.push(...((data ?? []) as Coin[]))
+  }
+  const rows = portfolioRows(holdings, coins, costs, null, costBasis(fills, heldAmounts(holdings)))
+  saveFile(portfolioToCsv(rows, conns), portfolioFilename())
+  return rows.length
+}
+
+function saveFile(text: string, name: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
   const a = document.createElement('a')
   a.href = url
-  a.download = notesFilename()
+  a.download = name
   document.body.appendChild(a)
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
-  return notes.length
 }
 
 const BUCKET = 'screenshots'

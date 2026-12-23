@@ -85,6 +85,9 @@ export type FakeDb = {
   costs?: Row[]
   snapshots?: Row[]
   portfolioCalls?: { fn: string; body: Record<string, unknown> }[]
+  /** «Пригласите друга» (0050): своя ссылка и цифры (null — функции в базе нет, строки на сайте нет); вызовы claim_referral */
+  referral?: { code: string; invited: number; rewarded: number } | null
+  referralClaims?: string[]
   /** ссылка «поделиться» (0022): своя ссылка и портфель, который отдаёт shared_portfolio */
   share?: { token: string; show_amounts: boolean } | null
   shared?: Record<string, unknown> | null
@@ -277,6 +280,12 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
     if (path === '/rest/v1/portfolio_snapshots') return json(db.snapshots ?? [])
     if (path === '/rest/v1/spot_fills') return json(db.spotFills ?? [])
     if (path === '/rest/v1/spot_sync') return json([])
+    if (path.endsWith('/rpc/my_referral'))
+      return db.referral ? json(db.referral) : route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST202', message: 'Could not find the function' }) })
+    if (path.endsWith('/rpc/claim_referral')) {
+      ;(db.referralClaims ??= []).push(String((body() as { p_code?: string }).p_code))
+      return json(false)
+    }
     if (path.endsWith('/rpc/spot_assets')) return json([...new Set((db.spotFills ?? []).map((f) => f.asset))].map((asset) => ({ asset, still_open: true })))
     if (path.endsWith('/rpc/add_spot_fills')) {
       const b = (body() ?? {}) as Record<string, unknown>
