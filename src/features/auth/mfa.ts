@@ -10,12 +10,21 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from './AuthProvider'
 import { getT } from '@/i18n'
 
+/**
+ * Раз в час браузер продлевает вход — токен новый, а человек тот же. Пока перепроверяем, держим прежний ответ:
+ * иначе RequireAuth на миг показывал «Загрузка…», вся страница собиралась заново и недописанная сделка пропадала (23.12.2026).
+ * Ключ запроса — [имя, id человека, токен]; вошёл другой человек — прежний ответ не берём.
+ */
+const samePerson = (userId: string | undefined) => <T>(prev: T | undefined, query?: { queryKey: readonly unknown[] }) =>
+  userId && query?.queryKey[1] === userId ? prev : undefined
+
 /** Уровень подтверждения текущей сессии: нужен ли ещё код */
 export function useAal() {
-  const { session } = useAuth()
+  const { session, user } = useAuth()
   return useQuery({
     // токен меняется после ввода кода — тогда и перепроверяем
-    queryKey: ['aal', session?.access_token],
+    queryKey: ['aal', user?.id, session?.access_token],
+    placeholderData: samePerson(user?.id),
     enabled: Boolean(session),
     staleTime: Infinity,
     queryFn: async () => {
@@ -31,6 +40,7 @@ export function useFactors() {
   const { user, session } = useAuth()
   return useQuery({
     queryKey: ['mfaFactors', user?.id, session?.access_token],
+    placeholderData: samePerson(user?.id),
     enabled: Boolean(user),
     queryFn: async () => {
       const { data, error } = await supabase.auth.mfa.listFactors()

@@ -18,7 +18,8 @@ export function dbErrorMessage(error: unknown, t: Dict): string {
   // гостю демо запрещены подключения, ссылка «поделиться», скриншоты и оплата — текст общий (аудит 04.12.2026: всегда был про оплату)
   if (msg.includes('GUEST_FORBIDDEN')) return t.errors.guestForbidden
   if (code === '23505') return t.errors.duplicate
-  if (code === '23514') return t.errors.invalidData
+  // 22003 — число не помещается в базу (лишние нули): повтор не поможет, надо поправить поле (аудит 23.12.2026)
+  if (code === '23514' || code === '22003') return t.errors.invalidData
   if (msg.toLowerCase().includes('failed to fetch') || msg.toLowerCase().includes('network')) return t.errors.network
   return t.errors.generic
 }

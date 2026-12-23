@@ -215,8 +215,8 @@ export function pnlClass(n: number | null | undefined): string {
   return n > 0 ? 'text-profit' : 'text-loss'
 }
 
-/** Цвет PnL сделки: в безубыток по настройке (0039) — серый, как ноль */
-export const tradePnlClass = (t: { pnl: number | null; even?: boolean }): string => pnlClass(t.even ? 0 : t.pnl)
+/** Цвет PnL сделки: в безубыток по настройке (0039) — серый, как ноль; доли цента пишутся «0,00 $» — и цвет как у нуля */
+export const tradePnlClass = (t: { pnl: number | null; even?: boolean }): string => pnlClass(t.even || (t.pnl !== null && Math.abs(t.pnl) < 0.005) ? 0 : t.pnl)
 
 /** 0.523 → 52,3 % */
 export function formatPercent(n: number | null | undefined, digits = 1): string {

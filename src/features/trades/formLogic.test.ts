@@ -91,6 +91,11 @@ describe('настройки торговли в форме (0028)', () => {
     expect(d.r).toBe(2)
     expect(buildTrade(f, base, { riskUsd: 50 }).trade!.r_multiple).toBeNull()
   })
+  it('стоп вписан, размера ещё нет — не «Стопа нет», а просто риска пока не знаем', () => {
+    const d = computeDerived({ ...f, stopLoss: '95', sizeUsd: '' }, { riskUsd: 50 })
+    expect(d.riskAssumed).toBe(false)
+    expect(d.risk).toBeNull()
+  })
   it('со стопом — R от стопа, сохраняется', () => {
     const d = computeDerived({ ...f, stopLoss: '95' }, { riskUsd: 50 })
     expect(d.riskAssumed).toBe(false)

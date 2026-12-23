@@ -5,10 +5,11 @@
 import { normalizeHeader } from './mapping'
 
 const NAMES = ['bybit', 'binance', 'okx', 'bingx', 'bitget', 'hyperliquid', 'lighter', 'mexc', 'trading212'] as const
-export type DetectedExchange = (typeof NAMES)[number] | 'other'
+export type DetectedExchange = (typeof NAMES)[number] | 'cryptohex' | 'other'
 
 /** Характерные колонки бирж (после normalizeHeader): все из набора должны быть в файле */
 const SIGNATURES: [DetectedExchange, string[]][] = [
+  ['cryptohex', ['entryat', 'exitat', 'sizeusd', 'pnlmanual', 'externalid']], // своя выгрузка (own.ts)
   ['lighter', ['market', 'side', 'tradevalue', 'closedpnl', 'role']],
   ['hyperliquid', ['coin', 'dir', 'px', 'sz']],
   ['bybit', ['contracts', 'closingdirection']],

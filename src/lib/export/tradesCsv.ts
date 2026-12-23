@@ -1,7 +1,8 @@
 /**
  * Выгрузка сделок в CSV — резервная копия и разбор в Excel / Google Таблицах.
  * Разделитель «;» (его русский Excel открывает по колонкам), UTF-8 с BOM, время — ISO в UTC,
- * числа — с точкой (так их понимает и наш импорт, и любая программа).
+ * числа — с точкой (так их понимает и любая программа). Файл можно загрузить обратно на «Биржах» — lib/import/own.ts:
+ * новая колонка здесь = прочитать её там (roundtrip.test.ts).
  */
 import type { TradeWithTags } from '@/types/db'
 
@@ -19,7 +20,7 @@ export const CSV_COLUMNS = [
   'id', 'exchange', 'market_type', 'symbol', 'side', 'entry_at', 'exit_at',
   'entry_price', 'exit_price', 'size_usd', 'leverage', 'fee', 'funding',
   'stop_loss', 'take_profit', 'pnl', 'pnl_manual', 'r_multiple',
-  'setup', 'emotion', 'mistakes', 'custom_tags', 'note', 'source', 'external_id', 'created_at',
+  'setup', 'emotion', 'mistakes', 'custom_tags', 'note', 'source', 'external_id', 'created_at', 'title',
 ] as const
 
 /** Ячейка CSV: кавычки при необходимости; текст, похожий на формулу (=, +, -, @, таб, CR), экранируем апострофом. */
@@ -44,7 +45,7 @@ export function tradesToCsv(trades: TradeWithTags[], names: NameLookups): string
       [t.entry_price, false], [t.exit_price, false], [t.size_usd, false], [t.leverage, false], [t.fee, false], [t.funding, false],
       [t.stop_loss, false], [t.take_profit, false], [t.pnl, false], [t.pnl_manual, false], [t.r_multiple, false],
       [name(names.setups, t.setup_id), true], [name(names.emotions, t.emotion_id), true], [mistakes, true], [custom, true],
-      [t.note, true], [t.source, false], [t.external_id, true], [t.created_at, false],
+      [t.note, true], [t.source, false], [t.external_id, true], [t.created_at, false], [t.title ?? '', true],
     ]
     lines.push(row.map(([v, text]) => csvCell(v, text)).join(DELIM))
   }

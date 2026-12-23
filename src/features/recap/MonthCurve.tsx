@@ -15,24 +15,11 @@ import { prefersReducedMotion } from '@/lib/motion'
 import { curveRange, holdSeries, monotoneSample, yAt } from '@/lib/calc/monthCurve'
 import type { RecapDay } from '@/lib/calc/recap'
 import { CoinChip } from '@/features/portfolio/CoinChip'
+import { eio, readPalette, rgba } from './palette'
 
 export type CurveTrade = { id: string; exit_at: string; pnl: number; symbol: string; hasStop: boolean }
 
 type Pt = CurveTrade & { t: number; cum: number }
-type Rgb = [number, number, number]
-type Pal = Record<'bg' | 'surface' | 'surface2' | 'border' | 'text' | 'muted' | 'primary' | 'up' | 'down', Rgb>
-
-const TOKENS: Record<keyof Pal, string> = {
-  bg: '--color-bg',
-  surface: '--color-surface',
-  surface2: '--color-surface-2',
-  border: '--color-border',
-  text: '--color-text',
-  muted: '--color-muted',
-  primary: '--color-chart',
-  up: '--color-up',
-  down: '--color-down',
-}
 /** высота рисунка и отступы */
 const H = 360
 const LEFT = 24
@@ -40,23 +27,6 @@ const RIGHT = 72
 const TOP = 22
 const BOTTOM = 80
 const REVEAL_MS = 1700
-
-/** Цвета темы для canvas: из CSS-переменных (меняются темой, оттенком и палитрой) */
-function readPalette(el: HTMLElement): Pal {
-  const probe = document.createElement('i')
-  probe.style.display = 'none'
-  el.appendChild(probe)
-  const out = {} as Pal
-  for (const k of Object.keys(TOKENS) as (keyof Pal)[]) {
-    probe.style.color = `var(${TOKENS[k]})`
-    const n = (getComputedStyle(probe).color.match(/[\d.]+/g) ?? ['0', '0', '0']).slice(0, 3).map(Number)
-    out[k] = [n[0], n[1], n[2]]
-  }
-  probe.remove()
-  return out
-}
-const rgba = (c: Rgb, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`
-const eio = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2)
 
 type Card = { x: number; y: number; kind: 'trade'; tr: Pt } | { x: number; y: number; kind: 'day'; day: RecapDay }
 
