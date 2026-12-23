@@ -204,7 +204,7 @@ function PriceChart({ candles, from, to, iv, trade, drawKey }: { candles: Candle
       ms >= 86_400_000 ? { day: 'numeric', month: 'short' } : to - from > 86_400_000 ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' }
     return new Intl.DateTimeFormat(intlLocale(), { ...opts, timeZone: displayTimeZone() })
   }, [from, to, ms])
-  const color = 'var(--color-primary)'
+  const color = 'var(--color-chart)'
   const right = wide ? 104 : 16
   const pnl = trade.pnl
   const exitLabel = pnl !== null && pnl !== undefined ? formatPnl(pnl) : exitPrice !== null ? formatPrice(exitPrice) : ''

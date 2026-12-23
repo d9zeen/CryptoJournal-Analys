@@ -18,7 +18,7 @@ const C = {
   loss: 'var(--color-loss)',
   up: 'var(--color-up)',
   down: 'var(--color-down)',
-  primary: 'var(--color-primary)',
+  primary: 'var(--color-chart)',
   accent: 'var(--color-accent-fill)',
   muted: 'var(--color-muted)',
   grid: 'var(--color-border)',

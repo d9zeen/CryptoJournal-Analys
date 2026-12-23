@@ -46,8 +46,8 @@ function Sparkline({ points, drawKey }: { points: EquityPoint[]; drawKey?: unkno
         </clipPath>
       </defs>
       <g clipPath={`url(#${id}c)`}>
-        <path d={`${line}L${W} ${H}L0 ${H}Z`} className="fill-primary/15" />
-        <path d={line} fill="none" className="stroke-primary" strokeWidth={1.75} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        <path d={`${line}L${W} ${H}L0 ${H}Z`} className="fill-chart/15" />
+        <path d={line} fill="none" className="stroke-chart" strokeWidth={1.75} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </g>
     </svg>
   )
@@ -410,7 +410,7 @@ function KeysPanels({ summary: s, rwl, ddValue, ddDays, recovered, children }: K
       {children}
       {/* разброс: от худшей до лучшей сделки, отметка — матожидание */}
       <div className={panel}>
-        <div className="flex items-baseline justify-between text-xs text-muted">
+        <div className="flex items-baseline justify-between gap-2 text-xs text-muted">
           <span>{k.worstTrade}</span>
           <span>{k.expectancy}</span>
           <span>{k.bestTrade}</span>

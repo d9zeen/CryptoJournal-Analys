@@ -267,13 +267,13 @@ export function RecapIntro({ month, days, prevPnl, prevLabel, kpis, onDone }: Pr
               <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 ${geo.w} ${geo.h}`} aria-hidden>
                 <defs>
                   <linearGradient id="ri-fill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" stopColor="var(--color-primary)" stopOpacity="0.26" />
-                    <stop offset="1" stopColor="var(--color-primary)" stopOpacity="0" />
+                    <stop offset="0" stopColor="var(--color-chart)" stopOpacity="0.26" />
+                    <stop offset="1" stopColor="var(--color-chart)" stopOpacity="0" />
                   </linearGradient>
                   <radialGradient id="ri-pen">
-                    <stop offset="0" stopColor="var(--color-primary)" stopOpacity="0.55" />
-                    <stop offset="0.45" stopColor="var(--color-primary)" stopOpacity="0.16" />
-                    <stop offset="1" stopColor="var(--color-primary)" stopOpacity="0" />
+                    <stop offset="0" stopColor="var(--color-chart)" stopOpacity="0.55" />
+                    <stop offset="0.45" stopColor="var(--color-chart)" stopOpacity="0.16" />
+                    <stop offset="1" stopColor="var(--color-chart)" stopOpacity="0" />
                   </radialGradient>
                   <clipPath id="ri-clip">
                     <rect data-ri-clip x="0" y="-40" width="0" height={geo.h + 80} />
@@ -281,10 +281,10 @@ export function RecapIntro({ month, days, prevPnl, prevLabel, kpis, onDone }: Pr
                 </defs>
                 <line className="ri-zero" x1="0" x2={geo.w} y1={geo.zero} y2={geo.zero} stroke="var(--color-border)" strokeWidth="1" />
                 <path d={`${geo.line} L${geo.w} ${geo.h} L0 ${geo.h}Z`} fill="url(#ri-fill)" clipPath="url(#ri-clip)" />
-                <line data-ri-beam className="ri-beam" x1="0" x2="0" y1="0" y2={geo.h} stroke="var(--color-primary)" strokeWidth="1" />
+                <line data-ri-beam className="ri-beam" x1="0" x2="0" y1="0" y2={geo.h} stroke="var(--color-chart)" strokeWidth="1" />
                 {/* мягкий ореол под линией — широкий бледный штрих, без фильтров (фильтр SVG на каждом кадре роняет FPS) */}
-                <path data-ri-halo className="ri-halo" d={geo.line} fill="none" stroke="var(--color-primary)" strokeWidth="12" strokeLinejoin="round" strokeLinecap="round" />
-                <path data-ri-line d={geo.line} fill="none" stroke="var(--color-primary)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+                <path data-ri-halo className="ri-halo" d={geo.line} fill="none" stroke="var(--color-chart)" strokeWidth="12" strokeLinejoin="round" strokeLinecap="round" />
+                <path data-ri-line d={geo.line} fill="none" stroke="var(--color-chart)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
                 {geo.traded.map((d) => (
                   <g key={d.date} transform={`translate(${d.x.toFixed(1)} ${d.y.toFixed(1)})`}>
                     <circle data-ri-at={d.i} className="ri-ripple" r="6" fill="none" stroke={d.pnl >= 0 ? 'var(--color-up)' : 'var(--color-down)'} strokeWidth="2" />
@@ -293,7 +293,7 @@ export function RecapIntro({ month, days, prevPnl, prevLabel, kpis, onDone }: Pr
                 ))}
                 <g data-ri-pen className="ri-pen">
                   <circle r="34" fill="url(#ri-pen)" />
-                  <circle r="7" fill="var(--color-primary)" stroke="var(--color-bg)" strokeWidth="2.5" />
+                  <circle r="7" fill="var(--color-chart)" stroke="var(--color-bg)" strokeWidth="2.5" />
                 </g>
               </svg>
               {/* подпись у пера: дата и итог на этот день */}

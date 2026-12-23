@@ -7,6 +7,7 @@
  * ключ и значения там те же, менять вместе.
  */
 import { useSyncExternalStore } from 'react'
+import { customTokens, readCustom, themeFromTokens, writeCustom, type CustomTheme } from './customTheme'
 
 export type Theme = 'dark' | 'light'
 
@@ -22,6 +23,8 @@ export const VARIANTS = {
 } as const
 export type Variant<T extends Theme = Theme> = (typeof VARIANTS)[T][number]
 export const DEFAULT_VARIANT: { [T in Theme]: Variant<T> } = { light: 'warm', dark: 'blue' }
+/** «Своя тема» (23.12.2026): краски — lib/customTheme.ts, меню — features/settings/ThemeEditor. Нет сохранённых красок — основной оттенок */
+export const CUSTOM = 'custom'
 const VARIANT_KEY: Record<Theme, string> = { light: 'cj-theme-light', dark: 'cj-theme-dark' }
 
 // v2: 08.11.2026 сброшен старый выбор (у многих осталась «тёмная» с тех пор, когда она была по умолчанию) — все снова начинают со светлой
@@ -37,23 +40,36 @@ export function readTheme(): Theme {
 }
 
 /** Оттенок режима (нет выбора / неизвестный — основной) */
-export function readVariant<T extends Theme>(theme: T): Variant<T> {
+export function readVariant<T extends Theme>(theme: T): Variant<T> | typeof CUSTOM {
   const list = VARIANTS[theme] as readonly string[]
   try {
     const v = localStorage.getItem(VARIANT_KEY[theme])
     if (v && list.includes(v)) return v as Variant<T>
+    if (v === CUSTOM && readCustom(theme)) return CUSTOM
   } catch {
     // хранилище недоступно
   }
   return DEFAULT_VARIANT[theme]
 }
 
-/** Поставить тему на страницу (без сохранения) — вызывается до первой отрисовки в main.tsx */
-export function applyTheme(theme: Theme) {
+/** токены своей темы, поставленные на <html>: снять при смене оттенка */
+let inline: string[] = []
+function putTokens(tokens: Record<string, string>) {
+  const { style } = document.documentElement
+  // то, что до загрузки поставил public/theme-init.js, — тоже наше
+  for (const k of new Set([...inline, ...Array.from(style).filter((x) => /^--(color|hero)-/.test(x))])) if (!(k in tokens)) style.removeProperty(k)
+  for (const [k, v] of Object.entries(tokens)) style.setProperty(k, v)
+  inline = Object.keys(tokens)
+}
+
+/** Поставить тему на страницу (без сохранения) — вызывается до первой отрисовки в main.tsx. draft — несохранённая своя тема (меню открыто) */
+export function applyTheme(theme: Theme, draft?: CustomTheme) {
   const root = document.documentElement
+  const variant = draft ? CUSTOM : readVariant(theme)
+  const custom = draft ?? (variant === CUSTOM ? readCustom(theme) : null)
+  putTokens(custom ? customTokens(theme, custom) : {})
   if (theme === 'light') root.dataset.theme = 'light'
   else delete root.dataset.theme
-  const variant = readVariant(theme)
   if (variant === DEFAULT_VARIANT[theme]) delete root.dataset.variant
   else root.dataset.variant = variant
   // цвет панели браузера на телефоне — как фон страницы (--color-bg из theme.css)
@@ -79,7 +95,7 @@ export function setTheme(theme: Theme) {
 }
 
 /** Выбрать оттенок: режим ставится тот, к которому он относится (тёмный оттенок из светлой темы — сразу в тёмную) */
-export function setVariant(theme: Theme, variant: Variant) {
+export function setVariant(theme: Theme, variant: Variant | typeof CUSTOM) {
   try {
     localStorage.setItem(VARIANT_KEY[theme], variant)
   } catch {
@@ -88,8 +104,34 @@ export function setVariant(theme: Theme, variant: Variant) {
   setTheme(theme)
 }
 
+/** С чего начать свою тему: сохранённая, а если её нет — краски оттенка, который сейчас у этого режима (вид страницы не меняется) */
+export function startingTheme(theme: Theme): CustomTheme {
+  const saved = readCustom(theme)
+  if (saved) return saved
+  const now: Theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
+  applyTheme(theme)
+  const css = getComputedStyle(document.documentElement)
+  const start = themeFromTokens(theme, (token) => css.getPropertyValue(token))
+  if (now !== theme) applyTheme(now)
+  return start
+}
+
+/** Сохранить свою тему: краски режимов, которые меняли, и сразу включить режим active */
+export function saveCustomThemes(active: Theme, themes: Partial<Record<Theme, CustomTheme>>) {
+  for (const m of ['light', 'dark'] as const) {
+    const t = themes[m]
+    if (!t || !writeCustom(m, t)) continue
+    try {
+      localStorage.setItem(VARIANT_KEY[m], CUSTOM)
+    } catch {
+      // хранилище недоступно
+    }
+  }
+  setTheme(active)
+}
+
 /** Оттенок режима — для превью в настройках */
-export function useVariant<T extends Theme>(theme: T): Variant<T> {
+export function useVariant<T extends Theme>(theme: T): Variant<T> | typeof CUSTOM {
   return useSyncExternalStore(
     (l) => {
       listeners.add(l)

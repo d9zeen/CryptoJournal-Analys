@@ -16,6 +16,17 @@
   try {
     var v = localStorage.getItem(dark ? 'cj-theme-dark' : 'cj-theme-light')
     if (v && Object.prototype.hasOwnProperty.call(BG, v)) variant = v
+    // своя тема (lib/customTheme.ts): готовые цвета лежат рядом с красками — ставим их до первой отрисовки
+    if (v === 'custom') {
+      var css = JSON.parse(localStorage.getItem(dark ? 'cj-custom-dark' : 'cj-custom-light') || '{}').css || {}
+      for (var k in css) {
+        if (/^--(color|hero)-[a-z0-9-]+$/.test(k) && /^(#[0-9a-f]{6}|color-mix\([a-z0-9#%, ]+\))$/.test(css[k])) document.documentElement.style.setProperty(k, css[k])
+      }
+      if (/^#[0-9a-f]{6}$/.test(css['--color-bg'])) {
+        variant = 'custom'
+        BG.custom = css['--color-bg']
+      }
+    }
   } catch (e) {
     // хранилище недоступно — основной оттенок
   }
