@@ -1485,6 +1485,38 @@ set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
 select pg_temp.check((select array_agg(status order by status) from problem_reports) = array['solved', 'working'], '0048: B видит статусы своих сообщений');
 reset role;
 
+-- 0049: наборы фильтров — только свои, название не повторяется, потолок, 2FA
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+insert into filter_sets (id, name, query) values ('aaaaaaaa-4949-0000-0000-000000000001', 'Шорты SOL в минус', 'side=short&result=loss&q=SOL');
+select pg_temp.check((select count(*) from filter_sets where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 1, '0049: набор записывается хозяину');
+select pg_temp.expect_error($$insert into filter_sets (name, query) values ('Шорты SOL в минус', 'side=short')$$, 'duplicate key');
+select pg_temp.expect_error($$insert into filter_sets (name, query) values ('  ', 'side=short')$$, 'check constraint');
+select pg_temp.expect_error($$insert into filter_sets (name, query) values ('Пустой', '')$$, 'check constraint');
+select pg_temp.expect_error($$insert into filter_sets (name, query) values ('Длинный', repeat('x', 601))$$, 'check constraint');
+select pg_temp.expect_error($$insert into filter_sets (user_id, name, query) values ('bbbbbbbb-0000-0000-0000-000000000002', 'Чужой', 'side=short')$$, 'row-level security');
+select pg_temp.check(true, '0049: повтор названия, пустое, слишком длинное и чужое — отклоняются');
+set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
+select pg_temp.check((select count(*) from filter_sets) = 0, '0049: B не видит наборы A');
+update filter_sets set name = 'взлом' where id = 'aaaaaaaa-4949-0000-0000-000000000001';
+delete from filter_sets where id = 'aaaaaaaa-4949-0000-0000-000000000001';
+insert into filter_sets (name, query) select 'n' || n, 'side=long' from generate_series(1, 30) n;
+select pg_temp.expect_error($$insert into filter_sets (name, query) values ('лишний', 'side=long')$$, 'ROW_LIMIT_REACHED');
+select pg_temp.check((select count(*) from filter_sets) = 30, '0049: больше 30 наборов не сохранить');
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+select pg_temp.check((select name from filter_sets) = 'Шорты SOL в минус', '0049: B не может изменить или удалить набор A');
+reset role;
+insert into auth.mfa_factors (user_id, status) values ('aaaaaaaa-0000-0000-0000-000000000001', 'verified');
+set role authenticated;
+set request.jwt.claims = '{"aal":"aal1"}';
+select pg_temp.check((select count(*) from filter_sets) = 0, '0049: 2FA без кода — наборы не видны');
+reset role;
+delete from auth.mfa_factors;
+reset request.jwt.claims;
+set role anon;
+select pg_temp.expect_error($$select * from public.filter_sets$$, 'permission denied');
+reset role;
+
 -- Удаление аккаунта чистит всё
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
@@ -1502,5 +1534,6 @@ select pg_temp.check((select count(*) from tag_groups where user_id = 'aaaaaaaa-
   and (select count(*) from group_tags where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, 'удаление аккаунта удаляет и свои группы тегов');
 select pg_temp.check((select count(*) from deleted_trades where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, '0042: удаление аккаунта проходит и списка удалённых сделок не оставляет');
 select pg_temp.check((select count(*) from problem_reports where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, '0048: удаление аккаунта удаляет и сообщения о проблемах');
+select pg_temp.check((select count(*) from filter_sets where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, '0049: удаление аккаунта удаляет и наборы фильтров');
 
 \echo 'ВСЕ ТЕСТЫ БАЗЫ ПРОЙДЕНЫ'
