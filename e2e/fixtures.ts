@@ -28,8 +28,9 @@ export type FakeDb = {
   adminUsers?: Row[]
   adminRequests?: string[]
   adminCalls?: { fn: string; body: unknown }[]
-  /** «Сообщить о проблеме» (0048): что лежит в админке; reportCalls — отправленные из окошка; reportError — чем ответит база */
+  /** «Сообщить о проблеме» (0048): что лежит в админке; myReports — свои сообщения со статусом; reportCalls — отправленные из окошка; reportError — чем ответит база */
   reports?: Row[]
+  myReports?: Row[]
   reportCalls?: { p_text: string; p_page: string; p_agent: string }[]
   reportError?: { message: string; code: string }
   /** подключения бирж; вызовы функций подключений и серверной функции exchange-proxy */
@@ -219,13 +220,16 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
     }
     if (path.endsWith('/rpc/report_problem')) {
       if (db.reportError) return json(db.reportError, 400)
-      ;(db.reportCalls ??= []).push(body() as { p_text: string; p_page: string; p_agent: string })
+      const b = body() as { p_text: string; p_page: string; p_agent: string }
+      ;(db.reportCalls ??= []).push(b)
+      ;(db.myReports ??= []).unshift({ id: `m${db.reportCalls.length}`, text: b.p_text, status: 'new', created_at: new Date().toISOString() })
       return json('99999999-0048-0000-0000-000000000001')
     }
     if (path.endsWith('/rpc/admin_list_reports')) return json(db.reports ?? [])
-    if (path.endsWith('/rpc/admin_resolve_report')) {
-      const b = body() as { p_id: string; p_done: boolean }
-      for (const r of db.reports ?? []) if (r.id === b.p_id) r.resolved_at = b.p_done ? new Date().toISOString() : null
+    if (path === '/rest/v1/problem_reports') return json(db.myReports ?? [])
+    if (path.endsWith('/rpc/admin_set_report_status')) {
+      const b = body() as { p_id: string; p_status: string }
+      for (const r of db.reports ?? []) if (r.id === b.p_id) r.status = b.p_status
       return route.fulfill({ status: 204 })
     }
     if (path.endsWith('/rpc/admin_list_users')) return json(db.adminUsers ?? [])

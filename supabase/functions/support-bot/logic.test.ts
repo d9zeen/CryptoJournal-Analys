@@ -162,7 +162,7 @@ describe('«Сообщить о проблеме» с сайта', () => {
     expect(s.method).toBe('sendMessage')
     expect(s.body.chat_id).toBe(SUPPORT)
     expect(s.body.text).toBe(
-      `Проблема на сайте\n\nНе открывается календарь\n\nСтраница: /calendar\nБраузер: Chrome 142 · Windows · 1920×969\nОтветить и отметить «Решено»: ${ADMIN_URL}`,
+      `Проблема на сайте\n\nНе открывается календарь\n\nСтраница: /calendar\nБраузер: Chrome 142 · Windows · 1920×969\nОтветить и поменять статус: ${ADMIN_URL}`,
     )
   })
   it('без страницы и браузера — без пустых строк про них', () => {

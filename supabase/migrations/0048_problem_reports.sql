@@ -2,7 +2,8 @@
 -- 0048 — «Сообщить о проблеме» в окошке «Поддержка» (владелец 23.12.2026: «временно в саппорте репорт… хранилище в админке… чтобы приходила в телегу»).
 --  * problem_reports — сообщения: текст, на какой странице был человек, какой браузер. Пишет только функция report_problem:
 --    вошедший, не гость демо, не больше 10 за сутки;
---  * читает и отмечает «Решено» только админ (admin_list_reports, admin_resolve_report); сам человек видит только свои строки;
+--  * статус: new «На рассмотрении» → working «Увидели, решаем» → solved «Решено». Меняет только админ (admin_list_reports, admin_set_report_status);
+--    сам человек видит только свои строки и их статус — в том же окошке «Поддержка»;
 --  * новое сообщение сразу уходит в Телеграм: база → pg_net → функция support-bot (секрет cj_sync_secret из Vault, как у sync-worker) → чат поддержки.
 --    В Телеграм — без почты человека: она только в админке. Телеграм не ответил — сообщение всё равно в админке.
 --
@@ -16,7 +17,8 @@ create table public.problem_reports (
   page        text check (char_length(page) <= 300),      -- адрес внутри сайта: /trades?side=long
   agent       text check (char_length(agent) <= 400),     -- браузер и размер окна
   created_at  timestamptz not null default now(),
-  resolved_at timestamptz                                  -- админ нажал «Решено»
+  status      text not null default 'new' check (status in ('new', 'working', 'solved')),
+  status_at   timestamptz                                  -- когда админ последний раз менял статус
 );
 create index problem_reports_user on public.problem_reports (user_id, created_at desc);
 
@@ -76,9 +78,9 @@ $$;
 revoke execute on function public.report_problem(text, text, text) from public, anon;
 grant  execute on function public.report_problem(text, text, text) to authenticated;
 
--- ---------- админка: список (сначала нерешённые) и «Решено» ----------
+-- ---------- админка: список (сначала новые, решённые — в конце) и статус ----------
 create or replace function public.admin_list_reports()
-returns table (id uuid, email text, text text, page text, agent text, created_at timestamptz, resolved_at timestamptz)
+returns table (id uuid, email text, text text, page text, agent text, created_at timestamptz, status text, status_at timestamptz)
 language plpgsql
 stable
 security definer
@@ -87,17 +89,17 @@ as $$
 begin
   if not public.is_admin() then raise exception 'NOT_ADMIN' using errcode = '42501'; end if;
   return query
-    select r.id, u.email::text, r.text, r.page, r.agent, r.created_at, r.resolved_at
+    select r.id, u.email::text, r.text, r.page, r.agent, r.created_at, r.status, r.status_at
       from public.problem_reports r
       join auth.users u on u.id = r.user_id
-     order by (r.resolved_at is not null), r.created_at desc
+     order by array_position(array['new', 'working', 'solved'], r.status), r.created_at desc
      limit 300;
 end;
 $$;
 revoke execute on function public.admin_list_reports() from public, anon;
 grant  execute on function public.admin_list_reports() to authenticated;
 
-create or replace function public.admin_resolve_report(p_id uuid, p_done boolean)
+create or replace function public.admin_set_report_status(p_id uuid, p_status text)
 returns void
 language plpgsql
 security definer
@@ -105,9 +107,10 @@ set search_path = ''
 as $$
 begin
   if not public.is_admin() then raise exception 'NOT_ADMIN' using errcode = '42501'; end if;
-  update public.problem_reports set resolved_at = case when p_done then coalesce(resolved_at, now()) end where id = p_id;
+  if p_status is null or p_status not in ('new', 'working', 'solved') then raise exception 'BAD_STATUS' using errcode = '22023'; end if;
+  update public.problem_reports set status = p_status, status_at = now() where id = p_id;
   if not found then raise exception 'NOT_FOUND' using errcode = 'P0002'; end if;
 end;
 $$;
-revoke execute on function public.admin_resolve_report(uuid, boolean) from public, anon;
-grant  execute on function public.admin_resolve_report(uuid, boolean) to authenticated;
+revoke execute on function public.admin_set_report_status(uuid, text) from public, anon;
+grant  execute on function public.admin_set_report_status(uuid, text) to authenticated;

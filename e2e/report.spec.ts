@@ -39,6 +39,15 @@ test('написал о проблеме: уходят текст, страни�
   // следующее открытие — снова «Чем помочь?»
   await btn.click()
   await expect(panel).toContainText('Чем помочь?')
+  // своё сообщение со статусом; админ поменял статус — при следующем открытии видно
+  const mine = panel.locator('[data-my-reports]')
+  await expect(mine).toContainText('Фильтр Long показывает и шорты')
+  await expect(mine.locator('[data-report-status]')).toHaveText('На рассмотрении')
+  db.myReports![0].status = 'working'
+  await btn.click()
+  await expect(panel).toHaveCount(0)
+  await btn.click()
+  await expect(mine.locator('[data-report-status]')).toHaveText('Увидели, решаем')
 })
 
 test('не отправилось — текст не теряется, причина рядом', async ({ page, db }) => {
@@ -69,26 +78,30 @@ test('без входа и в демо формы нет — ответить н
   await expect(page.locator('[data-support-report]')).toHaveCount(0)
 })
 
-test('админка: сообщения с почтой, «Решено» и вернуть', async ({ page, db }) => {
+test('админка: сообщения с почтой, статус «На рассмотрении — Увидели, решаем — Решено»', async ({ page, db }) => {
   db.isAdmin = true
   db.reports = [
-    { id: 'r1', email: 'friend@example.com', text: 'Не открывается календарь\nна вторник', page: '/calendar?day=2026-12-01', agent: 'Chrome 142 · Windows · 1920×969', created_at: '2026-12-22T10:00:00Z', resolved_at: null },
-    { id: 'r2', email: 'old@example.com', text: 'Старое', page: '/trades', agent: null, created_at: '2026-12-20T10:00:00Z', resolved_at: '2026-12-21T10:00:00Z' },
+    { id: 'r1', email: 'friend@example.com', text: 'Не открывается календарь\nна вторник', page: '/calendar?day=2026-12-01', agent: 'Chrome 142 · Windows · 1920×969', created_at: '2026-12-22T10:00:00Z', status: 'new' },
+    { id: 'r2', email: 'old@example.com', text: 'Старое', page: '/trades', agent: null, created_at: '2026-12-20T10:00:00Z', status: 'solved' },
   ]
   await fakeSupabase(page, db)
   await page.goto('admin')
   const box = page.locator('[data-admin-reports]')
-  const open = box.locator('[data-report="open"]')
+  const open = box.locator('[data-report="new"], [data-report="working"]')
   await expect(open).toHaveCount(1)
   await expect(open).toContainText('Не открывается календарь')
   await expect(open).toContainText('friend@example.com · /calendar?day=2026-12-01 · Chrome 142 · Windows · 1920×969')
   expect(decodeURIComponent((await open.getByRole('link', { name: 'Ответить письмом' }).getAttribute('href')) ?? '')).toContain('friend@example.com')
-  await expect(box.locator('[data-report="done"]')).toHaveCount(0)
-  await open.getByRole('button', { name: 'Решено' }).click()
+  const solved = box.locator('[data-report="solved"]')
+  await expect(solved).toHaveCount(0)
+  await expect(open.getByRole('radio', { name: 'На рассмотрении' })).toBeChecked()
+  await open.getByRole('radio', { name: 'Увидели, решаем' }).click()
+  await expect(box.locator('[data-report="working"]')).toHaveCount(1)
+  await open.getByRole('radio', { name: 'Решено' }).click()
   await expect(box).toContainText('Нерешённых нет.')
   await box.getByRole('button', { name: /Показать решённые/ }).click()
-  await expect(box.locator('[data-report="done"]')).toHaveCount(2)
-  await box.locator('[data-report="done"]', { hasText: 'календарь' }).getByRole('button', { name: 'Вернуть' }).click()
+  await expect(solved).toHaveCount(2)
+  await solved.filter({ hasText: 'календарь' }).getByRole('radio', { name: 'На рассмотрении' }).click()
   await expect(open).toHaveCount(1)
   // ничего не вылезает за край ни на одной ширине
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)

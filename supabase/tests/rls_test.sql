@@ -447,7 +447,7 @@ begin
     'select public.admin_set_payment_settings(null, null, false)',
     'select public.admin_attach_transfer(null, null)',
     'select * from public.admin_list_reports()',
-    'select public.admin_resolve_report(gen_random_uuid(), true)'
+    'select public.admin_set_report_status(gen_random_uuid(), ''solved'')'
   ] loop
     begin
       execute q;
@@ -1428,7 +1428,7 @@ reset role;
 delete from net.calls;
 set role authenticated;
 select report_problem(E'  Календарь пустой\n ', '/calendar?day=2026-12-01', 'Chrome 142 · Windows · 1920×969') as a_report \gset
-select pg_temp.check((select text = 'Календарь пустой' and page = '/calendar?day=2026-12-01' and agent like 'Chrome 142%' and resolved_at is null from problem_reports where id = :'a_report'), '0048: сообщение записано, пробелы по краям сняты');
+select pg_temp.check((select text = 'Календарь пустой' and page = '/calendar?day=2026-12-01' and agent like 'Chrome 142%' and status = 'new' from problem_reports where id = :'a_report'), '0048: сообщение записано, пробелы по краям сняты');
 reset role;
 select pg_temp.check((select count(*) from net.calls) = 1
   and (select url from net.calls) = 'https://proj.example.co/functions/v1/support-bot'
@@ -1438,7 +1438,7 @@ set role authenticated;
 select pg_temp.expect_error($$select report_problem('  a ')$$, 'REPORT_TEXT');
 select pg_temp.expect_error($$select report_problem(repeat('я', 2001))$$, 'REPORT_TEXT');
 select pg_temp.expect_error($$insert into problem_reports (user_id, text) values ('aaaaaaaa-0000-0000-0000-000000000001', 'мимо функции')$$, 'permission denied');
-select pg_temp.expect_error($$update problem_reports set resolved_at = now()$$, 'permission denied');
+select pg_temp.expect_error($$update problem_reports set status = 'solved'$$, 'permission denied');
 select pg_temp.expect_error($$delete from problem_reports$$, 'permission denied');
 select pg_temp.check(true, '0048: из браузера — только через функцию, исправить или удалить нельзя');
 select count(report_problem('ещё ' || g)) from generate_series(1, 9) g;
@@ -1474,12 +1474,15 @@ insert into admins (user_id) values ('aaaaaaaa-0000-0000-0000-000000000001') on 
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
 select pg_temp.check((select count(*) from admin_list_reports()) = 12 and (select email is not null from admin_list_reports() where id = :'b_report'), '0048: админ видит все сообщения и почту');
-select admin_resolve_report(:'b_report', true);
-select pg_temp.check((select resolved_at is not null from admin_list_reports() where id = :'b_report')
-  and (select id from admin_list_reports() offset 11) = :'b_report', '0048: «Решено» — уходит в конец');
-select admin_resolve_report(:'b_report', false);
-select pg_temp.check((select resolved_at is null from admin_list_reports() where id = :'b_report'), '0048: «Вернуть»');
-select pg_temp.expect_error($$select admin_resolve_report('00000000-0000-0000-0000-000000000000', true)$$, 'NOT_FOUND');
+select admin_set_report_status(:'b_report2', 'working');
+select admin_set_report_status(:'b_report', 'solved');
+select pg_temp.check((select array_agg(status) from (select status from admin_list_reports() offset 9) x) = array['new', 'working', 'solved']
+  and (select id from admin_list_reports() offset 11) = :'b_report' and (select status_at is not null from admin_list_reports() where id = :'b_report'), '0048: порядок — новые, в работе, решённые');
+select pg_temp.expect_error($$select admin_set_report_status('00000000-0000-0000-0000-000000000000', 'solved')$$, 'NOT_FOUND');
+select pg_temp.expect_error($$select admin_set_report_status('00000000-0000-0000-0000-000000000000', 'closed')$$, 'BAD_STATUS');
+-- человек видит статус своих сообщений
+set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
+select pg_temp.check((select array_agg(status order by status) from problem_reports) = array['solved', 'working'], '0048: B видит статусы своих сообщений');
 reset role;
 
 -- Удаление аккаунта чистит всё

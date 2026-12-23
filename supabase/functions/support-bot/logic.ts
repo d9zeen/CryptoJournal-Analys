@@ -219,7 +219,7 @@ export function plan(update: TgUpdate, supportChatId: number | null): Step[] {
 /** Строка problem_reports; почты здесь нет нарочно — в Телеграм она не уходит, её видно только в админке */
 export type Report = { text: string; page: string | null; agent: string | null }
 
-/** Где читать почту человека и нажать «Решено» */
+/** Где читать почту человека и менять статус */
 export const ADMIN_URL = 'https://d9zeen.github.io/CryptoJournal-Analys/admin'
 
 /** Длинный текст обрезаем: у сообщения Telegram предел 4096 символов, целиком он есть в админке */
@@ -231,6 +231,6 @@ export function reportStep(r: Report, supportChatId: number): Step {
   const lines = ['Проблема на сайте', '', body, '']
   if (r.page) lines.push(`Страница: ${r.page}`)
   if (r.agent) lines.push(`Браузер: ${r.agent}`)
-  lines.push(`Ответить и отметить «Решено»: ${ADMIN_URL}`)
+  lines.push(`Ответить и поменять статус: ${ADMIN_URL}`)
   return send(supportChatId, lines.join('\n'), { link_preview_options: { is_disabled: true } })
 }

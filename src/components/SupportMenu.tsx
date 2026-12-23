@@ -6,7 +6,7 @@
  * Адрес виден текстом под кнопками — его можно выделить. Почты нет в src/lib/links.ts — только Telegram.
  * Стоит: шапка главной (variant="nav" — как ссылки меню), капсула верхней полосы приложения (variant="tab" — последним пунктом, как вкладка).
  * «Сообщить о проблеме» (владелец 23.12.2026, временно) — форма прямо в окошке (ReportForm): только вошедшим, не гостю демо
- * (у гостя нет почты — ответить некуда). Черновик живёт здесь: закрыл окошко — откроется снова на форме с текстом.
+ * (у гостя нет почты — ответить некуда). Внизу — три последних своих сообщения со статусом (MyReports). Черновик живёт здесь: закрыл окошко — откроется снова на форме с текстом.
  * Закрывается по Esc, по клику мимо, при переходе. Тот же порядок, что у окошка тарифа (features/plans/PlanMenu).
  */
 import { useEffect, useId, useRef, useState } from 'react'
@@ -14,6 +14,7 @@ import { useLocation } from 'react-router'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useLang, useT } from '@/i18n'
 import { ReportForm } from '@/components/ReportForm'
+import { MyReports } from '@/components/reports'
 import { SUPPORT_EMAIL, supportUrl } from '@/lib/links'
 import { NAV_PAD } from '@/layout/navPad'
 
@@ -110,7 +111,7 @@ export function SupportMenu({ variant, align = 'right', className = '' }: { vari
           role="dialog"
           aria-label={s.title}
           data-support-panel
-          className={`rise absolute top-full z-30 mt-2 grid w-[min(20rem,calc(100vw-2rem))] gap-2 rounded-xl border border-border bg-surface p-3 text-left whitespace-normal shadow-xl ${
+          className={`rise absolute top-full z-30 mt-2 grid max-h-[calc(100svh-6rem)] w-[min(20rem,calc(100vw-2rem))] gap-2 overflow-y-auto overscroll-contain rounded-xl border border-border bg-surface p-3 text-left whitespace-normal shadow-xl ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >
@@ -201,6 +202,7 @@ export function SupportMenu({ variant, align = 'right', className = '' }: { vari
                   </p>
                 </>
               )}
+              {member && <MyReports userId={member.id} />}
             </>
           )}
         </div>
