@@ -56,6 +56,8 @@
      у кобальта, чернил и янтаря — свой, иначе янтарная ссылка на белом бледная (22.12.2026) */
   --color-link: var(--color-primary);
   --text-color-primary: var(--color-link);
+  /* линия графиков (кривая капитала, портфель, график сделки): у готовых оттенков — цвет кнопок, в своей теме — отдельный (lib/customTheme.ts) */
+  --color-chart: var(--color-primary);
 
   /* Логотип (20.11.2026, выбор владельца — «разорванный» шестиугольник со звездой): плитка, её рамка, звезда и шестиугольник */
   --color-logo-tile: #0b0d12;
@@ -548,13 +550,24 @@
   --color-profit: #51d9ad;
   --color-loss: #f56379;
 }
+/* Своя тема (23.12.2026): цвета считает lib/customTheme.ts и ставит на <html>; здесь — только плюс и минус под стандартной палитрой */
+:root[data-theme='light'][data-variant='custom']:not([data-palette]),
+:root[data-theme='light'][data-variant='custom'] [data-palette='classic'] {
+  --color-profit: #016a43;
+  --color-loss: #b6011c;
+}
+:root:not([data-theme='light'])[data-variant='custom']:not([data-palette]),
+:root:not([data-theme='light'])[data-variant='custom'] [data-palette='classic'] {
+  --color-profit: #54e091;
+  --color-loss: #ff7d80;
+}
 /* чернила: ссылка того же цвета, что текст, — видна по тонкому подчёркиванию */
-:root[data-variant='ink'] .text-primary:is(.hover\:underline, .group-hover\:underline) {
+:root:is([data-variant='ink'], [data-variant='custom']) .text-primary:is(.hover\:underline, .group-hover\:underline) {
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
   text-underline-offset: 3px;
 }
-:root[data-variant='ink'] .text-primary:is(.hover\:underline:hover, :hover > .group-hover\:underline) {
+:root:is([data-variant='ink'], [data-variant='custom']) .text-primary:is(.hover\:underline:hover, :hover > .group-hover\:underline) {
   text-decoration-color: currentColor;
 }
 
@@ -1401,4 +1414,25 @@ dialog {
 }
 @media (prefers-reduced-motion: reduce) {
   .recap-fresh::after { animation: none; }
+}
+
+/* Меню «Своя тема» (settings/ThemeEditor): страница видна рядом с ним, а нажатие по ней выбирает часть — поэтому везде «рука» */
+html[data-theme-edit] main,
+html[data-theme-edit] main * {
+  cursor: pointer;
+}
+@media (min-width: 1100px) {
+  html[data-theme-edit] main {
+    padding-right: 440px;
+  }
+}
+.theme-cell {
+  transition: transform 0.18s var(--ease-snap);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text) 12%, transparent);
+}
+.theme-cell[data-on],
+.theme-knob {
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 0 0 4px var(--color-text);
 }

@@ -373,8 +373,8 @@ function LiveCurve({ cum, trades, pos }: { cum: number[]; trades: ClosedTrade[];
       <svg width={W} height={H} className="block overflow-visible" aria-hidden>
         <defs>
           <linearGradient id={`${id}f`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset={0} stopColor="var(--color-primary)" stopOpacity={0.26} />
-            <stop offset={1} stopColor="var(--color-primary)" stopOpacity={0} />
+            <stop offset={0} stopColor="var(--color-chart)" stopOpacity={0.26} />
+            <stop offset={1} stopColor="var(--color-chart)" stopOpacity={0} />
           </linearGradient>
         </defs>
         {ticks.map((v) => (
@@ -392,8 +392,8 @@ function LiveCurve({ cum, trades, pos }: { cum: number[]; trades: ClosedTrade[];
           </text>
         ))}
         <path d={area} fill={`url(#${id}f)`} />
-        <path d={line} fill="none" stroke="var(--color-primary)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-        <circle cx={ex} cy={ey} r={4.5} fill="var(--color-primary)" stroke="var(--color-surface)" strokeWidth={2} />
+        <path d={line} fill="none" stroke="var(--color-chart)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        <circle cx={ex} cy={ey} r={4.5} fill="var(--color-chart)" stroke="var(--color-surface)" strokeWidth={2} />
         {R > 16 && (
           <text x={ex + 10} y={ey} dy="0.32em" fontSize={12} fontWeight={600} fill="var(--color-text)">
             {formatPnl(endV)}

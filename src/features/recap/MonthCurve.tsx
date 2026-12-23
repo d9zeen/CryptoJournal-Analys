@@ -29,7 +29,7 @@ const TOKENS: Record<keyof Pal, string> = {
   border: '--color-border',
   text: '--color-text',
   muted: '--color-muted',
-  primary: '--color-primary',
+  primary: '--color-chart',
   up: '--color-up',
   down: '--color-down',
 }

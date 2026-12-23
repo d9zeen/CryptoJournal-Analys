@@ -787,6 +787,20 @@ export const ru = {
       /** оттенки темы (04.12.2026): у светлой и тёмной по четыре, без названий — превью */
       variant: 'Оттенок',
       variantLabel: '{mode}, оттенок {n}',
+      /** «Своя тема» (23.12.2026): меню settings/ThemeEditor */
+      custom: {
+        title: 'Своя тема',
+        edit: 'Изменить цвета',
+        partsLabel: 'Что красить',
+        parts: { buttons: 'Кнопки', chart: 'График', bg: 'Фон', cards: 'Карточки', logo: 'Логотип' },
+        paletteLabel: 'Цвет: {part}. Выбор стрелками',
+        brightnessLabel: 'Светлее или темнее: {part}',
+        lighter: 'Светлее',
+        darker: 'Темнее',
+        random: 'Случайный',
+        reset: 'Сбросить',
+        close: 'Закрыть без сохранения',
+      },
       palette: 'Цвета плюса и минуса',
       screenTitle: 'На экране',
       hideTitle: 'Скрыть суммы',
