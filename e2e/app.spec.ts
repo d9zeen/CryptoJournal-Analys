@@ -1303,6 +1303,7 @@ test.describe('«Сделки»: быстрые фильтры, сортиров
 
   test('массовые действия: назначить сетап выбранным и удалить с подтверждением', async ({ page, db }) => {
     seed(db)
+    await page.clock.install()
     await fakeSupabase(page, db)
     await page.goto('trades')
     await page.getByRole('checkbox', { name: /Выбрать сделку BTCUSDT/ }).check()
@@ -1324,7 +1325,8 @@ test.describe('«Сделки»: быстрые фильтры, сортиров
     expect(db.tradeWrites!.some((w) => w.method === 'DELETE')).toBe(false)
     await page.getByRole('region', { name: 'Выбрано: 1' }).getByRole('button', { name: 'Удалить' }).click()
     await dialog.getByRole('button', { name: 'Удалить 1' }).click()
-    await expect(page.getByText('Удалено сделок: 1')).toBeVisible()
+    await expect(page.getByText('Удалено: ETH/USDT')).toBeVisible()
+    await page.clock.fastForward(10_500)
     await expect.poll(() => db.tradeWrites?.find((w) => w.method === 'DELETE')?.ids).toEqual(['00000000-0000-0000-0000-000000000001'])
     await expect(page.getByText('Сделок: 3')).toBeVisible()
   })
@@ -1499,11 +1501,11 @@ test.describe('скриншот графика из буфера обмена', 
     await page.goto('trades/new')
     await page.evaluate(() => navigator.clipboard.writeText('не картинка'))
     await page.getByRole('button', { name: 'Вставить из буфера' }).click()
-    await expect(page.getByRole('status')).toContainText('В буфере нет картинки')
+    await expect(page.getByRole('main').getByRole('status')).toContainText('В буфере нет картинки')
     await copyImage(page)
     await page.getByRole('button', { name: 'Вставить из буфера' }).click()
     await expect(page.getByText('новый')).toBeVisible()
-    await expect(page.getByRole('status')).toHaveCount(0)
+    await expect(page.getByRole('main').getByRole('status')).toHaveCount(0)
   })
 })
 

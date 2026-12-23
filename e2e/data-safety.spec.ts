@@ -36,6 +36,7 @@ test('удалённая сделка с биржи не возвращаетс�
   db.connections = [{ id: 'c1', exchange: 'bybit', label: null, api_key: 'AbCdEf123456', last_sync_at: hourAgo, cursor_at: hourAgo, last_error: null, key_expires_at: null, created_at: hourAgo }]
   // ту же сделку (o:bb-1) биржа отдаёт каждый раз — fixtures.ts
   db.trades = [makeTrade(1, { symbol: 'ETHUSDT', side: 'short', source: 'api', external_id: 'o:bb-1', entry_at: hourAgo, exit_at: hourAgo, pnl: 98 })]
+  await page.clock.install()
   await fakeSupabase(page, db)
   await page.goto(`trades/${id(1)}`)
   await page.getByRole('button', { name: 'Удалить' }).click()
@@ -43,7 +44,9 @@ test('удалённая сделка с биржи не возвращаетс�
   await expect(dialog).toContainText('больше не загрузится сама')
   await dialog.getByRole('button', { name: 'Удалить' }).click()
   await expect(page).toHaveURL(/\/trades$/)
-  expect(db.deletedTrades).toHaveLength(1)
+  // 10 секунд её ещё можно вернуть (undo-delete.spec.ts), потом — удаление из базы
+  await page.clock.fastForward(10_500)
+  await expect.poll(() => db.deletedTrades?.length).toBe(1)
   // сайт открыли через час — синхронизация идёт сама
   Object.assign(db.connections[0], { last_sync_at: hourAgo, cursor_at: hourAgo })
   const syncs = () => db.connCalls?.filter((c) => c.fn === 'touch_exchange_connection').length ?? 0
@@ -111,6 +114,7 @@ test('скриншот не загрузился: сделка сохранен�
 
 test('массовые действия трогают только сделки, которые показывает фильтр', async ({ page, db }) => {
   db.trades = [0, 1, 2, 3, 4, 5].map((i) => makeTrade(i)) // чётные — Long, нечётные — Short
+  await page.clock.install()
   await fakeSupabase(page, db)
   await page.goto('trades')
   const boxes = page.getByRole('checkbox', { name: /Выбрать сделку/ })
@@ -121,8 +125,9 @@ test('массовые действия трогают только сделки
   const bar = page.getByRole('region', { name: 'Выбрано: 3' })
   await bar.getByRole('button', { name: 'Удалить' }).click()
   await page.getByRole('dialog', { name: 'Удалить сделки?' }).getByRole('button', { name: 'Удалить 3' }).click()
-  await expect(page.getByText('Удалено сделок: 3')).toBeVisible()
-  expect(db.trades.map((t) => t.side)).toEqual(['short', 'short', 'short'])
+  await expect(page.getByText('Удалено 3 сделки')).toBeVisible()
+  await page.clock.fastForward(10_500)
+  await expect.poll(() => db.trades.map((t) => t.side)).toEqual(['short', 'short', 'short'])
 })
 
 test('браузер продлил вход (раз в час) — страница не собирается заново, недописанная сделка на месте', async ({ page, db }) => {

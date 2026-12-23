@@ -7,7 +7,8 @@ import { Suspense, useEffect, useMemo, useState, type FormEvent, type ReactNode 
 import { lazyPart } from '@/components/lazyPart'
 import { Link, useNavigate, useParams } from 'react-router'
 import { fmt, useT } from '@/i18n'
-import { PartialSaveError, useDeleteTrade, useSaveTrade, useTrade } from './api'
+import { useHiddenTrades } from './pendingDelete'
+import { PartialSaveError, useDeleteTrades, useSaveTrade, useTrade } from './api'
 import { buildTrade, changedFields, computeDerived, emptyForm, formFromTrade, mergeFresh, type FormDefaults, type FormErrors, type FormState } from './formLogic'
 import { ListSelect } from './ListSelect'
 import { MistakePicker } from './MistakePicker'
@@ -70,6 +71,7 @@ export function TradeFormPage() {
   const t = useT()
   const tradeQuery = useTrade(id)
   const { data: existing, isLoading } = tradeQuery
+  const deleted = useHiddenTrades().has(id ?? '')
   // новая сделка — ждём профиль: из него биржа, плечо и комиссия по умолчанию
   const { isLoading: profileLoading } = useProfile()
 
@@ -86,7 +88,8 @@ export function TradeFormPage() {
   if (!isNew && !existing) {
     return (
       <Card>
-        <p className="text-muted">{t.tradeForm.notFound}</p>
+        {/* удалённая — ещё 10 секунд её можно вернуть (UndoStrip): тогда здесь снова будет форма */}
+        <p className="text-muted">{deleted ? t.tradeForm.deleted : t.tradeForm.notFound}</p>
         <Link to="/trades" className="mt-3 inline-block text-primary hover:underline">
           ← {t.trades.title}
         </Link>
@@ -150,7 +153,7 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
   const [receipt, setReceipt] = useState(false)
 
   const save = useSaveTrade()
-  const del = useDeleteTrade()
+  const del = useDeleteTrades()
   const { data: usage } = useUsage()
   const limitReached = isNew && !created && usage?.trade_limit != null && usage.trades_created >= usage.trade_limit
 
@@ -221,13 +224,10 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
   }
 
   async function onDelete() {
-    if (!existing || !(await ask({ title: t.tradeForm.deleteConfirm, text: existing.source === 'api' ? t.tradeForm.deleteSynced : undefined, confirm: t.common.delete }))) return
-    try {
-      await del.mutateAsync(existing)
-      navigate('/trades', { replace: true })
-    } catch (error) {
-      setSubmitError(dbErrorMessage(error, t))
-    }
+    const text = [t.trades.undo.hint, existing?.source === 'api' ? t.tradeForm.deleteSynced : ''].filter(Boolean).join(' ')
+    if (!existing || !(await ask({ title: t.tradeForm.deleteConfirm, text, confirm: t.common.delete }))) return
+    del([existing])
+    navigate('/trades', { replace: true })
   }
 
   return (
@@ -268,7 +268,7 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
             </Button>
           )}
           {!isNew && (
-            <Button type="button" variant="ghost" onClick={onDelete} loading={del.isPending} className="text-loss hover:text-loss max-md:!px-2">
+            <Button type="button" variant="ghost" onClick={onDelete} className="text-loss hover:text-loss max-md:!px-2">
               {t.common.delete}
             </Button>
           )}

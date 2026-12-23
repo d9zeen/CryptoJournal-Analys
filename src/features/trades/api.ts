@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/features/auth/AuthProvider'
 import type { TradeInput, TradeScreenshot, TradeWithTags } from '@/types/db'
 import { deleteScreenshots, uploadScreenshot } from './screenshot'
+import { scheduleDelete, useHiddenTrades, type DoomedTrade } from './pendingDelete'
 import { useProfile } from '@/features/settings/api'
 import { rangeFilter } from '@/lib/tradeDate'
 import { useCapitalProfile } from '@/features/settings/cashflowApi'
@@ -86,7 +87,12 @@ export function useTrades(range: DateRange, enabled = true) {
   const { user } = useAuth()
   const risk = useRiskPerTrade()
   const be = useBreakeven()
-  const select = useCallback((rows: TradeWithTags[]) => withEven(withAssumedR(rows, risk), be), [risk, be])
+  // удалённые (10 секунд их ещё можно вернуть) — спрятаны сразу и везде
+  const hidden = useHiddenTrades()
+  const select = useCallback(
+    (rows: TradeWithTags[]) => withEven(withAssumedR(hidden.size ? rows.filter((r) => !hidden.has(r.id)) : rows, risk), be),
+    [risk, be, hidden],
+  )
   return useQuery({
     queryKey: ['trades', user?.id, range.from, range.to],
     enabled: Boolean(user) && enabled,
@@ -102,7 +108,11 @@ export function useTrade(id: string | undefined) {
   const { user } = useAuth()
   const risk = useRiskPerTrade()
   const be = useBreakeven()
-  const select = useCallback((row: TradeWithTags | null) => (row ? withEven(withAssumedR([row], risk), be)[0] : row), [risk, be])
+  const hidden = useHiddenTrades()
+  const select = useCallback(
+    (row: TradeWithTags | null) => (row && !hidden.has(row.id) ? withEven(withAssumedR([row], risk), be)[0] : null),
+    [risk, be, hidden],
+  )
   return useQuery({
     select,
     queryKey: ['trade', id],
@@ -217,20 +227,6 @@ export function useSaveTrade() {
   })
 }
 
-export function useDeleteTrade() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async (trade: Pick<TradeWithTags, 'id' | 'screenshot_path' | 'trade_screenshots'>) => {
-      const paths = (trade.trade_screenshots ?? []).map((s) => s.path)
-      if (trade.screenshot_path && !paths.includes(trade.screenshot_path)) paths.push(trade.screenshot_path)
-      const { error } = await supabase.from('trades').delete().eq('id', trade.id)
-      if (error) throw error
-      await deleteScreenshots(paths)
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['trades'] }),
-  })
-}
-
 /** Массовые действия со списком сделок: запросы пачками по 100 id (длинный адрес запроса иначе не пройдёт) */
 const BATCH = 100
 const chunks = <T,>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / BATCH) }, (_, i) => xs.slice(i * BATCH, i * BATCH + BATCH))
@@ -250,21 +246,31 @@ export function useBulkSetSetup() {
   })
 }
 
-/** Удалить выбранные сделки вместе с их скриншотами */
-export function useBulkDelete() {
+/** Удалить сделки из базы вместе с их скриншотами; onGone — какие уже удалены */
+async function deleteTrades(trades: DoomedTrade[], onGone: (ids: string[]) => void) {
+  for (const part of chunks(trades)) {
+    const ids = part.map((t) => t.id)
+    const { error } = await supabase.from('trades').delete().in('id', ids)
+    if (error) throw error
+    onGone(ids)
+    const paths = part.flatMap((t) => [...(t.trade_screenshots ?? []).map((s) => s.path), ...(t.screenshot_path ? [t.screenshot_path] : [])])
+    if (paths.length) await deleteScreenshots([...new Set(paths)])
+  }
+}
+
+/** «Удалить» — одну или пачку: 10 секунд сделки только спрятаны, внизу полоска «Вернуть» (UndoStrip), потом удаляются (pendingDelete.ts) */
+export function useDeleteTrades() {
   const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async (trades: Pick<TradeWithTags, 'id' | 'screenshot_path' | 'trade_screenshots'>[]) => {
-      for (const part of chunks(trades)) {
-        const { error } = await supabase.from('trades').delete().in('id', part.map((t) => t.id))
-        if (error) throw error
-        const paths = part.flatMap((t) => [...(t.trade_screenshots ?? []).map((s) => s.path), ...(t.screenshot_path ? [t.screenshot_path] : [])])
-        if (paths.length) await deleteScreenshots([...new Set(paths)])
-      }
-    },
-    onSettled: () => {
-      invalidateTrades(qc)
-      void qc.invalidateQueries({ queryKey: ['usage'] })
-    },
-  })
+  return useCallback(
+    (trades: DoomedTrade[]) =>
+      scheduleDelete(trades, async (list, onGone) => {
+        try {
+          await deleteTrades(list, onGone)
+        } finally {
+          invalidateTrades(qc)
+          void qc.invalidateQueries({ queryKey: ['usage'] })
+        }
+      }),
+    [qc],
+  )
 }

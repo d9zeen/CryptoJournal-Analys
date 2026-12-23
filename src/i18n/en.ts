@@ -292,12 +292,21 @@ export const en: Dict = {
       delete: 'Delete',
       clear: 'Clear selection',
       confirmTitle: 'Delete trades?',
-      confirmText: '{n} trades will be deleted together with their screenshots. This cannot be undone.',
+      confirmText: '{n} trades will be deleted together with their screenshots.',
       confirmSynced: 'Trades from your exchange will not load again on their own.',
       cancel: 'Cancel',
       deleteConfirm: 'Delete {n}',
       doneSetup: 'Setup applied: {n}',
-      doneDelete: 'Trades deleted: {n}',
+    },
+    undo: {
+      label: 'Deleted trades',
+      one: 'Deleted: {name}',
+      many: { one: '{n} trade deleted', few: '{n} trades deleted', many: '{n} trades deleted' },
+      restore: 'Undo',
+      failed: { one: 'Could not delete {n} trade', few: 'Could not delete {n} trades', many: 'Could not delete {n} trades' },
+      retry: 'Try again',
+      close: 'Close',
+      hint: 'You can undo this for 10 seconds.',
     },
   },
   receipt: {
@@ -318,6 +327,7 @@ export const en: Dict = {
   tradeForm: {
     titleNew: 'New trade',
     titleEdit: 'Trade',
+    deleted: 'This trade is deleted.',
     notFound: 'Trade not found or deleted.',
     sections: {
       main: 'Basics',
@@ -414,7 +424,7 @@ export const en: Dict = {
     screenshotProcessing: 'Processing image…',
     screenshotError: 'Could not process the image.',
     save: 'Save trade',
-    deleteConfirm: 'Delete this trade? This cannot be undone.',
+    deleteConfirm: 'Delete this trade?',
     deleteSynced: 'This trade came from your exchange. Once deleted, it will not load again on its own.',
     partial: {
       screenshots: 'The trade is saved, but the screenshot did not upload. Press “Save” again or remove the screenshot.',

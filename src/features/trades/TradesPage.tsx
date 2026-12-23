@@ -9,7 +9,7 @@ import { TradesSkeleton } from '@/components/Skeleton'
 import { useArrivals } from '@/lib/arrivals'
 import { UpgradeLine } from '@/components/UpgradeLine'
 import { RuleBadge } from './RuleBadge'
-import { useBulkDelete, useBulkSetSetup, useTrades } from './api'
+import { useBulkSetSetup, useDeleteTrades, useTrades } from './api'
 import { applyFilters, durationMs, EMPTY_FILTERS, fromParams, hasActiveFilters, hiddenFiltersCount, marketTabOf, sortTrades, toParams, type MarketTab, type Sort, type SortKey, type TradeFilters } from './filters'
 import { MarketTabs } from './MarketTabs'
 import { useList, useUsage } from '@/features/settings/api'
@@ -478,7 +478,7 @@ function BulkBar({
   const [setupId, setSetupId] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const setSetup = useBulkSetSetup()
-  const del = useBulkDelete()
+  const del = useDeleteTrades()
   const dialog = useRef<HTMLDialogElement>(null)
   const n = trades.length
 
@@ -491,15 +491,10 @@ function BulkBar({
       setErr(dbErrorMessage(e, t))
     }
   }
-  async function remove() {
-    setErr(null)
-    try {
-      await del.mutateAsync(trades)
-      dialog.current?.close()
-      onDone(fmt(b.doneDelete, { n }))
-    } catch (e) {
-      setErr(dbErrorMessage(e, t))
-    }
+  function remove() {
+    dialog.current?.close()
+    del(trades)
+    onClear()
   }
 
   return (
@@ -547,14 +542,14 @@ function BulkBar({
           {b.confirmTitle}
         </h2>
         <p className="mt-2 text-sm text-muted">
-          {fmt(b.confirmText, { n })}
+          {fmt(b.confirmText, { n })} {t.trades.undo.hint}
           {trades.some((tr) => tr.source === 'api') && ` ${b.confirmSynced}`}
         </p>
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="secondary" onClick={() => dialog.current?.close()}>
             {b.cancel}
           </Button>
-          <Button variant="danger" loading={del.isPending} onClick={() => void remove()}>
+          <Button variant="danger" onClick={remove}>
             {fmt(b.deleteConfirm, { n })}
           </Button>
         </div>
