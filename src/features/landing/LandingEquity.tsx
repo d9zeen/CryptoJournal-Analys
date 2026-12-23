@@ -62,8 +62,8 @@ export function LandingEquity({ points, height = 380 }: { points: EquityPoint[];
         <svg width={w} height={height} className="block" onPointerMove={onMove} onPointerLeave={() => setHover(null)} aria-hidden>
           <defs>
             <linearGradient id={`${id}f`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset={0} stopColor="var(--color-primary)" stopOpacity={0.26} />
-              <stop offset={1} stopColor="var(--color-primary)" stopOpacity={0} />
+              <stop offset={0} stopColor="var(--color-chart)" stopOpacity={0.26} />
+              <stop offset={1} stopColor="var(--color-chart)" stopOpacity={0} />
             </linearGradient>
           </defs>
           {axis.ticks.map((v) => (
@@ -81,16 +81,16 @@ export function LandingEquity({ points, height = 380 }: { points: EquityPoint[];
             </text>
           ))}
           <path d={area} fill={`url(#${id}f)`} />
-          <path d={line} fill="none" stroke="var(--color-primary)" strokeWidth={2} strokeLinejoin="round" />
+          <path d={line} fill="none" stroke="var(--color-chart)" strokeWidth={2} strokeLinejoin="round" />
           {hp && hover !== null && (
             <>
               <line x1={x(hover)} x2={x(hover)} y1={TOP} y2={TOP + ih} stroke="var(--color-muted)" strokeOpacity={0.4} />
-              <circle cx={x(hover)} cy={y(hp.cum)} r={4.5} fill="var(--color-primary)" stroke="var(--color-surface)" strokeWidth={2} />
+              <circle cx={x(hover)} cy={y(hp.cum)} r={4.5} fill="var(--color-chart)" stroke="var(--color-surface)" strokeWidth={2} />
             </>
           )}
           {last && (
             <g className="eq-end">
-              <circle cx={x(n - 1)} cy={y(last.cum)} r={4.5} fill="var(--color-primary)" stroke="var(--color-surface)" strokeWidth={2} />
+              <circle cx={x(n - 1)} cy={y(last.cum)} r={4.5} fill="var(--color-chart)" stroke="var(--color-surface)" strokeWidth={2} />
               <text
                 x={wide ? x(n - 1) + 10 : x(n - 1)}
                 y={wide ? y(last.cum) : y(last.cum) - 10}

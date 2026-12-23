@@ -8,6 +8,9 @@
  *  3. итог «садится», выходят показатели и сравнение с прошлым месяцем;
  *  4. сцена растворяется, открываются итоги.
  * Клик, Esc, Enter или пробел — пропустить. Только transform / opacity / stroke-dashoffset (+ атрибуты SVG по кадру), рисуется по requestAnimationFrame.
+ * Плавность (владелец 23.12.2026: «не такой ломаной, более плавной, добавить FPS»): кривая — монотонный сплайн (monotonePath),
+ * точки пера посчитаны заранее (без getPointAtLength на каждом кадре), текст меняется только когда меняется, без размытия фона.
+ * Показывается при каждом открытии итогов (MonthRecap).
  * «Уменьшить движение» — заставку не показываем вовсе (решает MonthRecap).
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -15,6 +18,7 @@ import { fmt, useT } from '@/i18n'
 import { dtf, formatPnl, pnlClass } from '@/lib/format'
 import { intlLocale } from '@/lib/locale'
 import type { RecapDay } from '@/lib/calc/recap'
+import { monotonePath } from '@/lib/calc/monthCurve'
 
 export type IntroKpi = { label: string; value: string }
 
@@ -77,7 +81,7 @@ export function RecapIntro({ month, days, prevPnl, prevLabel, kpis, onDone }: Pr
     const x = (i: number) => (i / days.length) * w
     const y = (v: number) => pad + (1 - (v - min) / span) * (h - pad * 2)
     const pts = cums.map((v, i) => ({ x: x(i), y: y(v) }))
-    const line = `M${pts.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L')}`
+    const line = monotonePath(pts)
     const traded = days.map((d, i) => ({ ...d, i: i + 1, x: x(i + 1), y: y(d.cum) })).filter((d) => d.count > 0)
     const best = traded.reduce<(typeof traded)[number] | null>((a, d) => (d.pnl > 0 && (!a || d.pnl > a.pnl) ? d : a), null)
     const worst = traded.reduce<(typeof traded)[number] | null>((a, d) => (d.pnl < 0 && (!a || d.pnl < a.pnl) ? d : a), null)
@@ -92,6 +96,7 @@ export function RecapIntro({ month, days, prevPnl, prevLabel, kpis, onDone }: Pr
     if (!el) return
     const q = <T extends Element>(s: string) => el.querySelector<T>(s)
     const path = q<SVGPathElement>('[data-ri-line]')
+    const halo = q<SVGPathElement>('[data-ri-halo]')
     const clip = q<SVGRectElement>('[data-ri-clip]')
     const pen = q<SVGGElement>('[data-ri-pen]')
     const beam = q<SVGLineElement>('[data-ri-beam]')
@@ -100,10 +105,28 @@ export function RecapIntro({ month, days, prevPnl, prevLabel, kpis, onDone }: Pr
     const tagSum = q<HTMLSpanElement>('[data-ri-tag-sum]')
     const tot = q<HTMLParagraphElement>('[data-recap-intro-total]')
     const glow = q<HTMLDivElement>('[data-ri-glow]')
-    if (!path || !clip || !pen || !beam || !tag || !tagDate || !tagSum || !tot || !glow) return
+    if (!path || !halo || !clip || !pen || !beam || !tag || !tagDate || !tagSum || !tot || !glow) return
     const len = path.getTotalLength()
-    path.style.strokeDasharray = `${len}`
-    path.style.strokeDashoffset = `${len}`
+    for (const p of [path, halo]) {
+      p.style.strokeDasharray = `${len}`
+      p.style.strokeDashoffset = `${len}`
+    }
+    // точки пера заранее — шаг ~1,5 px; на кадре только интерполяция (getPointAtLength на каждом кадре тормозит)
+    const steps = Math.max(64, Math.ceil(len / 1.5))
+    const lut = new Float32Array((steps + 1) * 2)
+    for (let k = 0; k <= steps; k++) {
+      const pt = path.getPointAtLength((len * k) / steps)
+      lut[k * 2] = pt.x
+      lut[k * 2 + 1] = pt.y
+    }
+    const at = (e: number) => {
+      const f = e * steps
+      const k = Math.min(steps - 1, Math.floor(f))
+      const u = f - k
+      return { x: lut[k * 2] + (lut[k * 2 + 2] - lut[k * 2]) * u, y: lut[k * 2 + 1] + (lut[k * 2 + 3] - lut[k * 2 + 1]) * u }
+    }
+    let lastTotal = ''
+    let lastDate = ''
     const marks = [...el.querySelectorAll<SVGElement | HTMLElement>('[data-ri-at]')]
     let shown = 0
     let lastSign = 0
@@ -113,7 +136,12 @@ export function RecapIntro({ month, days, prevPnl, prevLabel, kpis, onDone }: Pr
     const timers: number[] = []
 
     const setTotal = (v: number) => {
-      tot.textContent = formatPnl(v)
+      const text = formatPnl(v)
+      if (text !== lastTotal) {
+        lastTotal = text
+        tot.textContent = text
+        tagSum.textContent = text
+      }
       const sign = Math.sign(Math.round(v * 100))
       if (sign !== lastSign) {
         lastSign = sign
@@ -125,8 +153,10 @@ export function RecapIntro({ month, days, prevPnl, prevLabel, kpis, onDone }: Pr
     const frame = (now: number) => {
       const p = Math.min(1, Math.max(0, (now - t0 - DRAW_FROM) / drawMs))
       const e = ease(p)
-      const pt = path.getPointAtLength(len * e)
-      path.style.strokeDashoffset = `${len * (1 - e)}`
+      const pt = at(e)
+      const off = `${(len * (1 - e)).toFixed(1)}`
+      path.style.strokeDashoffset = off
+      halo.style.strokeDashoffset = off
       clip.setAttribute('width', pt.x.toFixed(1))
       pen.setAttribute('transform', `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`)
       beam.setAttribute('x1', pt.x.toFixed(1))
@@ -140,8 +170,11 @@ export function RecapIntro({ month, days, prevPnl, prevLabel, kpis, onDone }: Pr
       const before = i === 0 ? 0 : days[i - 1].cum
       const cur = before + (days[i].cum - before) * Math.max(0, Math.min(1, fi - i))
       setTotal(p >= 1 ? total : cur)
-      tagDate.textContent = label(days[Math.max(0, Math.min(days.length - 1, Math.round(fi) - 1))].date)
-      tagSum.textContent = formatPnl(p >= 1 ? total : cur)
+      const date = label(days[Math.max(0, Math.min(days.length - 1, Math.round(fi) - 1))].date)
+      if (date !== lastDate) {
+        lastDate = date
+        tagDate.textContent = date
+      }
       // дни, мимо которых прошло перо, вспыхивают
       const passed = Math.floor(fi + 0.0001)
       while (shown < passed) {
@@ -201,7 +234,7 @@ export function RecapIntro({ month, days, prevPnl, prevLabel, kpis, onDone }: Pr
 
   return (
     <div ref={root} data-recap-intro className="ri fixed inset-0 overflow-hidden" style={{ ['--ri-draw' as string]: `${drawMs}ms` }}>
-      <div className="ri-veil absolute inset-0 bg-bg/92 backdrop-blur-md" />
+      <div className="ri-veil absolute inset-0 bg-bg" />
       <div data-ri-glow className="ri-glow pointer-events-none absolute top-[38%] left-1/2 -ml-[32vw] h-[64vw] w-[64vw] -translate-y-1/2 rounded-full" aria-hidden />
       <div data-ri-stage className="relative flex h-full flex-col px-[6vw] pt-[7vh] pb-[6vh]">
         <h2 id="recap-title" className="text-[clamp(1.25rem,2.2vw,2rem)] font-semibold tracking-tight" aria-label={title}>
@@ -234,13 +267,13 @@ export function RecapIntro({ month, days, prevPnl, prevLabel, kpis, onDone }: Pr
               <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 ${geo.w} ${geo.h}`} aria-hidden>
                 <defs>
                   <linearGradient id="ri-fill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" stopColor="var(--color-primary)" stopOpacity="0.26" />
-                    <stop offset="1" stopColor="var(--color-primary)" stopOpacity="0" />
+                    <stop offset="0" stopColor="var(--color-chart)" stopOpacity="0.26" />
+                    <stop offset="1" stopColor="var(--color-chart)" stopOpacity="0" />
                   </linearGradient>
                   <radialGradient id="ri-pen">
-                    <stop offset="0" stopColor="var(--color-primary)" stopOpacity="0.55" />
-                    <stop offset="0.45" stopColor="var(--color-primary)" stopOpacity="0.16" />
-                    <stop offset="1" stopColor="var(--color-primary)" stopOpacity="0" />
+                    <stop offset="0" stopColor="var(--color-chart)" stopOpacity="0.55" />
+                    <stop offset="0.45" stopColor="var(--color-chart)" stopOpacity="0.16" />
+                    <stop offset="1" stopColor="var(--color-chart)" stopOpacity="0" />
                   </radialGradient>
                   <clipPath id="ri-clip">
                     <rect data-ri-clip x="0" y="-40" width="0" height={geo.h + 80} />
@@ -248,8 +281,10 @@ export function RecapIntro({ month, days, prevPnl, prevLabel, kpis, onDone }: Pr
                 </defs>
                 <line className="ri-zero" x1="0" x2={geo.w} y1={geo.zero} y2={geo.zero} stroke="var(--color-border)" strokeWidth="1" />
                 <path d={`${geo.line} L${geo.w} ${geo.h} L0 ${geo.h}Z`} fill="url(#ri-fill)" clipPath="url(#ri-clip)" />
-                <line data-ri-beam className="ri-beam" x1="0" x2="0" y1="0" y2={geo.h} stroke="var(--color-primary)" strokeWidth="1" />
-                <path data-ri-line d={geo.line} fill="none" stroke="var(--color-primary)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+                <line data-ri-beam className="ri-beam" x1="0" x2="0" y1="0" y2={geo.h} stroke="var(--color-chart)" strokeWidth="1" />
+                {/* мягкий ореол под линией — широкий бледный штрих, без фильтров (фильтр SVG на каждом кадре роняет FPS) */}
+                <path data-ri-halo className="ri-halo" d={geo.line} fill="none" stroke="var(--color-chart)" strokeWidth="12" strokeLinejoin="round" strokeLinecap="round" />
+                <path data-ri-line d={geo.line} fill="none" stroke="var(--color-chart)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
                 {geo.traded.map((d) => (
                   <g key={d.date} transform={`translate(${d.x.toFixed(1)} ${d.y.toFixed(1)})`}>
                     <circle data-ri-at={d.i} className="ri-ripple" r="6" fill="none" stroke={d.pnl >= 0 ? 'var(--color-up)' : 'var(--color-down)'} strokeWidth="2" />
@@ -258,7 +293,7 @@ export function RecapIntro({ month, days, prevPnl, prevLabel, kpis, onDone }: Pr
                 ))}
                 <g data-ri-pen className="ri-pen">
                   <circle r="34" fill="url(#ri-pen)" />
-                  <circle r="7" fill="var(--color-primary)" stroke="var(--color-bg)" strokeWidth="2.5" />
+                  <circle r="7" fill="var(--color-chart)" stroke="var(--color-bg)" strokeWidth="2.5" />
                 </g>
               </svg>
               {/* подпись у пера: дата и итог на этот день */}

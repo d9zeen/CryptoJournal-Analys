@@ -12,6 +12,7 @@ import { NAV_PAD } from './navPad'
 import { useIsAdmin } from '@/features/admin/api'
 import { ActivityToast } from '@/components/ActivityToast'
 import { LossLimitBanner } from '@/features/settings/LossLimitBanner'
+import { useThemeEditorOpen } from '@/features/settings/themeEditorStore'
 import { useProfile, useUsage } from '@/features/settings/api'
 import { applyPalette, canUsePalette, isPalette } from '@/lib/palette'
 import { Suspense, useEffect } from 'react'
@@ -19,6 +20,8 @@ import { Nothing, lazyPart } from '@/components/lazyPart'
 
 // подключённые биржи подтягивают сделки сами; плашка демо-счёта — только у гостя: оба — отдельными файлами (не в первой загрузке сайта)
 const AutoSync = lazyPart(() => import('@/features/connections/AutoSync'), Nothing)
+// меню «Своя тема» — только когда его открыли в «Настройки → Оформление»
+const ThemeEditor = lazyPart(() => import('@/features/settings/ThemeEditor'))
 const DemoBanner = lazyPart(() => import('@/features/demo/DemoBanner').then((m) => ({ default: m.DemoBanner })), Nothing)
 
 const SETTINGS_ICON =
@@ -64,6 +67,7 @@ export function AppLayout() {
   // форма сделки (/trades/new, /trades/:id): нижнего меню и «+» в шапке нет — меню вместе с кнопками формы закрывало поля, «+» ведёт туда же, где человек уже есть
   const phoneNav = useMatch('/trades/:id') === null
   const { isGuest } = useAuth()
+  const themeEditor = useThemeEditorOpen()
 
   return (
     <div className={`min-h-dvh md:pb-0 ${phoneNav ? 'pb-20' : ''}`}>
@@ -111,6 +115,11 @@ export function AppLayout() {
 
       {/* фоновые загрузки (файл, синхронизация биржи) — окошко в углу на любой странице */}
       <ActivityToast />
+      {themeEditor && (
+        <Suspense fallback={null}>
+          <ThemeEditor />
+        </Suspense>
+      )}
 
       {/* Нижнее меню на телефоне: там нет наведения, поэтому подписи остаются. На форме сделки его нет */}
       {/* уже 440px у открытого пункта колонка шире (подпись целиком: аудит 04.12.2026 — «Статисти…»), остальные — значки */}

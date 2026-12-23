@@ -33,13 +33,12 @@ test.describe('итоги месяца на компьютере', () => {
     await expect(dialog.locator('[data-recap-line]').filter({ hasText: 'Самая дорогая ошибка' })).toContainText(/Ранний вход · −150,00\s\$/)
     await expect(dialog.locator('[data-recap-line]').filter({ hasText: 'Без стопа' })).toContainText(/1 сделка · −120,00\s\$/)
     await expect(dialog.locator('[data-recap-insight]')).toContainText('Без ошибки «Ранний вход»')
-    // «Линза»: встала на главный день (4 ноября — 80 % убытков), у полосы дней — карточка дня
-    const lens = dialog.locator('[data-recap-curve]')
-    await expect(lens).toBeVisible()
-    await expect(lens).toHaveAttribute('data-lens-focus', '2026-11-04')
-    const box = await lens.boundingBox()
-    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height - 60)
-    await expect(dialog.locator('[data-lens-card="day"]')).toBeVisible()
+    // кривая во всю ширину: у полосы дней — карточка дня, линзы по датам нет
+    const curve = dialog.locator('[data-recap-curve]')
+    await expect(curve).toBeVisible()
+    const box = await curve.boundingBox()
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height - 56)
+    await expect(dialog.locator('[data-curve-card="day"]')).toBeVisible()
     // строк «нет» больше нет — пустое просто не показывается
     await expect(dialog.locator('[data-recap-line]').filter({ hasText: /нет$/ })).toHaveCount(0)
     await page.keyboard.press('Escape')
@@ -93,7 +92,7 @@ test.describe('итоги месяца на компьютере', () => {
 test.describe('заставка «Кривая месяца»', () => {
   test.skip(({ isMobile }) => isMobile, 'на телефоне итогов нет')
 
-  test('кнопка светится до первого открытия, заставка играет один раз, Esc пропускает, «Заставка» — повтор', async ({ page, db }) => {
+  test('кнопка светится до первого открытия, заставка — при каждом открытии, Esc пропускает, «Заставка» — повтор', async ({ page, db }) => {
     await page.clock.setFixedTime(new Date('2026-12-02T10:00:00Z'))
     db.usage.plan = 'pro'
     db.trades = novTrades()
@@ -120,10 +119,12 @@ test.describe('заставка «Кривая месяца»', () => {
     await expect(dialog.locator('[data-recap-total]')).toHaveText(/\+150,00\s\$/)
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
-    // второй раз — сразу окно
+    // второй раз — снова заставка (владелец 23.12.2026: «всегда первым шла заставка»)
     await button.click()
-    await expect(dialog.locator('[data-recap-total]')).toBeVisible()
+    await expect(intro).toBeVisible()
+    await page.keyboard.press('Escape')
     await expect(intro).toHaveCount(0)
+    await expect(dialog.locator('[data-recap-total]')).toBeVisible()
     // «Заставка» — повтор; доигрывает сама и открывает окно
     await dialog.locator('[data-recap-replay]').click()
     await expect(intro).toBeVisible()

@@ -94,7 +94,7 @@ function PortfolioChartView({
     const d = data[Math.round(i)]
     return d ? label(d.t) : ''
   }
-  const color = 'var(--color-primary)'
+  const color = 'var(--color-chart)'
   const right = wide ? 104 : 16
   return (
     // мышь над графиком — по самому блоку: Recharts присылает движение с задержкой (кадр), и после быстрого ухода
