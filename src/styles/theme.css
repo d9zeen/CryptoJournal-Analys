@@ -123,9 +123,9 @@
   --hero-down-a: 0.75;
   --hero-wick-a: 0.7;
 
-  /* бумага чека на главной (MistakeReceipts): в тёмной — светлая, как настоящая; в светлой — белее страницы */
-  --color-paper: var(--color-text);
-  --color-paper-ink: var(--color-bg);
+  /* бумага чека на главной (MistakeReceipts): в тёмной — мягкая серая (выбор владельца 23.12.2026: белая «очень сильно выделяется», крафт и тёмная не подошли); в светлой — белее страницы */
+  --color-paper: #cbc9c5;
+  --color-paper-ink: #141311;
   --receipt-shadow: none;
 
 
@@ -886,25 +886,128 @@
 
 /* №1 «Поток в дневник» (BeamHub) заменён «Воронкой» (fx/ExchangeVortex, 20.11.2026): она двигает элементы из JS — CSS не нужен */
 
-/* Чеки за ошибки на главной (MistakeReceipts): рваный нижний край, печать из прорези по строчкам */
+/* Чеки за ошибки на главной (MistakeReceipts): рваный нижний край, печать из прорези.
+   Только transform — каждый кадр экрана (60 / 120 / 144 Гц), без ступенек (владелец 23.12.2026: «чтобы было больше FPS»).
+   Слои: .receipt-clip — прорезь (режет только сверху), .receipt-sway — бумага качается и распрямляется, .receipt-feed — выезжает
+   (тень на нём же: едет готовой картинкой, а не пересчитывается), .receipt — сама бумага */
+.receipt-clip {
+  clip-path: inset(0 -3rem -4rem);
+}
+.receipt-sway {
+  transform-origin: top;
+}
+.receipt-feed {
+  filter: var(--receipt-shadow);
+}
 .receipt {
   --tooth: 9px;
   mask:
     linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth) + 1px) no-repeat,
     conic-gradient(from -45deg at bottom, #000 90deg, #0000 0) bottom center / calc(var(--tooth) * 2) var(--tooth) repeat-x;
 }
-.receipt-shadow {
-  filter: var(--receipt-shadow);
+[data-receipts='wait'] .receipt-feed {
+  transform: translateY(-104%);
 }
-[data-receipts='wait'] .receipt {
-  transform: translateY(-101%);
+/* подача: скорость мягко «дышит» в такт строкам, в конце бумага по инерции проскакивает на пару пикселей и успокаивается */
+[data-receipts='print'] .receipt-feed {
+  animation: receipt-print var(--print) var(--print-delay) ease-out backwards;
+  animation-timing-function: linear(
+    0, 0.0083, 0.0191, 0.034, 0.0533, 0.0758, 0.0992, 0.1208, 0.1386, 0.1519, 0.1615, 0.1695, 0.1784, 0.1906, 0.2072,
+    0.2278, 0.2509, 0.2739, 0.2943, 0.3105, 0.3224, 0.3311, 0.3391, 0.349, 0.3627, 0.3809, 0.4027, 0.426, 0.4484,
+    0.4674, 0.4819, 0.4924, 0.5006, 0.509, 0.5201, 0.5354, 0.555, 0.5777, 0.601, 0.6223, 0.6398, 0.6528, 0.6622, 0.6702,
+    0.6793, 0.6917, 0.7087, 0.7296, 0.7528, 0.7757, 0.7958, 0.8116, 0.8232, 0.8318, 0.8398, 0.8499, 0.864, 0.8825,
+    0.9045, 0.9279, 0.95, 0.9687, 0.9829, 0.9932, 1.0012, 1.0077, 1.0122, 1.015, 1.0162, 1.0162, 1.0152, 1.0135, 1.0114,
+    1.0092, 1.0068, 1.0046, 1.0027, 1.001, 0.9997, 0.9987, 0.998, 0.9975, 0.9974, 0.9974, 1
+  );
 }
-[data-receipts='print'] .receipt {
-  animation: receipt-print 2.6s steps(15, end) backwards;
+[data-receipts='print'] .receipt-sway {
+  animation: var(--sway) calc(var(--print) * var(--sway-time)) var(--print-delay) ease-in-out backwards;
 }
 @keyframes receipt-print {
   from {
-    transform: translateY(-101%);
+    transform: translateY(-104%);
+  }
+}
+/* У каждого чека своё покачивание (владелец 23.12.2026: «чтобы оно было не одинаковым»): лёгкий мелко трепещет, длинный тяжело раскачивается, третий закручивается */
+@keyframes receipt-flutter {
+  0% {
+    transform: perspective(900px) rotateX(-22deg) rotateY(0deg) rotate(0deg);
+  }
+  12% {
+    transform: perspective(900px) rotateX(-14deg) rotateY(0deg) rotate(0.7deg);
+  }
+  24% {
+    transform: perspective(900px) rotateX(-19deg) rotateY(0deg) rotate(-0.6deg);
+  }
+  36% {
+    transform: perspective(900px) rotateX(-9deg) rotateY(0deg) rotate(0.65deg);
+  }
+  48% {
+    transform: perspective(900px) rotateX(-13deg) rotateY(0deg) rotate(-0.5deg);
+  }
+  60% {
+    transform: perspective(900px) rotateX(-4deg) rotateY(0deg) rotate(0.5deg);
+  }
+  71% {
+    transform: perspective(900px) rotateX(5deg) rotateY(0deg) rotate(-0.35deg);
+  }
+  82% {
+    transform: perspective(900px) rotateX(-2deg) rotateY(0deg) rotate(0.2deg);
+  }
+  91% {
+    transform: perspective(900px) rotateX(0.8deg) rotateY(0deg) rotate(-0.08deg);
+  }
+  100% {
+    transform: perspective(900px) rotateX(0deg) rotateY(0deg) rotate(0deg);
+  }
+}
+@keyframes receipt-swing {
+  0% {
+    transform: perspective(900px) rotateX(-10deg) rotateY(0deg) rotate(0deg);
+  }
+  24% {
+    transform: perspective(900px) rotateX(-8deg) rotateY(1.5deg) rotate(-1.3deg);
+  }
+  48% {
+    transform: perspective(900px) rotateX(-5deg) rotateY(-1.5deg) rotate(1.25deg);
+  }
+  68% {
+    transform: perspective(900px) rotateX(3deg) rotateY(1deg) rotate(-0.95deg);
+  }
+  83% {
+    transform: perspective(900px) rotateX(-1.5deg) rotateY(-0.5deg) rotate(0.45deg);
+  }
+  93% {
+    transform: perspective(900px) rotateX(0.5deg) rotateY(0.2deg) rotate(-0.15deg);
+  }
+  100% {
+    transform: perspective(900px) rotateX(0deg) rotateY(0deg) rotate(0deg);
+  }
+}
+@keyframes receipt-twist {
+  0% {
+    transform: perspective(900px) rotateX(-30deg) rotateY(-10deg) rotate(0deg);
+  }
+  20% {
+    transform: perspective(900px) rotateX(-21deg) rotateY(11deg) rotate(0.25deg);
+  }
+  40% {
+    transform: perspective(900px) rotateX(-14deg) rotateY(-10deg) rotate(-0.3deg);
+  }
+  58% {
+    transform: perspective(900px) rotateX(-6deg) rotateY(8deg) rotate(0.35deg);
+  }
+  73% {
+    transform: perspective(900px) rotateX(7deg) rotateY(-5deg) rotate(-0.25deg);
+  }
+  86% {
+    transform: perspective(900px) rotateX(-2.5deg) rotateY(2.5deg) rotate(0.1deg);
+  }
+  94% {
+    transform: perspective(900px) rotateX(0.8deg) rotateY(-0.8deg) rotate(0deg);
+  }
+  100% {
+    transform: perspective(900px) rotateX(0deg) rotateY(0deg) rotate(0deg);
   }
 }
 

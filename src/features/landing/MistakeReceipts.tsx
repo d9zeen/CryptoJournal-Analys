@@ -1,10 +1,10 @@
 /**
  * «Чек за каждую ошибку» (главная, вместо «Пути одной сделки»; выбор владельца 22.12.2026: «чеки прям пиздато выглядят»):
  * по чеку на каждую ошибку демо-счёта за месяц — сделки, даты, суммы, итог. Когда блок доезжает до экрана, чеки один раз «печатаются»
- * из прорези по строчкам (.receipt в theme.css, только transform); «уменьшить движение» — сразу целиком.
+ * из прорези: плавно, каждый кадр экрана, бумага качается и распрямляется (.receipt-* в theme.css, только transform); «уменьшить движение» — сразу целиком.
  * На телефоне и планшете листаются вбок.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useT } from '@/i18n'
 import { dtf, formatDayShort, formatPnl } from '@/lib/format'
 import { intlLocale } from '@/lib/locale'
@@ -19,6 +19,19 @@ import { demoReceipts } from './demo'
 function monthTitle(ym: string): string {
   const parts = dtf(intlLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).formatToParts(new Date(`${ym}-01T00:00:00Z`))
   return `${parts.find((p) => p.type === 'month')?.value} ${parts.find((p) => p.type === 'year')?.value}`
+}
+
+/** у каждого чека своё покачивание (theme.css) и во сколько раз оно дольше печати */
+const SWAY = [
+  ['receipt-flutter', 1.25],
+  ['receipt-swing', 1.45],
+  ['receipt-twist', 1.35],
+] as const
+
+/** длинный чек печатается дольше (бумага идёт с одной скоростью), соседние — со сдвигом и качаются по-разному */
+function printStyle(rows: number, i: number): CSSProperties {
+  const [sway, time] = SWAY[i % SWAY.length]
+  return { '--print': `${1.9 + rows * 0.3}s`, '--print-delay': `${i * 0.35}s`, '--sway': sway, '--sway-time': time } as CSSProperties
 }
 
 export function MistakeReceipts({ trades, featuredId }: { trades: ClosedTrade[]; featuredId: string }) {
@@ -54,30 +67,32 @@ export function MistakeReceipts({ trades, featuredId }: { trades: ClosedTrade[];
           <article key={r.key} data-receipt={r.key} aria-label={l.mistakes[r.key]} className="w-[17rem] shrink-0 snap-start lg:w-auto">
             {/* прорезь принтера */}
             <div aria-hidden className="relative z-10 h-3 rounded-full border border-border bg-surface-2" />
-            <div className="receipt-shadow">
-              <div className="mx-3 -mt-1.5 overflow-hidden">
-                <div className="receipt bg-paper px-4 pt-7 pb-9 text-paper-ink xl:px-5" style={{ animationDelay: `${i * 450}ms` }}>
-                  <h3 className="text-lg font-semibold">{l.mistakes[r.key]}</h3>
-                  <p className="mt-0.5 text-xs opacity-75">{monthTitle(month)}</p>
-                  <ul className="mt-4 border-t border-dashed border-current/35 pt-2">
-                    {r.trades.map((x) => {
-                      const icon = coinIconUrl(DIARY_COIN_ICONS.get(coinKey(x.symbol)) ?? null)
-                      return (
-                        <li key={x.id} data-receipt-trade className="flex h-8.5 items-center gap-2 text-sm">
-                          {icon && <img src={icon} alt="" className="size-5 shrink-0 rounded-full" />}
-                          {baseCoin(x.symbol)}
-                          <span className="num text-xs opacity-75">{formatDayShort(x.exit_at.slice(0, 10))}</span>
-                          <span className="num ml-auto">{formatPnl(x.pnl)}</span>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                  <p className="mt-2 flex items-baseline justify-between gap-2 border-t border-dashed border-current/35 pt-3 font-semibold">
-                    {l.total}
-                    <span data-receipt-total className="num text-lg xl:text-xl">
-                      {formatPnl(r.total)}
-                    </span>
-                  </p>
+            <div className="receipt-clip mx-3 -mt-3" style={printStyle(r.trades.length, i)}>
+              <div className="receipt-sway">
+                <div className="receipt-feed">
+                  <div className="receipt bg-paper px-4 pt-8.5 pb-9 text-paper-ink xl:px-5">
+                    <h3 className="text-lg font-semibold">{l.mistakes[r.key]}</h3>
+                    <p className="mt-0.5 text-xs opacity-75">{monthTitle(month)}</p>
+                    <ul className="mt-4 border-t border-dashed border-current/35 pt-2">
+                      {r.trades.map((x) => {
+                        const icon = coinIconUrl(DIARY_COIN_ICONS.get(coinKey(x.symbol)) ?? null)
+                        return (
+                          <li key={x.id} data-receipt-trade className="flex h-8.5 items-center gap-2 text-sm">
+                            {icon && <img src={icon} alt="" className="size-5 shrink-0 rounded-full" />}
+                            {baseCoin(x.symbol)}
+                            <span className="num text-xs opacity-75">{formatDayShort(x.exit_at.slice(0, 10))}</span>
+                            <span className="num ml-auto">{formatPnl(x.pnl)}</span>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                    <p className="mt-2 flex items-baseline justify-between gap-2 border-t border-dashed border-current/35 pt-3 font-semibold">
+                      {l.total}
+                      <span data-receipt-total className="num text-lg xl:text-xl">
+                        {formatPnl(r.total)}
+                      </span>
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
