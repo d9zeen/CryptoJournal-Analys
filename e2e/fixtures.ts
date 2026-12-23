@@ -28,6 +28,10 @@ export type FakeDb = {
   adminUsers?: Row[]
   adminRequests?: string[]
   adminCalls?: { fn: string; body: unknown }[]
+  /** «Сообщить о проблеме» (0048): что лежит в админке; reportCalls — отправленные из окошка; reportError — чем ответит база */
+  reports?: Row[]
+  reportCalls?: { p_text: string; p_page: string; p_agent: string }[]
+  reportError?: { message: string; code: string }
   /** подключения бирж; вызовы функций подключений и серверной функции exchange-proxy */
   connections?: Row[]
   connCalls?: { fn: string; body: Record<string, unknown> }[]
@@ -212,6 +216,17 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       ;(db.payCalls ??= []).push({ fn: path.split('/').pop()!, body: b })
       if (path.endsWith('settings')) db.pay = { tron_address: (b.p_tron as string) || null, evm_address: (b.p_evm as string) || null, enabled: Boolean(b.p_enabled) }
       return json(null)
+    }
+    if (path.endsWith('/rpc/report_problem')) {
+      if (db.reportError) return json(db.reportError, 400)
+      ;(db.reportCalls ??= []).push(body() as { p_text: string; p_page: string; p_agent: string })
+      return json('99999999-0048-0000-0000-000000000001')
+    }
+    if (path.endsWith('/rpc/admin_list_reports')) return json(db.reports ?? [])
+    if (path.endsWith('/rpc/admin_resolve_report')) {
+      const b = body() as { p_id: string; p_done: boolean }
+      for (const r of db.reports ?? []) if (r.id === b.p_id) r.resolved_at = b.p_done ? new Date().toISOString() : null
+      return route.fulfill({ status: 204 })
     }
     if (path.endsWith('/rpc/admin_list_users')) return json(db.adminUsers ?? [])
     if (path.endsWith('/rpc/admin_set_plan') || path.endsWith('/rpc/admin_reset_usage') || path.endsWith('/rpc/admin_set_admin')) {

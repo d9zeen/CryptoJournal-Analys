@@ -12,6 +12,8 @@
  *    приветствие сразу на языке сайта; просто /start — по языку Telegram; под приветствием кнопки «Русский / English»
  *    (нажал — то же сообщение на другом языке), /language — выбор языка ещё раз. Выбор не хранится (базы нет):
  *    ответы поддержки пишет человек, а свой язык пользователь видит в приветствии.
+ *  - «Сообщить о проблеме» на сайте (0048): база сама зовёт index.ts с номером сообщения, сюда — reportStep;
+ *    ответить человеку из Телеграма нельзя (он писал на сайте) — почта в админке.
  * Текст без разметки (parse_mode не задаём): имя пользователя не может «сломать» сообщение.
  */
 
@@ -210,4 +212,25 @@ export function plan(update: TgUpdate, supportChatId: number | null): Step[] {
   }
   steps.push(reaction(chat, m.message_id, '👀'))
   return steps
+}
+
+// ---------- «Сообщить о проблеме» с сайта (0048) ----------
+
+/** Строка problem_reports; почты здесь нет нарочно — в Телеграм она не уходит, её видно только в админке */
+export type Report = { text: string; page: string | null; agent: string | null }
+
+/** Где читать почту человека и нажать «Решено» */
+export const ADMIN_URL = 'https://d9zeen.github.io/CryptoJournal-Analys/admin'
+
+/** Длинный текст обрезаем: у сообщения Telegram предел 4096 символов, целиком он есть в админке */
+const REPORT_LIMIT = 3000
+
+/** Сообщение с сайта → в чат поддержки. Первая строка — наша: метки #u… здесь быть не может, даже если её написал человек */
+export function reportStep(r: Report, supportChatId: number): Step {
+  const body = r.text.length > REPORT_LIMIT ? `${r.text.slice(0, REPORT_LIMIT)}…` : r.text
+  const lines = ['Проблема на сайте', '', body, '']
+  if (r.page) lines.push(`Страница: ${r.page}`)
+  if (r.agent) lines.push(`Браузер: ${r.agent}`)
+  lines.push(`Ответить и отметить «Решено»: ${ADMIN_URL}`)
+  return send(supportChatId, lines.join('\n'), { link_preview_options: { is_disabled: true } })
 }
