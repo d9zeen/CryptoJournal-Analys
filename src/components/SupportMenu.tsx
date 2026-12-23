@@ -7,16 +7,19 @@
  * Стоит: шапка главной (variant="nav" — как ссылки меню), капсула верхней полосы приложения (variant="tab" — последним пунктом, как вкладка).
  * «Сообщить о проблеме» (владелец 23.12.2026, временно) — форма прямо в окошке (ReportForm): только вошедшим, не гостю демо
  * (у гостя нет почты — ответить некуда). Внизу — три последних своих сообщения со статусом (MyReports). Черновик живёт здесь: закрыл окошко — откроется снова на форме с текстом.
+ * «Что нового» (23.12.2026) — тонкая строка внизу окошка → /whats-new; вышло новое, а человек страницу ещё не открывал — маленькая точка у надписи «Поддержка» и у строки.
  * Закрывается по Esc, по клику мимо, при переходе. Тот же порядок, что у окошка тарифа (features/plans/PlanMenu).
  */
 import { useEffect, useId, useRef, useState } from 'react'
-import { useLocation } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useLang, useT } from '@/i18n'
+import { fmt, useLang, useT } from '@/i18n'
 import { ReportForm } from '@/components/ReportForm'
 import { MyReports } from '@/components/reports'
 import { SUPPORT_EMAIL, supportUrl } from '@/lib/links'
 import { NAV_PAD } from '@/layout/navPad'
+import { formatDay } from '@/lib/format'
+import { useWhatsNewUnseen, WHATS_NEW_LATEST } from '@/lib/whatsNew'
 
 /** Значок Telegram (заливка currentColor) */
 export const PLANE =
@@ -50,6 +53,7 @@ export function SupportMenu({ variant, align = 'right', className = '' }: { vari
   const button = useRef<HTMLButtonElement>(null)
   const id = useId()
   const { pathname } = useLocation()
+  const unseen = useWhatsNewUnseen()
 
   useEffect(() => setOpen(false), [pathname])
 
@@ -90,6 +94,7 @@ export function SupportMenu({ variant, align = 'right', className = '' }: { vari
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={id}
+        aria-describedby={unseen ? `${id}-new` : undefined}
         onClick={() => {
           if (!open) setView(member && draft.trim() ? 'report' : 'menu')
           setOpen(!open)
@@ -102,8 +107,17 @@ export function SupportMenu({ variant, align = 'right', className = '' }: { vari
             : `hover:text-text ${open ? 'text-text' : ''}`
         }
       >
-        {s.title}
+        <span className="relative">
+          {s.title}
+          {unseen && <span data-whats-new-dot className="absolute -top-0.5 -right-2 size-1.5 rounded-full bg-primary" aria-hidden />}
+        </span>
       </button>
+      {/* «есть новое» — описанием кнопки, а не её текстом: надпись остаётся «Поддержка» */}
+      {unseen && (
+        <span id={`${id}-new`} hidden>
+          {t.whatsNew.unseen}
+        </span>
+      )}
 
       {open && (
         <div
@@ -203,6 +217,17 @@ export function SupportMenu({ variant, align = 'right', className = '' }: { vari
                 </>
               )}
               {member && <MyReports userId={member.id} />}
+              <Link
+                to="/whats-new"
+                data-support-whats-new
+                className="mt-1 flex items-center justify-between gap-3 rounded-lg border-t border-border px-1 pt-2.5 pb-0.5 text-sm hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <span className="flex items-center gap-2 font-medium text-text">
+                  {t.whatsNew.link}
+                  {unseen && <span className="size-1.5 rounded-full bg-primary" aria-hidden />}
+                </span>
+                <span className="text-xs text-muted">{fmt(t.whatsNew.menuSub, { date: formatDay(WHATS_NEW_LATEST) })} →</span>
+              </Link>
             </>
           )}
         </div>

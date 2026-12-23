@@ -40,6 +40,7 @@ const DemoPage = lazyPage(() => import('@/features/demo/DemoPage'), 'DemoPage')
 const PrivacyPage = lazyPage(() => import('@/features/privacy/PrivacyPage'), 'PrivacyPage')
 const TermsPage = lazyPage(() => import('@/features/legal/DocPage'), 'TermsPage')
 const RefundPage = lazyPage(() => import('@/features/legal/DocPage'), 'RefundPage')
+const WhatsNewPage = lazyPage(() => import('@/features/legal/WhatsNewPage'), 'WhatsNewPage')
 
 /** Главная: вошедшего — сразу в дашборд, остальным — страница о сервисе */
 function Home() {
@@ -65,6 +66,8 @@ const router = createBrowserRouter(
         // «Условия использования» и «Возврат средств» (владелец 22.12.2026: оплата не возвращается) — без входа
         { path: '/terms', element: <TermsPage /> },
         { path: '/refund', element: <RefundPage /> },
+        // «Что нового» — без входа (ссылка внизу главной и в окошке «Поддержка»)
+        { path: '/whats-new', element: <WhatsNewPage /> },
         // «Открыть демо» без регистрации: вход гостем + демо-счёт → дашборд
         { path: '/demo', element: <DemoPage /> },
         // портфель по ссылке (0022) — для всех, без входа
