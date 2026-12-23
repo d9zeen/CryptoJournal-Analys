@@ -123,9 +123,9 @@
   --hero-down-a: 0.75;
   --hero-wick-a: 0.7;
 
-  /* бумага чека на главной (MistakeReceipts): в тёмной — светлая, как настоящая; в светлой — белее страницы */
-  --color-paper: var(--color-text);
-  --color-paper-ink: var(--color-bg);
+  /* бумага чека на главной (MistakeReceipts): в тёмной — тёмная, чуть светлее страницы (владелец 23.12.2026: белая «очень сильно выделяется»); в светлой — белее страницы */
+  --color-paper: color-mix(in oklab, var(--color-text) 17%, var(--color-bg));
+  --color-paper-ink: var(--color-text);
   --receipt-shadow: none;
 
 
@@ -921,35 +921,93 @@
   );
 }
 [data-receipts='print'] .receipt-sway {
-  animation: receipt-sway calc(var(--print) * 1.3) var(--print-delay) ease-in-out backwards;
+  animation: var(--sway) calc(var(--print) * var(--sway-time)) var(--print-delay) ease-in-out backwards;
 }
 @keyframes receipt-print {
   from {
     transform: translateY(-104%);
   }
 }
-/* --sway: 1 / -1 — соседние чеки качаются в разные стороны */
-@keyframes receipt-sway {
+/* У каждого чека своё покачивание (владелец 23.12.2026: «чтобы оно было не одинаковым»): лёгкий мелко трепещет, длинный тяжело раскачивается, третий закручивается */
+@keyframes receipt-flutter {
   0% {
-    transform: perspective(900px) rotateX(-24deg) rotate(0deg);
+    transform: perspective(900px) rotateX(-22deg) rotateY(0deg) rotate(0deg);
   }
-  22% {
-    transform: perspective(900px) rotateX(-17deg) rotate(calc(var(--sway) * 0.7deg));
+  12% {
+    transform: perspective(900px) rotateX(-14deg) rotateY(0deg) rotate(0.7deg);
   }
-  44% {
-    transform: perspective(900px) rotateX(-11deg) rotate(calc(var(--sway) * -0.7deg));
+  24% {
+    transform: perspective(900px) rotateX(-19deg) rotateY(0deg) rotate(-0.6deg);
   }
-  62% {
-    transform: perspective(900px) rotateX(-6deg) rotate(calc(var(--sway) * 0.6deg));
+  36% {
+    transform: perspective(900px) rotateX(-9deg) rotateY(0deg) rotate(0.65deg);
   }
-  76% {
-    transform: perspective(900px) rotateX(5deg) rotate(calc(var(--sway) * -0.45deg));
+  48% {
+    transform: perspective(900px) rotateX(-13deg) rotateY(0deg) rotate(-0.5deg);
   }
-  89% {
-    transform: perspective(900px) rotateX(-1.5deg) rotate(calc(var(--sway) * 0.18deg));
+  60% {
+    transform: perspective(900px) rotateX(-4deg) rotateY(0deg) rotate(0.5deg);
+  }
+  71% {
+    transform: perspective(900px) rotateX(5deg) rotateY(0deg) rotate(-0.35deg);
+  }
+  82% {
+    transform: perspective(900px) rotateX(-2deg) rotateY(0deg) rotate(0.2deg);
+  }
+  91% {
+    transform: perspective(900px) rotateX(0.8deg) rotateY(0deg) rotate(-0.08deg);
   }
   100% {
-    transform: perspective(900px) rotateX(0deg) rotate(0deg);
+    transform: perspective(900px) rotateX(0deg) rotateY(0deg) rotate(0deg);
+  }
+}
+@keyframes receipt-swing {
+  0% {
+    transform: perspective(900px) rotateX(-10deg) rotateY(0deg) rotate(0deg);
+  }
+  24% {
+    transform: perspective(900px) rotateX(-8deg) rotateY(1.5deg) rotate(-1.3deg);
+  }
+  48% {
+    transform: perspective(900px) rotateX(-5deg) rotateY(-1.5deg) rotate(1.25deg);
+  }
+  68% {
+    transform: perspective(900px) rotateX(3deg) rotateY(1deg) rotate(-0.95deg);
+  }
+  83% {
+    transform: perspective(900px) rotateX(-1.5deg) rotateY(-0.5deg) rotate(0.45deg);
+  }
+  93% {
+    transform: perspective(900px) rotateX(0.5deg) rotateY(0.2deg) rotate(-0.15deg);
+  }
+  100% {
+    transform: perspective(900px) rotateX(0deg) rotateY(0deg) rotate(0deg);
+  }
+}
+@keyframes receipt-twist {
+  0% {
+    transform: perspective(900px) rotateX(-30deg) rotateY(-10deg) rotate(0deg);
+  }
+  20% {
+    transform: perspective(900px) rotateX(-21deg) rotateY(11deg) rotate(0.25deg);
+  }
+  40% {
+    transform: perspective(900px) rotateX(-14deg) rotateY(-10deg) rotate(-0.3deg);
+  }
+  58% {
+    transform: perspective(900px) rotateX(-6deg) rotateY(8deg) rotate(0.35deg);
+  }
+  73% {
+    transform: perspective(900px) rotateX(7deg) rotateY(-5deg) rotate(-0.25deg);
+  }
+  86% {
+    transform: perspective(900px) rotateX(-2.5deg) rotateY(2.5deg) rotate(0.1deg);
+  }
+  94% {
+    transform: perspective(900px) rotateX(0.8deg) rotateY(-0.8deg) rotate(0deg);
+  }
+  100% {
+    transform: perspective(900px) rotateX(0deg) rotateY(0deg) rotate(0deg);
   }
 }
 

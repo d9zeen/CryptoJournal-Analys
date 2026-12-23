@@ -21,9 +21,17 @@ function monthTitle(ym: string): string {
   return `${parts.find((p) => p.type === 'month')?.value} ${parts.find((p) => p.type === 'year')?.value}`
 }
 
-/** длинный чек печатается дольше (бумага идёт с одной скоростью), соседние — со сдвигом и качаются в разные стороны */
+/** у каждого чека своё покачивание (theme.css) и во сколько раз оно дольше печати */
+const SWAY = [
+  ['receipt-flutter', 1.25],
+  ['receipt-swing', 1.45],
+  ['receipt-twist', 1.35],
+] as const
+
+/** длинный чек печатается дольше (бумага идёт с одной скоростью), соседние — со сдвигом и качаются по-разному */
 function printStyle(rows: number, i: number): CSSProperties {
-  return { '--print': `${1.9 + rows * 0.3}s`, '--print-delay': `${i * 0.35}s`, '--sway': i % 2 ? -1 : 1 } as CSSProperties
+  const [sway, time] = SWAY[i % SWAY.length]
+  return { '--print': `${1.9 + rows * 0.3}s`, '--print-delay': `${i * 0.35}s`, '--sway': sway, '--sway-time': time } as CSSProperties
 }
 
 export function MistakeReceipts({ trades, featuredId }: { trades: ClosedTrade[]; featuredId: string }) {
