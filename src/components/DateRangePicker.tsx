@@ -17,6 +17,8 @@ type Props = {
   onClose: () => void
   /** контейнер вместе с кнопкой — клик внутри него не закрывает календарь */
   anchor: RefObject<HTMLElement | null>
+  /** каким краем встать к кнопке (от 640px): в шапке справа — right, у заголовка слева — left */
+  align?: 'left' | 'right'
 }
 
 const monthName = () => new Intl.DateTimeFormat(intlLocale(), { month: 'long' })
@@ -39,7 +41,7 @@ export function formatRange(r: CustomRange, now = new Date()): string {
   return `${formatDay(r.from, now)} — ${formatDay(to, now)}`
 }
 
-export function DateRangePicker({ value, onApply, onClose, anchor }: Props) {
+export function DateRangePicker({ value, onApply, onClose, anchor, align = 'right' }: Props) {
   const t = useT()
   const p = t.period
   const two = useMediaQuery('(min-width: 640px)')
@@ -101,7 +103,7 @@ export function DateRangePicker({ value, onApply, onClose, anchor }: Props) {
       <div
         role="dialog"
         aria-label={p.custom}
-        className="rise fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col overflow-auto rounded-t-2xl border border-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-2xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:bottom-auto sm:mt-2 sm:max-h-none sm:flex-row sm:rounded-2xl sm:pb-0"
+        className={`rise fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col overflow-auto rounded-t-2xl border border-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-2xl sm:absolute sm:inset-x-auto sm:top-full ${align === 'left' ? 'sm:left-0' : 'sm:right-0'} sm:bottom-auto sm:mt-2 sm:max-h-none sm:flex-row sm:rounded-2xl sm:pb-0`}
       >
         {/* Быстрые варианты */}
         <div className="flex gap-1.5 overflow-x-auto border-b border-border p-3 sm:w-40 sm:flex-col sm:overflow-visible sm:border-r sm:border-b-0">

@@ -1245,26 +1245,23 @@ test.describe('«Сделки»: быстрые фильтры, сортиров
     await expect(page.getByText('Сделок: 2')).toBeVisible()
   })
 
-  test('«Разбор»: те же вкладки рынка — весь разбор только по выбранному рынку, вкладка разбора остаётся', async ({ page, db }) => {
+  test('«Разбор»: рынки с результатом и кривой — весь разбор только по выбранному рынку, вкладка разбора остаётся', async ({ page, db }) => {
     db.trades = [
-      makeTrade(1),
-      makeTrade(2, { market_type: 'inverse', symbol: 'BTCUSD' }),
-      makeTrade(3, { market_type: 'option', symbol: 'BTC-26DEC26-100000-C', leverage: 1 }),
+      makeTrade(1, { pnl: 100 }),
+      makeTrade(2, { market_type: 'inverse', symbol: 'BTCUSD', pnl: 50 }),
+      makeTrade(3, { market_type: 'option', symbol: 'BTC-26DEC26-100000-C', leverage: 1, pnl: -30 }),
     ]
     await fakeSupabase(page, db)
     await page.goto('analysis?tab=pairs')
-    // под заголовком одна линия: слева рынок, справа период (от 1024px; уже — период может быть ниже); «Спот 0» скрыт
+    // под заголовком — рынки, у каждого свой результат; «Спот» без сделок скрыт
     const tabs = page.locator('[data-market-tabs]')
-    await expect(tabs.getByRole('tab')).toHaveText(['Все3', 'Фьючерсы2', 'Опционы1'])
-    const period = page.locator('[data-analysis-controls]').getByRole('radiogroup', { name: 'Период' })
-    const [tb, pb, hb] = [await tabs.boundingBox(), await period.boundingBox(), await page.getByRole('heading', { level: 1 }).boundingBox()]
+    await expect(tabs.getByRole('tab')).toHaveCount(3)
+    await expect(tabs.locator('[data-market=all] [data-money]')).toContainText(/\+120,00/)
+    await expect(tabs.locator('[data-market=futures] [data-money]')).toContainText(/\+150,00/)
+    await expect(tabs.locator('[data-market=option] [data-money]')).toContainText(/−30,00/)
+    const [tb, hb] = [await tabs.boundingBox(), await page.getByRole('heading', { level: 1 }).boundingBox()]
     expect(tb!.y).toBeGreaterThanOrEqual(hb!.y + hb!.height)
     expect(Math.abs(tb!.x - hb!.x)).toBeLessThanOrEqual(1)
-    if (page.viewportSize()!.width >= 1024) {
-      expect(pb!.x).toBeGreaterThan(tb!.x + tb!.width)
-      expect(Math.abs(tb!.y - pb!.y)).toBeLessThanOrEqual(1)
-      expect(Math.abs(tb!.height - pb!.height)).toBeLessThanOrEqual(1)
-    } else expect(pb!.y).toBeGreaterThanOrEqual(tb!.y + tb!.height)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await expect(page.locator('[data-row]')).toHaveCount(3)
     await tabs.getByRole('tab', { name: /Опционы/ }).click()
@@ -1272,12 +1269,48 @@ test.describe('«Сделки»: быстрые фильтры, сортиров
     await expect(page).toHaveURL(/tab=pairs/)
     await expect(page.locator('[data-row]')).toHaveCount(1)
     await expect(page.locator('[data-row]').first()).toContainText('26DEC26 100000 C')
+    // стрелкой — к соседнему рынку
+    await page.keyboard.press('ArrowLeft')
+    await expect(tabs.getByRole('tab', { name: /Фьючерсы/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('[data-row]')).toHaveCount(2)
     await page.goto('analysis?tab=pairs&market=spot')
     await expect(tabs.getByRole('tab', { name: /Спот/ })).toHaveAttribute('aria-selected', 'true')
     await expect(page.locator('[data-market-empty]')).toContainText('В разделе «Спот» за выбранный период сделок нет.')
     await page.getByRole('button', { name: 'Показать все рынки' }).click()
     await expect(page).not.toHaveURL(/market=/)
     await expect(page.locator('[data-row]')).toHaveCount(3)
+  })
+
+  test('«Разбор»: один рынок — полосы рынков нет; период — словами в заголовке, список с мышью и клавиатурой', async ({ page, db }) => {
+    db.trades = [makeTrade(1), makeTrade(2)]
+    await fakeSupabase(page, db)
+    await page.goto('analysis')
+    await expect(page.locator('[data-row]').first()).toBeVisible()
+    await expect(page.locator('[data-market-tabs]')).toHaveCount(0)
+    const period = page.locator('[data-period]')
+    await expect(period).toHaveText('за всё время')
+    await period.click()
+    const menu = page.getByRole('menu', { name: 'Период' })
+    await expect(menu.getByRole('menuitemradio')).toHaveText(['Неделя', 'Месяц', 'Всё время', 'Свой диапазон'])
+    await expect(menu.getByRole('menuitemradio', { name: 'Всё время' })).toBeFocused()
+    const box = (await menu.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+    // Esc закрывает и возвращает фокус; выбор с клавиатуры меняет слова в заголовке
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await expect(period).toBeFocused()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.press('Enter')
+    await expect(period).toHaveText('за месяц')
+    // свой диапазон — тот же календарь, что в «Статистике»
+    await period.click()
+    await menu.getByRole('menuitemradio', { name: 'Свой диапазон' }).click()
+    const dates = page.getByRole('dialog', { name: 'Свой диапазон' })
+    await dates.getByRole('button', { name: 'Прошлый месяц' }).click()
+    if (await dates.isVisible()) await dates.getByRole('button', { name: 'Применить' }).click()
+    await expect(dates).toHaveCount(0)
+    await expect(period).toHaveAttribute('data-period', 'custom')
   })
 
   test('поиск по паре: быстрый набор не теряет буквы, в адрес — после паузы', async ({ page, db }) => {

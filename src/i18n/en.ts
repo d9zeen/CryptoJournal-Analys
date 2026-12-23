@@ -655,6 +655,8 @@ export const en: Dict = {
   },
   analysis: {
     title: 'Trade review',
+    /** период словами — продолжение заголовка: «Разбор сделок за всё время» */
+    period: { week: 'this week', month: 'this month', all: 'for all time' },
     hint: 'Where you make money and where you lose it: setups, mistakes, pairs, emotions, long and short.',
     insightBest: 'Works best: {name} ({pnl}).',
     insightWorst: 'Costs you the most: {name} ({pnl}).',
