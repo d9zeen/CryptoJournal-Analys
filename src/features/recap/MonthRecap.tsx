@@ -1,7 +1,7 @@
 /**
  * «Итоги месяца» (владелец 12.12.2026): кнопка в шапке «Статистики» справа от заголовка; в первые дни месяца
  * окно с выжимкой прошлого месяца открывается само — один раз (localStorage). На телефоне не показываем (владелец).
- * Внутри: результат и сделки / винрейт / PF / дни, кривая-«Линза» во всю ширину (MonthLens, вариант C владельца 22.12.2026),
+ * Внутри: результат и сделки / винрейт / PF / дни, кривая месяца во всю ширину (MonthCurve; линзу по датам владелец убрал 23.12.2026),
  * «Что сработало», «Во что обошлось» (строки без данных не показываем), вывод.
  * Basic — итог и одна ошибка, остальное — Pro / Pro Plus (UpgradeLine).
  */
@@ -21,11 +21,9 @@ import { RecapIntro } from './RecapIntro'
 import { Button } from '@/components/ui/Button'
 import { UpgradeLine } from '@/components/UpgradeLine'
 import { CoinChip } from '@/features/portfolio/CoinChip'
-import { MonthLens } from './MonthLens'
+import { MonthCurve } from './MonthCurve'
 
 const SEEN_KEY = 'cj-recap-seen'
-/** месяц, заставку которого уже показали (полный показ — один раз на месяц, потом — кнопкой «Заставка») */
-const INTRO_KEY = 'cj-recap-intro'
 /** до какого числа окно открывается само (зашёл позже — только по кнопке) */
 const AUTO_UNTIL_DAY = 10
 
@@ -117,15 +115,14 @@ function RecapDialog({ initial, current, onClose }: { initial: string; current: 
   const { recap, monthTrades, days, loading } = useRecap(month, true)
   // итог под пером, пока кривая рисуется
   const [pen, setPen] = useState<number | null>(null)
-  // заставка: первый раз за месяц — сама, потом — кнопкой «Заставка»; «уменьшить движение» — без неё
-  const [intro, setIntro] = useState(() => !prefersReducedMotion() && read(INTRO_KEY) !== initial)
+  // заставка — при КАЖДОМ открытии итогов (владелец 23.12.2026: «всегда первым шла заставка»), ещё раз — кнопкой «Заставка»; «уменьшить движение» — без неё
+  const [intro, setIntro] = useState(() => !prefersReducedMotion())
   // после заставки итоги проявляются по очереди (rise), без неё — сразу
   const [afterIntro, setAfterIntro] = useState(false)
   const playing = intro && (loading || !!recap)
   useEffect(() => {
     if (intro && !loading && !recap) setIntro(false)
-    if (intro && recap) write(INTRO_KEY, month)
-  }, [intro, loading, recap, month])
+  }, [intro, loading, recap])
   const endedAt = useRef(0)
   const endIntro = () => {
     endedAt.current = performance.now()
@@ -186,7 +183,8 @@ function RecapDialog({ initial, current, onClose }: { initial: string; current: 
       </dialog>
     )
 
-  const rise = (i: number) => (afterIntro ? { className: 'rise', style: { ['--i' as string]: i } } : {})
+  // после заставки блоки проявляются по очереди; класс дописываем к своим, а не заменяем их (иначе dl терял flex)
+  const rise = (i: number, cls = '') => ({ className: `${cls} ${afterIntro ? 'rise' : ''}`.trim() || undefined, style: afterIntro ? { ['--i' as string]: i } : undefined })
   const money = (v: number) => <span className={`num ${pnlClass(v)}`}>{formatPnl(v)}</span>
   // строки без данных не показываем — вместо «нет» (владелец 22.12.2026)
   type Row = [label: string, value: ReactNode | null]
@@ -275,7 +273,7 @@ function RecapDialog({ initial, current, onClose }: { initial: string; current: 
                 </p>
               )}
             </section>
-            <dl className="flex flex-wrap gap-x-8 gap-y-3 pt-1" {...rise(1)}>
+            <dl {...rise(1, 'flex flex-wrap gap-x-8 gap-y-3 pt-1')}>
               <Kpi label={r.trades} value={String(recap.summary.closed)} />
               <Kpi label={r.winrate} value={formatPercent(recap.summary.winrate, 0)} />
               <Kpi label={r.pf} value={formatRatio(recap.summary.profitFactor)} />
@@ -283,7 +281,7 @@ function RecapDialog({ initial, current, onClose }: { initial: string; current: 
             </dl>
           </div>
 
-          <MonthLens key={month} month={month} trades={monthTrades} days={days} animate={!afterIntro} onProgress={setPen} />
+          <MonthCurve key={month} month={month} trades={monthTrades} days={days} animate={!afterIntro} onProgress={setPen} />
 
           <div className="mt-3 grid gap-x-12 gap-y-5 lg:grid-cols-2">
             {full ? (

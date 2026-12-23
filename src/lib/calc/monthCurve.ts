@@ -1,44 +1,7 @@
 /**
- * «Линза» для кривой месяца (окно «Итоги месяца», вариант C владельца 22.12.2026):
- * ось времени растягивается под курсором (дни под ним шире, соседние уже — как значки в доке Mac),
- * поэтому сделки одного дня расходятся и видны по отдельности.
- *
- * Плотность оси = 1 + amount · e^(−((u − focus) / sigma)²): интеграл плотности даёт новую позицию,
- * у краёв 0 → 0 и 1 → 1. Чем больше amount, тем сильнее увеличение в фокусе (~ (1 + amount) / норма).
+ * Кривая месяца: окно «Итоги месяца» (MonthCurve) и заставка «Кривая месяца» (RecapIntro).
+ * Линзу по датам владелец убрал 23.12.2026 («убирай эту крутилку по датам») — здесь только форма кривой.
  */
-
-/** Функция ошибок (Абрамовиц — Стиган 7.1.26, погрешность < 1,5·10⁻⁷) */
-export function erf(x: number): number {
-  const s = Math.sign(x)
-  const a = Math.abs(x)
-  const t = 1 / (1 + 0.3275911 * a)
-  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a)
-  return s * y
-}
-
-export type Warp = (u: number) => number
-
-/** Искажение оси: u ∈ [0, 1] → [0, 1], монотонно; amount ≈ 0 — без искажения */
-export function lensWarp(focus: number, amount: number, sigma = 0.032): Warp {
-  if (amount < 0.01) return (u) => u
-  const k = (amount * sigma * Math.sqrt(Math.PI)) / 2
-  const base = erf(-focus / sigma)
-  const F = (u: number) => u + k * (erf((u - focus) / sigma) - base)
-  const norm = F(1)
-  return (u) => F(u) / norm
-}
-
-/** Обратное искажение (для мыши): какое u даёт v. Бисекция — warp монотонный */
-export function invertWarp(warp: Warp, v: number, lo = -0.2, hi = 1.2): number {
-  let a = lo
-  let b = hi
-  for (let i = 0; i < 40; i++) {
-    const c = (a + b) / 2
-    if (warp(c) < v) a = c
-    else b = c
-  }
-  return (a + b) / 2
-}
 
 /**
  * Точки кривой в данных [время в днях от начала месяца, накопленный PnL]:
@@ -113,4 +76,32 @@ export function curveRange(values: readonly number[]): { lo: number; hi: number 
   const hi = Math.max(0, ...values)
   const span = hi - lo || 1
   return { lo: lo - span * 0.08, hi: hi + span * 0.1 }
+}
+
+/**
+ * Плавная SVG-кривая через точки (тот же монотонный сплайн, кубическими «C»): проходит ровно через каждую точку,
+ * не перелетает их и не ломается углами — для заставки (владелец 23.12.2026: «не такой ломаной, более плавной»).
+ */
+export function monotonePath(points: readonly { x: number; y: number }[]): string {
+  const n = points.length
+  if (!n) return ''
+  const f = (v: number) => v.toFixed(1)
+  if (n === 1) return `M${f(points[0].x)} ${f(points[0].y)}`
+  const dx: number[] = []
+  const m: number[] = []
+  for (let i = 0; i < n - 1; i++) {
+    dx[i] = Math.max(1e-4, points[i + 1].x - points[i].x)
+    m[i] = (points[i + 1].y - points[i].y) / dx[i]
+  }
+  const tg: number[] = [m[0]]
+  for (let i = 1; i < n - 1; i++) tg[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2
+  tg[n - 1] = m[n - 2]
+  let d = `M${f(points[0].x)} ${f(points[0].y)}`
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3
+    const a = points[i]
+    const b = points[i + 1]
+    d += ` C${f(a.x + h)} ${f(a.y + h * tg[i])} ${f(b.x - h)} ${f(b.y - h * tg[i + 1])} ${f(b.x)} ${f(b.y)}`
+  }
+  return d
 }
