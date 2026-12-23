@@ -7,6 +7,7 @@ import { makeParser } from './universal'
 import { FIELDS } from './fields'
 import { lighterParser } from './lighter'
 import { hyperliquidParser } from './hyperliquid'
+import { OWN, ownParser } from './own'
 import type { ImportParser } from './types'
 
 export const IMPORT_PARSERS: ImportParser[] = [
@@ -27,5 +28,7 @@ export const IMPORT_PARSERS: ImportParser[] = [
 ]
 
 export function parserFor(exchange: string): ImportParser | undefined {
+  // своя выгрузка — не биржа: в списке бирж её нет, узнаём только по колонкам
+  if (exchange === OWN) return ownParser
   return IMPORT_PARSERS.find((p) => p.exchange === exchange)
 }

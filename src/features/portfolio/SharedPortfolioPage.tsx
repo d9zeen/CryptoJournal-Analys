@@ -61,7 +61,7 @@ export function SharedPortfolioPage() {
           <>
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="flex flex-col gap-1">
-                <h1 className="font-display text-xl font-semibold">{s.title}</h1>
+                <h1 className="text-xl font-semibold">{s.title}</h1>
                 <p className="text-sm text-muted">{amounts ? s.value : s.hidden}</p>
               </div>
               <div className="flex items-baseline gap-3">

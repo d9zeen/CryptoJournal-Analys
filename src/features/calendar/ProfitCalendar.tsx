@@ -441,7 +441,7 @@ function PairsCard({ data, fill }: { data: MonthPairs; fill: boolean }) {
         <h2 className="text-xs text-muted">{c.pairs}</h2>
         <div ref={listRef} data-pairs className="mt-2 flex flex-col gap-2.5 xl:min-h-0 xl:flex-1">
           {shown.map((p) => (
-            <div key={p.symbol} title={`${p.symbol}: ${plural(p.count, c.tradesN)}`} className="grid h-4 shrink-0 grid-cols-[88px_minmax(0,1fr)_auto] items-center gap-2 text-xs">
+            <div key={p.symbol} title={`${p.symbol}: ${plural(p.count, c.tradesN)}`} className="grid h-4 shrink-0 grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-2 text-xs">
               <CoinChip symbol={p.symbol} size="xs" />
               <Bar value={p.pnl} max={max} />
               <span className={`num w-20 text-right font-semibold ${p.pnl < 0 ? 'text-down' : ''}`}>{formatPnl(p.pnl)}</span>

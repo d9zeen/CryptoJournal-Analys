@@ -223,7 +223,7 @@ export function AdminPage() {
       ) : shown.length === 0 ? (
         <Card className="text-center text-muted">{a.empty}</Card>
       ) : desktop ? (
-        <div className="rise overflow-x-auto rounded-xl border border-border">
+        <div className="rise relative overflow-x-auto rounded-xl border border-border">
           <table className="w-full text-sm">
             <thead className="bg-surface text-left text-xs text-muted">
               <tr>

@@ -32,6 +32,7 @@ test.describe('страница не шире окна', () => {
 
   test('«Портфель» с длинной меткой источника', async ({ page, db }) => {
     db.usage = { plan: 'pro', trades_created: 0, trade_limit: null }
+    db.costs = [{ symbol: 'BTC', avg_price: 71000 }]
     db.coins = [{ id: 'bitcoin', symbol: 'BTC', name: 'Bitcoin', rank: 1, price: 100000, change_24h: 2, change_7d: 3, spark: [1, 2, 3], icon: null }]
     db.connections = [
       { id: 'c1', exchange: 'bybit', label: 'Очень длинная метка основного счёта на бирже', api_key: 'AbCdEf123456', last_sync_at: new Date().toISOString(), cursor_at: null, last_error: null, key_expires_at: null, created_at: '2026-11-01T10:00:00Z' },
@@ -46,6 +47,7 @@ test.describe('страница не шире окна', () => {
       await page.goto('portfolio')
       await expect(page.locator('[data-sources]')).toBeVisible()
       await fits(page, `Портфель ${width}`)
+      // скрытые подписи для дикторов остаются внутри прокрутки таблицы (аудит 23.12.2026: на 1024px страница ехала вбок)
       // «Добавить монету» — в окне
       const add = (await page.getByRole('button', { name: 'Добавить монету' }).boundingBox())!
       expect(add.x).toBeGreaterThanOrEqual(0)
@@ -116,6 +118,32 @@ test.describe('обрезки и наезды (аудит 04.12.2026, этап 2
       }
     }
   })
+
+  // аудит 23.12.2026: на 768px «Поддержка» лежала поверх «Войти», «Вопросы» — под EN | RU
+  for (const lang of ['ru', 'en'] as const) {
+    test.describe(lang, () => {
+      test.use({ lang })
+      test('главная: пункты шапки не заезжают друг на друга, «/ мес» не лежит на цене', async ({ page, db }) => {
+        await fakeSupabase(page, db, { signedIn: false })
+        for (const width of [440, 640, 768, 900, 1023, 1024, 1280]) {
+          await page.setViewportSize({ width, height: 900 })
+          await page.goto('')
+          await expect(page.locator('[data-price]').first()).toBeAttached()
+          const hits = await page.evaluate(() => {
+            const items = [...document.querySelectorAll('header a, header button')].filter((e) => e.getClientRects().length && !e.parentElement!.closest('a, button'))
+            const r = items.map((e) => ({ name: e.textContent!.trim(), b: e.getBoundingClientRect() }))
+            return r.flatMap((x, i) => r.slice(i + 1).filter((y) => Math.min(x.b.right, y.b.right) - Math.max(x.b.left, y.b.left) > 1 && Math.min(x.b.bottom, y.b.bottom) - Math.max(x.b.top, y.b.top) > 1).map((y) => `${x.name} / ${y.name}`))
+          })
+          expect(hits, `шапка ${width}`).toEqual([])
+          for (const price of await page.locator('[data-price]').all()) {
+            const [num, unit] = [(await price.locator('> *').first().boundingBox())!, (await price.locator('> *').last().boundingBox())!]
+            // рядом или строкой ниже (длинное «Бесплатно»), но не поверх
+            expect(unit.x >= num.x + num.width - 1 || unit.y >= num.y + num.height - 1, `цена ${width}`).toBe(true)
+          }
+        }
+      })
+    })
+  }
 
   test('нижнее меню на 390px: у открытого пункта подпись целиком; у меню есть название', async ({ page, db }) => {
     await fakeSupabase(page, db)

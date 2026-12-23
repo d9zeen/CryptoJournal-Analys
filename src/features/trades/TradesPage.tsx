@@ -305,7 +305,7 @@ export function TradesPage() {
 
           {/* Таблица на десктопе, карточки на телефоне — рисуем только одно из двух */}
           {desktop ? (
-            <div className="rise overflow-x-auto rounded-xl border border-border">
+            <div className="rise relative overflow-x-auto rounded-xl border border-border">
               <table className="w-full text-sm">
                 <thead className="bg-surface text-left text-muted">
                   <tr>
@@ -584,7 +584,7 @@ function ShotsBadge({ trade }: { trade: TradeWithTags }) {
 
 function OpenBadge() {
   const t = useT()
-  return <span className="rounded bg-warning/15 px-1.5 py-0.5 text-xs text-warning">{t.trades.open}</span>
+  return <span className="rounded bg-warning/10 px-1.5 py-0.5 text-xs text-warning">{t.trades.open}</span>
 }
 
 /** Строка таблицы раздвигает список: содержимое ячеек растёт по высоте (grid-rows 0fr → 1fr) — у <tr> так нельзя */

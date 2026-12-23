@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { niceAxis, niceStep } from './axis'
+import { fitAxis, niceAxis, niceStep } from './axis'
 
 describe('niceStep', () => {
   it('круглые шаги', () => {
@@ -43,4 +43,16 @@ describe('niceAxis', () => {
       for (const t of a.ticks) expect(Number.isNaN(t)).toBe(false)
     }
   })
+})
+
+describe('fitAxis', () => {
+  it('стоимость и цена ниже нуля не бывают — ось тоже (аудит 23.12.2026: у портфеля было «−10 тыс. $»)', () => {
+    const a = fitAxis([0, 0, 27860])
+    expect(a.lo).toBe(0)
+    expect(a.ticks[0]).toBe(0)
+    expect(a.hi).toBeGreaterThan(27860)
+    expect(fitAxis([0, 0]).lo).toBe(0)
+    expect(fitAxis([3, 4]).lo).toBeGreaterThan(0)
+  })
+  it('есть минус (портфель в % к началу) — ось ниже нуля', () => expect(fitAxis([-5, 10]).lo).toBeLessThan(-5))
 })

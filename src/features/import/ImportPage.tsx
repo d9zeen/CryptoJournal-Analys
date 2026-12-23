@@ -21,9 +21,10 @@ import { planImport, prepareImport, type RowStatus } from '@/lib/import/plan'
 import type { ColumnMapping } from '@/lib/import/mapping'
 import type { MarketChoice, RowWarning } from '@/lib/import/types'
 import { parseCsv, type CsvTable } from '@/lib/import/csv'
+import { OWN } from '@/lib/import/own'
 import { detectExchange, exchangeFromColumns } from '@/lib/import/detect'
 import { stableHash } from '@/lib/import/values'
-import { fetchExistingIds, fetchTwinIds, useDeleteImport, useImports, useRunImport, type RunImportResult } from './api'
+import { fetchKnownIds, useDeleteImport, useImports, useRunImport, type RunImportResult } from './api'
 import { ConnectionsCard } from '@/features/connections/ConnectionsCard'
 import { finishActivity, progressActivity, startActivity } from '@/lib/activity'
 import type { ImportedTrade } from '@/lib/import/types'
@@ -97,12 +98,7 @@ export function ImportPage() {
     queryKey: ['importCheck', user?.id, exchange, stableHash(ids.join(','))],
     enabled: ids.length > 0,
     // уже есть с тем же номером + та же сделка с другим номером (раньше пришла по API или другим файлом)
-    queryFn: async () => {
-      const found = await fetchExistingIds(exchange, ids)
-      const fresh = (prepared?.rows ?? []).flatMap((r) => (r.trade && !found.has(r.trade.external_id) ? [r.trade] : []))
-      for (const id of await fetchTwinIds(exchange, fresh)) found.add(id)
-      return found
-    },
+    queryFn: () => fetchKnownIds((prepared?.rows ?? []).flatMap((r) => (r.trade ? [r.trade] : []))),
   })
 
   // по файлу точно не понять, где день, а где месяц, — показываем выбор с примером из файла
@@ -154,7 +150,9 @@ export function ImportPage() {
       const { readTableFile } = await import('@/lib/import/xlsx')
       const source = await readTableFile(f)
       const table = typeof source === 'string' ? parseCsv(source) : source
-      setExchangeChoice(preset ? exchangeFromColumns(table.headers) ?? preset : '')
+      const byColumns = exchangeFromColumns(table.headers)
+      // своя выгрузка — не биржа из списка: оставляем «определить само»
+      setExchangeChoice(preset && byColumns !== OWN ? byColumns ?? preset : '')
       setFile({ name: f.name, table })
       setShowMapping(false)
     } catch {
@@ -394,7 +392,7 @@ export function ImportPage() {
 
               {run.isPending && progress && <ImportProgress {...progress} />}
 
-              <p className="text-xs text-muted">{prepared.mode === 'fills' ? fmt(t.import.formatFills, { rows: prepared.table.rows.length }) : t.import.formatPositions}</p>
+              <p className="text-xs text-muted">{exchange === OWN ? t.import.formatOwn : prepared.mode === 'fills' ? fmt(t.import.formatFills, { rows: prepared.table.rows.length }) : t.import.formatPositions}</p>
               {prepared.sideFallback && <p className="text-xs text-warning">{t.import.sideFallback[prepared.sideFallback]}</p>}
               {plan.counts.overLimit > 0 && remaining !== null && <p className="text-sm text-warning">{fmt(t.import.overLimitNote, { n: remaining })}</p>}
               {warnings.has('noEntryTime') && <p className="text-xs text-muted">{t.import.warnings.noEntryTime}</p>}
@@ -403,7 +401,7 @@ export function ImportPage() {
               {warnings.has('feeNotUsd') && <p className="text-xs text-warning">{fmt(t.import.warnings.feeNotUsd, { n: warnings.get('feeNotUsd')! })}</p>}
               {warnings.has('sideGuessed') && <p className="text-xs text-warning">{fmt(t.import.warnings.sideGuessed, { n: warnings.get('sideGuessed')! })}</p>}
 
-              <div className="-mx-4 overflow-x-auto">
+              <div className="relative -mx-4 overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="text-left text-xs text-muted">
                     <tr>
@@ -503,7 +501,7 @@ const badgeStyles: Record<RowStatus, string> = {
   new: 'bg-profit/15 text-profit',
   duplicate: 'bg-surface-2 text-muted',
   error: 'bg-loss/15 text-loss',
-  overLimit: 'bg-warning/15 text-warning',
+  overLimit: 'bg-warning/10 text-warning',
 }
 
 /** Полоса прогресса записи в базу: «312 из 1 040 сделок»; анимируется только scaleX */

@@ -24,7 +24,16 @@ export type ImportedTrade = {
   external_id: string
   /** название рынка (Polymarket) */
   title?: string
+  // только из своей выгрузки (own.ts): то, что человек дописал к сделке сам
+  stop_loss?: number | null
+  take_profit?: number | null
+  r_multiple?: number | null
+  note?: string | null
+  /** названия тегов: в базу идут не они, а id из списков пользователя (features/import/api.ts) */
+  names?: TradeNames
 }
+
+export type TradeNames = { setup: string | null; emotion: string | null; mistakes: string[]; groupTags: string[] }
 
 /** Почему строку (или позицию) нельзя импортировать */
 export type RowError =
