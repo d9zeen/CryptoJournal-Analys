@@ -94,6 +94,7 @@ export function SupportMenu({ variant, align = 'right', className = '' }: { vari
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={id}
+        aria-describedby={unseen ? `${id}-new` : undefined}
         onClick={() => {
           if (!open) setView(member && draft.trim() ? 'report' : 'menu')
           setOpen(!open)
@@ -108,14 +109,15 @@ export function SupportMenu({ variant, align = 'right', className = '' }: { vari
       >
         <span className="relative">
           {s.title}
-          {unseen && (
-            <>
-              <span data-whats-new-dot className="absolute -top-0.5 -right-2 size-1.5 rounded-full bg-primary" aria-hidden />
-              <span className="sr-only"> · {t.whatsNew.unseen}</span>
-            </>
-          )}
+          {unseen && <span data-whats-new-dot className="absolute -top-0.5 -right-2 size-1.5 rounded-full bg-primary" aria-hidden />}
         </span>
       </button>
+      {/* «есть новое» — описанием кнопки, а не её текстом: надпись остаётся «Поддержка» */}
+      {unseen && (
+        <span id={`${id}-new`} hidden>
+          {t.whatsNew.unseen}
+        </span>
+      )}
 
       {open && (
         <div
