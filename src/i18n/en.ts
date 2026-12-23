@@ -1646,6 +1646,27 @@ export const en: Dict = {
     },
     footer: '© 2026 CryptoHex',
   },
+  whatsNew: {
+    link: "What's new",
+    title: "What's new",
+    intro: 'Notable changes to the site, newest first.',
+    menuSub: 'latest — {date}',
+    unseen: 'something new',
+    items: {
+      yearRecap: { title: 'Year in review', text: 'From December 31, Statistics shows your year: the result, a comparison with last year, the curve and a bar for every month.' },
+      customTheme: { title: 'Your own theme', text: 'In Settings → Appearance you can build your own theme: buttons, charts, background and logo colors, separately for light and dark.' },
+      report: { title: 'Report a problem', text: 'Describe a problem right on the site from the Support window — the page and browser are added for you, and the reply and status show up there too.' },
+      eye: { title: 'New logo', text: 'A wide, living eye: it follows your cursor, blinks and falls asleep when the mouse stays still.' },
+      planCredit: { title: 'Credit when switching plans', text: 'Move from Pro to Pro Plus or back — paid days are not lost, they turn into days of the new plan.' },
+      shades: { title: 'Cobalt, ink, amber', text: 'Three new theme shades that change the background, buttons, links and the eye logo.' },
+      bybitEntry: { title: 'Bybit: entry time', text: 'Trades that arrive from Bybit by API key now have an entry time, so you can see how long you were in a trade.' },
+      lighter: { title: 'Lighter', text: 'Lighter trades arrive on their own — a wallet address is enough, no key needed.' },
+      monthRecap: { title: 'Month in review', text: 'Statistics now has a monthly recap: what worked, where you lost and your most expensive mistake.' },
+      periods: { title: '3, 6 and 12-month plans', text: 'The longer the term, the cheaper it gets: 12% off for a year.' },
+      trading212: { title: 'Trading 212 by file', text: 'Upload a Trading 212 export — stock and CFD trades land in your journal, with amounts converted to dollars.' },
+      cryptoPay: { title: 'Pay with crypto', text: 'Pay for a plan in USDT or USDC — the subscription turns on by itself once the transfer is confirmed.' },
+    },
+  },
   legal: {
     agree: 'By paying, you accept the {terms} and the {refund}.',
     terms: {

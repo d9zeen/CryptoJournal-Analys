@@ -27,6 +27,7 @@ export function pageTitle(pathname: string, t: Dict): string {
     '/privacy': t.privacy.title,
     '/terms': t.legal.terms.title,
     '/refund': t.legal.refund.title,
+    '/whats-new': t.whatsNew.title,
     '/demo': t.nav.dashboard,
   }
   if (fixed[p]) return page(fixed[p])
