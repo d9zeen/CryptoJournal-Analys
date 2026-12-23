@@ -4,7 +4,7 @@
  * Строки-вывода «Лучше всего работает… Дороже всего обходится…» нет (владелец 19.12.2026).
  * Тот же период и те же расчёты, что на дашборде.
  * Вкладки рынка — те же, что в «Сделках» (владелец 12.12.2026: «такую же плашку — фьючи, опционы, спот и все»), с 19.12.2026 — в шапке,
- * в одну строку слева от периода (тем же видом, MarketTabs header); уже 1280px — строкой под заголовком.
+ * простой строкой под заголовком (MarketTabs header), период — справа отдельно.
  * ?market=futures|option|spot|prediction, весь «Разбор» считается только по сделкам этого рынка; число — закрытые сделки за период.
  * Свои группы тегов (0041) — вкладками после черты (?tab=g:<id>): строка на тег группы + «Не отмечено»; группа без тегов не показывается.
  */
@@ -207,14 +207,21 @@ export function AnalysisPage() {
   return (
     // блоки стоят свободно (владелец 23.12.2026: «слишком друг на друге», «между ними пробел больше»): от 640px 40px, на телефоне плотнее
     <div className="flex flex-col gap-5 sm:gap-10">
-      {/* шапка: от 1280px заголовок слева, справа в одну строку рынок и период; уже — они строкой под заголовком (переносятся, без прокрутки страницы) */}
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+      {/* шапка: слева заголовок и под ним рынок простой строкой, справа — только период (владелец 23.12.2026: плашка рынка рядом с периодом не нравится) */}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-10">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold">{t.analysis.title}</h1>
-          <p className="mt-1 text-sm text-muted">{t.analysis.hint}</p>
+          {/* высота строки постоянная: пока сделки грузятся, страница не прыгает */}
+          <div className="mt-2 min-h-8">
+            {!isLoading &&
+              (closedCount > 0 || market ? (
+                <MarketTabs header value={market} counts={marketCounts} total={closedCount} onChange={setMarket} />
+              ) : (
+                <p className="text-sm text-muted">{t.analysis.hint}</p>
+              ))}
+          </div>
         </div>
-        <div data-analysis-controls className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-x-6 xl:shrink-0 xl:flex-nowrap 2xl:gap-x-10">
-          {!isLoading && (closedCount > 0 || market) && <MarketTabs header value={market} counts={marketCounts} total={closedCount} onChange={setMarket} />}
+        <div data-analysis-controls className="flex min-w-0 lg:shrink-0">
           <PeriodFilter preset={preset} custom={custom} onPreset={setPreset} onCustom={setCustom} />
         </div>
       </div>

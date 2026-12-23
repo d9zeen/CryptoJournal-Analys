@@ -1253,23 +1253,16 @@ test.describe('«Сделки»: быстрые фильтры, сортиров
     ]
     await fakeSupabase(page, db)
     await page.goto('analysis?tab=pairs')
-    // вкладки рынка — в шапке, в одной строке с периодом, слева от него; «Спот 0» скрыт
-    const controls = page.locator('[data-analysis-controls]')
-    const tabs = controls.locator('[data-market-tabs]')
+    // рынок — строкой под заголовком, период — отдельно (от 1024px справа, уже — ниже); «Спот 0» скрыт
+    const tabs = page.locator('[data-market-tabs]')
     await expect(tabs.getByRole('tab')).toHaveText(['Все3', 'Фьючерсы2', 'Опционы1'])
-    const period = controls.getByRole('radiogroup', { name: 'Период' })
+    const period = page.locator('[data-analysis-controls]').getByRole('radiogroup', { name: 'Период' })
     const [tb, pb, hb] = [await tabs.boundingBox(), await period.boundingBox(), await page.getByRole('heading', { level: 1 }).boundingBox()]
-    if (page.viewportSize()!.width >= 1280) {
-      // от 1280px — справа от заголовка, одна строка, одна высота
-      expect(Math.abs(tb!.y - pb!.y)).toBeLessThanOrEqual(1)
-      expect(Math.abs(tb!.height - pb!.height)).toBeLessThanOrEqual(1)
-      expect(tb!.x + tb!.width).toBeLessThan(pb!.x)
-      expect(tb!.x).toBeGreaterThan(hb!.x + hb!.width)
-    } else {
-      // уже — под заголовком, страница вбок не листается
-      expect(tb!.y).toBeGreaterThan(hb!.y + hb!.height)
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-    }
+    expect(tb!.y).toBeGreaterThanOrEqual(hb!.y + hb!.height)
+    expect(Math.abs(tb!.x - hb!.x)).toBeLessThanOrEqual(1)
+    if (page.viewportSize()!.width >= 1024) expect(pb!.x).toBeGreaterThan(tb!.x + tb!.width)
+    else expect(pb!.y).toBeGreaterThanOrEqual(tb!.y + tb!.height)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await expect(page.locator('[data-row]')).toHaveCount(3)
     await tabs.getByRole('tab', { name: /Опционы/ }).click()
     await expect(page).toHaveURL(/market=option/)
