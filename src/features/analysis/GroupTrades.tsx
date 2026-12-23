@@ -174,7 +174,8 @@ export function GroupTrades({ name, trades, onReset, canPick = true }: Props) {
                 {/* строка 1: пара и PnL; строка 2: Long / Short и дата */}
                 <div className="flex items-baseline justify-between gap-1.5 px-1 text-sm">
                   <span className="min-w-0 truncate font-medium" title={tr.title ?? tr.symbol}>
-                    <CoinChip symbol={tr.symbol} title={tr.title} />
+                    {/* вопрос Polymarket — одной строкой с «…» (плашка пишет его в две и обрезалась на полуслове) */}
+                    {tr.title ?? <CoinChip symbol={tr.symbol} />}
                   </span>
                   <span className={`num shrink-0 font-semibold ${tradePnlClass(tr)}`}>{formatPnl(pnl)}</span>
                 </div>

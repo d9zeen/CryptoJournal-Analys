@@ -97,11 +97,14 @@ const offsetMemo = new Map<string, number>()
 export function zonedMidnight(day: string, timeZone: string): Date {
   const [y, m, d] = day.split('-').map(Number)
   const guess = Date.UTC(y, m - 1, d)
-  const first = offsetMs(guess, timeZone)
-  let t = guess - first
-  const second = offsetMs(t, timeZone)
-  if (second !== first) t = guess - second // переход на летнее / зимнее время в эти сутки
-  return new Date(t)
+  const first = guess - offsetMs(guess, timeZone)
+  // переход на летнее / зимнее время рядом — у моментов по обе стороны разный сдвиг
+  const second = guess - offsetMs(first, timeZone)
+  if (second === first) return new Date(first)
+  // начало дня — самый ранний момент, когда на часах уже этот день: если часы переводят ровно в полночь (Чили, Куба, Каир),
+  // 00:00 в эти сутки не бывает — день начинается в 01:00 (аудит 23.12.2026: раньше граница попадала во вчера)
+  const starts = [first, second].filter((t) => t + offsetMs(t, timeZone) >= guess).sort((a, b) => a - b)
+  return new Date(starts[0] ?? first)
 }
 
 /** 'YYYY-MM-DD' + n дней (календарная арифметика, без часовых поясов) */

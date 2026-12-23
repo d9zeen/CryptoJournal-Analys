@@ -25,7 +25,7 @@ export function RuleBadge({ trade, full = false }: { trade: Pick<Trade, 'pnl' | 
     )
   }
   return (
-    <span data-rule-break title={all} className="mt-0.5 mr-1.5 inline-block rounded bg-warning/15 px-1.5 py-0.5 font-sans text-xs font-medium whitespace-nowrap text-warning">
+    <span data-rule-break title={all} className="mt-0.5 mr-1.5 inline-block rounded bg-warning/10 px-1.5 py-0.5 font-sans text-xs font-medium whitespace-nowrap text-warning">
       <span aria-hidden>{breaks.map((b, i) => (i ? r[b].toLowerCase() : r[b])).join(', ')}</span>
       <span className="sr-only">{all}</span>
     </span>

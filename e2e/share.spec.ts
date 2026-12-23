@@ -56,6 +56,7 @@ test('поделиться: ссылка создаётся, по ней без 
   await expect.poll(() => db.share).toBeNull()
   await guest.reload()
   await expect(guest.locator('[data-shared-missing]')).toBeVisible()
+  await expect(guest.locator('[data-shared-missing]').getByRole('link', { name: 'На главную' })).toBeVisible() // не тупик
   await guest.close()
 })
 

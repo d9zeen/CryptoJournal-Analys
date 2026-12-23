@@ -164,7 +164,7 @@ export function PortfolioPage() {
   if (!holdings || !coinsQuery.data || (!list.length && noConns))
     return (
       <div className="mx-auto flex w-full max-w-[2200px] flex-col gap-4">
-        <h1 className="font-display text-xl font-semibold">{p.title}</h1>
+        <h1 className="text-xl font-semibold">{p.title}</h1>
         <LoadError queries={[holdingsQuery, coinsQuery, connsQuery]} />
       </div>
     )
@@ -184,7 +184,7 @@ export function PortfolioPage() {
       {/* шапка: заголовок, когда обновлено, источники, «Обновить» и «Добавить монету» */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="font-display text-xl font-semibold">{p.title}</h1>
+          <h1 className="text-xl font-semibold">{p.title}</h1>
           <p className="text-sm text-muted">
             {refreshing ? <Shimmer>{p.refreshing}</Shimmer> : ago === null ? (conns.length ? p.never : p.manual) : ago < 60_000 ? p.updatedNow : fmt(p.updated, { ago: formatDuration(ago) })}
             {/* портфель — только спот (владелец 18.11.2026): фьючерсные счета и USDT единого счёта под фьючерсы не считаются */}
@@ -326,7 +326,7 @@ function ValueCard({
           <Stat label={k.pnl} value={totals.withCost ? formatPnl(totals.pnl) : '—'} tone={totals.withCost ? pnlClass(totals.pnl) : 'text-muted'}>
             {totals.withCost ? (
               <>
-                {totals.pnlPct !== null && <span className={`num ${pnlClass(totals.pnlPct)}`}>{signedPct(totals.pnlPct)} · </span>}
+                {totals.pnlPct !== null && <span className={`num ${pnlClass(totals.pnlPct)}`}>{signedPct(totals.pnlPct)}</span>}{' '}
                 <span className="whitespace-nowrap">{fmt(k.investedShort, { v: formatUsd(totals.invested) })}</span>
                 {totals.withCost < totals.costable && <span className="block">{fmt(k.pnlHint, { n: totals.withCost, total: totals.costable })}</span>}
               </>
@@ -1154,7 +1154,7 @@ function CoinTable({ rows, conns, costs }: { rows: PortfolioRow[]; conns: Connec
   const shown = sort ? sortCoinRows(rows, sort) : rows
   // компьютер: строки в одну линию (~44px вместо 67), «Вложено» — в подсказке у прибыли, «Где» — логотип у тикера, доля — полоской
   return (
-    <div className="mt-2 overflow-x-auto">
+    <div className="relative mt-2 overflow-x-auto">
       <table data-portfolio-table className="w-full min-w-[900px] border-collapse text-sm">
         <thead>
           <tr className="border-b border-border">
@@ -1346,7 +1346,7 @@ function EmptyState({ basic, onAdd }: { basic: boolean; onAdd: () => void }) {
   const e = t.portfolio.empty
   return (
     <section data-portfolio-empty className="rise flex flex-col items-start gap-4 rounded-lg border border-border bg-surface p-6 sm:p-8">
-      <h1 className="font-display text-xl font-semibold">{e.title}</h1>
+      <h1 className="text-xl font-semibold">{e.title}</h1>
       <p className="max-w-2xl text-sm text-muted">{e.text}</p>
       <div className="flex flex-wrap gap-2">
         <Link to="/import" className="inline-flex items-center rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary hover:bg-primary-hover">

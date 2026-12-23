@@ -91,8 +91,8 @@ export function LandingPage() {
               <Logo />
             </span>
           </Link>
-          {/* пункты — в одну строку (аудит 04.12.2026: на 768–832px «Как это работает» переносился); на планшете промежутки уже */}
-          <nav className="hidden min-w-0 items-center gap-4 text-sm whitespace-nowrap text-muted md:flex lg:gap-6">
+          {/* пункты — в одну строку (аудит 04.12.2026: на 768–832px «Как это работает» переносился); с 1024px — в шапке, уже — второй строкой: на 768px «Поддержка» и «Вопросы» заезжали под «Войти» и EN | RU (аудит 23.12.2026) */}
+          <nav className="hidden min-w-0 items-center gap-4 text-sm whitespace-nowrap text-muted lg:flex lg:gap-6">
             <a href="#features" className="hover:text-text">
               {l.nav.features}
             </a>
@@ -136,8 +136,8 @@ export function LandingPage() {
             )}
           </div>
         </div>
-        {/* телефон и узкое окно (до 768px): пункты меню — второй строкой, иначе «Поддержки» не видно (владелец 12.12.2026); без прокрутки вбок — окошко поддержки не обрезается */}
-        <nav data-mobile-nav className={`${wrap} flex h-10 items-center justify-between gap-2 border-t border-border text-[0.75rem] whitespace-nowrap text-muted min-[400px]:gap-3 min-[400px]:text-sm md:hidden`}>
+        {/* телефон, планшет и узкое окно (до 1024px): пункты меню — второй строкой, иначе «Поддержки» не видно (владелец 12.12.2026); без прокрутки вбок — окошко поддержки не обрезается */}
+        <nav data-mobile-nav className={`${wrap} flex h-10 items-center justify-between gap-2 border-t border-border text-[0.75rem] whitespace-nowrap text-muted min-[400px]:gap-3 min-[400px]:text-sm sm:justify-start sm:gap-6 lg:hidden`}>
           <a href="#features" className="hover:text-text">
             {l.nav.features}
           </a>
@@ -264,7 +264,7 @@ export function LandingPage() {
         </section>
 
         {/* чеки за ошибки (22.12.2026, вместо «Пути одной сделки»); сюда ведёт «Как это работает» */}
-        <section id="features" className="scroll-mt-24 border-b border-border md:scroll-mt-14">
+        <section id="features" className="scroll-mt-24 border-b border-border lg:scroll-mt-14">
           <div className={`${wrap} ${section}`}>
             <MistakeReceipts trades={demo.trades} featuredId={demo.featuredId} />
           </div>
@@ -272,7 +272,7 @@ export function LandingPage() {
 
         {/* как выглядит дневник изнутри: вкладки над одним окном с живым примером (вариант А, 19.11.2026; живой — 01.12.2026) */}
         {/* блок целиком — на один экран: отступы чуть меньше обычных, высота окна — по экрану (DiaryTabs) */}
-        <section id="inside" className={`${wrap} scroll-mt-28 md:scroll-mt-20 py-11 sm:py-12`}>
+        <section id="inside" className={`${wrap} scroll-mt-28 lg:scroll-mt-20 py-11 sm:py-12`}>
           <Reveal as="h2" className="mb-5 text-center text-3xl font-bold tracking-tight sm:text-4xl">
             {l.inside.title}
           </Reveal>
@@ -282,7 +282,7 @@ export function LandingPage() {
         </section>
 
         {/* тарифы */}
-        <section id="pricing" className={`${wrap} scroll-mt-28 md:scroll-mt-20 ${section}`}>
+        <section id="pricing" className={`${wrap} scroll-mt-28 lg:scroll-mt-20 ${section}`}>
           {/* как в образце (Prism UI «Pricing»): заголовок и описание по центру */}
           <Reveal className="mb-8 text-center sm:mb-10">
             <h2 className="text-4xl font-bold tracking-tight sm:text-5xl">{l.pricingTitle}</h2>
@@ -292,7 +292,7 @@ export function LandingPage() {
         </section>
 
         {/* вопросы */}
-        <section id="faq" className={`scroll-mt-28 md:scroll-mt-20 border-t border-border ${section}`}>
+        <section id="faq" className={`scroll-mt-28 lg:scroll-mt-20 border-t border-border ${section}`}>
           <div className={`${wrap} grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]`}>
             <Reveal as="h2" className="text-3xl font-bold tracking-tight sm:text-4xl">
               {l.faq.title}

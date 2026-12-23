@@ -17,5 +17,6 @@ export const EXCHANGES = [
 export const WALLET_NAMES: Record<string, string> = { evm: 'EVM', solana: 'Solana' }
 
 export function exchangeName(id: string, otherLabel: string): string {
+  if (id === 'cryptohex') return 'CryptoHex' // своя выгрузка, загруженная обратно (lib/import/own.ts)
   return EXCHANGES.find((e) => e.id === id)?.name ?? WALLET_NAMES[id] ?? (id === 'other' ? otherLabel : id)
 }

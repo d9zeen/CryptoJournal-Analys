@@ -169,7 +169,7 @@ function Card({
               длинное слово («Бесплатно») — мельче и по ширине карточки (container query), чтобы строка не переносилась и не вылезала */}
           <div data-price className="mt-6 flex h-14 flex-wrap content-center items-center justify-center gap-x-2 whitespace-nowrap">
             {paid ? (
-              <RollNumber className="num text-5xl leading-none font-bold tracking-tight" text={formatPlanPrice(periodMonthly(plan, months))} token={months} />
+              <RollNumber className="num text-4xl leading-none font-bold tracking-tight @[15rem]:text-5xl" text={formatPlanPrice(periodMonthly(plan, months))} token={months} />
             ) : (
               <span
                 className={`leading-none font-bold tracking-tight ${p.free.length > 6 ? 'text-2xl @[17rem]:text-3xl @[20rem]:text-4xl' : 'text-4xl @[16rem]:text-5xl'}`}
@@ -237,20 +237,22 @@ function AppAction({ plan, months, active, app }: { plan: PlanInfo; months: Mont
   const p = useT().plans
   const mine = app.current === plan.id
   const term = mine ? app.term : null
-  const note = mine
+  const still = plan.price === 0 || (mine && !term)
+  // «Ваш тариф» уже стоит на месте кнопки — вторая такая же строка над ней не нужна (аудит 23.12.2026)
+  const note = mine && !still
     ? [p.current, term?.kind === 'trial' ? `${p.trial} · ${plural(term.daysLeft, p.daysN)}` : term ? fmt(p.until, { date: formatDateShort(term.until) }) : null]
         .filter(Boolean)
         .join(' · ')
     : '\u00a0'
-  const still = plan.price === 0 || (mine && !term)
   return (
     <>
-      <p data-current={mine || undefined} className="mb-2 h-5 text-sm font-medium whitespace-nowrap text-primary">
+      <p data-current={(mine && !still) || undefined} className="mb-2 h-5 text-sm font-medium whitespace-nowrap text-primary">
         {note}
       </p>
       {still ? (
         <span
           aria-disabled
+          data-current={mine || undefined}
           className="inline-flex w-full items-center justify-center rounded-lg border border-dashed border-border px-4 py-2.5 text-lg font-semibold tracking-tight text-muted"
         >
           {mine ? p.current : p.cards.freeAlways}

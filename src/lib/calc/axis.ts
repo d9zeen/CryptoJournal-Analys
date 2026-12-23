@@ -36,6 +36,7 @@ export function fitAxis(values: number[]): Axis {
   const finite = values.filter(Number.isFinite)
   let lo = finite.length ? Math.min(...finite) : 0
   let hi = finite.length ? Math.max(...finite) : 1
+  const plus = lo >= 0
   if (hi === lo) {
     const d = Math.abs(hi) * 0.05 || 1
     lo -= d
@@ -43,7 +44,8 @@ export function fitAxis(values: number[]): Axis {
   }
   const pad = (hi - lo) * 0.12
   const step = niceStep((hi - lo + 2 * pad) / 4)
-  const a = Math.floor((lo - pad) / step) * step
+  // всё не ниже нуля (стоимость портфеля, цена) — и ось не ниже нуля: «−10 тыс. $» у портфеля не бывает
+  const a = plus ? Math.max(0, Math.floor((lo - pad) / step) * step) : Math.floor((lo - pad) / step) * step
   const b = Math.ceil((hi + pad) / step) * step
   const ticks: number[] = []
   for (let x = a; x <= b + step / 2; x += step) ticks.push(Math.round(x * 1e8) / 1e8)

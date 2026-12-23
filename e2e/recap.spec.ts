@@ -133,6 +133,101 @@ test.describe('заставка «Кривая месяца»', () => {
   })
 })
 
+/** «Итоги года» (владелец 23.12.2026): 31 декабря открываются сами, кривая, 12 месяцев, сколько сделок, самая дорогая ошибка */
+const yearTrades = () => [
+  makeTrade(0, { entry_at: at('2025-08-10'), exit_at: at('2025-08-10'), pnl: 100 }),
+  makeTrade(1, { entry_at: at('2026-02-10'), exit_at: at('2026-02-10'), pnl: 500, symbol: 'SOLUSDT' }),
+  makeTrade(2, { entry_at: at('2026-05-04'), exit_at: at('2026-05-04'), pnl: -200, symbol: 'SOLUSDT', trade_mistakes: [{ tag_id: 's2' }] }),
+  makeTrade(3, { entry_at: at('2026-09-05'), exit_at: at('2026-09-05'), pnl: 60, symbol: 'ETHUSDT' }),
+  ...novTrades().slice(0, 3).map((t, i) => ({ ...t, id: `y${i}` })),
+]
+
+test.describe('итоги года на компьютере', () => {
+  test.skip(({ isMobile }) => isMobile, 'на телефоне итогов нет')
+
+  test('31 декабря открываются сами один раз; месяц — нажатием на столбик, «Год» — обратно', async ({ page, db }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date('2026-12-31T10:00:00Z'))
+    db.usage.plan = 'pro'
+    db.listNames = ['Пробой уровня', 'Ранний вход']
+    db.trades = yearTrades()
+    db.recapAuto = true
+    await fakeSupabase(page, db)
+    await page.goto('dashboard')
+    const dialog = page.locator('dialog[data-recap]')
+    await expect(dialog.getByRole('heading', { name: 'Итоги года 2026' })).toBeVisible()
+    // 500 − 200 + 60 + 300 − 120 − 30
+    await expect(dialog.locator('[data-recap-total]')).toHaveText(/\+510,00\s\$/)
+    await expect(dialog).toContainText(/\+410,00\s\$ к 2025 году/)
+    await expect(dialog).toContainText('3 из 4')
+    await expect(dialog.locator('[data-recap-line]').filter({ hasText: 'Самая дорогая ошибка' })).toContainText(/Ранний вход · 3 сделки · −350,00\s\$/)
+    await expect(dialog.locator('[data-recap-line]').filter({ hasText: 'Лучший месяц' })).toContainText(/Февраль · \+500,00\s\$/)
+    // с февраля (первая сделка) по декабрь
+    await expect(dialog.locator('[data-year-month]')).toHaveCount(11)
+    await dialog.locator('[data-year-month="2026-05"]').hover()
+    await expect(dialog.locator('[data-year-card]')).toContainText(/Май\s*−200,00\s\$/)
+    await expect(dialog.locator('[data-year-month="2026-03"]')).toBeDisabled()
+    await dialog.locator('[data-year-month="2026-11"]').click()
+    await expect(dialog.getByRole('heading', { name: 'Итоги ноября 2026' })).toBeVisible()
+    await dialog.getByRole('radio', { name: 'Год' }).click()
+    await expect(dialog.getByRole('heading', { name: 'Итоги года 2026' })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Предыдущий год' }).click()
+    await expect(dialog.locator('[data-recap-total]')).toHaveText(/\+100,00\s\$/)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await page.reload()
+    await expect(page.locator('[data-year-button]')).toContainText(/Итоги 2026\s*\+510,00\s\$/)
+    await page.waitForTimeout(500)
+    await expect(dialog).toBeHidden()
+  })
+
+  test('январь: сначала год, следом месяц сам не лезет; в другое время кнопки года нет', async ({ page, db }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date('2027-01-03T10:00:00Z'))
+    db.usage.plan = 'pro'
+    db.trades = [...yearTrades(), makeTrade(9, { entry_at: at('2026-12-10'), exit_at: at('2026-12-10'), pnl: 40 })]
+    db.recapAuto = true
+    await fakeSupabase(page, db)
+    await page.goto('dashboard')
+    const dialog = page.locator('dialog[data-recap]')
+    await expect(dialog.getByRole('heading', { name: 'Итоги года 2026' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(500)
+    await expect(dialog).toBeHidden()
+    // следующий заход — итоги декабря
+    await page.reload()
+    await expect(dialog.getByRole('heading', { name: 'Итоги декабря 2026' })).toBeVisible()
+    await page.clock.setFixedTime(new Date('2027-02-15T10:00:00Z'))
+    await page.reload()
+    await expect(page.locator('[data-recap-button]')).toBeVisible()
+    await expect(page.locator('[data-year-button]')).toHaveCount(0)
+  })
+
+  test('заставка года: доигрывает до итога и открывает окно; сделок за год нет — без неё', async ({ page, db }) => {
+    await page.clock.setFixedTime(new Date('2026-12-12T10:00:00Z'))
+    db.usage.plan = 'pro'
+    db.listNames = ['Пробой уровня', 'Ранний вход']
+    db.trades = yearTrades()
+    await fakeSupabase(page, db)
+    await page.goto('dashboard')
+    await page.locator('[data-recap-button]').click()
+    await page.keyboard.press('Escape')
+    const dialog = page.locator('dialog[data-recap]')
+    await dialog.getByRole('radio', { name: 'Год' }).click()
+    const intro = page.locator('[data-year-intro]')
+    await expect(intro.getByRole('heading', { name: 'Итоги года 2026' })).toBeVisible()
+    await expect(intro.locator('[data-year-intro-total]')).toHaveText(/\+510,00\s\$/, { timeout: 15_000 })
+    await expect(intro.locator('[data-year-kpi]').filter({ hasText: 'Сделок' })).toContainText('6')
+    await expect(intro.locator('[data-year-kpi]').filter({ hasText: 'Дороже всего обошлось' })).toContainText(/Ранний вход −350,00\s\$/)
+    await expect(dialog.locator('[data-year-curve]')).toBeVisible({ timeout: 15_000 })
+    await expect(intro).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Предыдущий год' }).click()
+    await dialog.getByRole('button', { name: 'Предыдущий год' }).click()
+    await expect(dialog.locator('[data-recap-empty]')).toBeVisible()
+    await expect(intro).toHaveCount(0)
+  })
+})
+
 test('на телефоне итогов нет', async ({ page, db, isMobile }) => {
   test.skip(!isMobile, 'только телефон')
   await page.clock.setFixedTime(new Date('2026-12-02T10:00:00Z'))

@@ -156,7 +156,7 @@ export function DiaryList({ trades, names, filters, onFilters, fromAnalysis, onO
             </span>
           </div>
           {desktop ? (
-            <div className="overflow-x-auto rounded-xl border border-border">
+            <div className="relative overflow-x-auto rounded-xl border border-border">
               <table className="w-full text-sm">
                 <thead className="bg-surface text-left text-muted">
                   <tr>
