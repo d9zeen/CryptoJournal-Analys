@@ -1253,15 +1253,18 @@ test.describe('«Сделки»: быстрые фильтры, сортиров
     ]
     await fakeSupabase(page, db)
     await page.goto('analysis?tab=pairs')
-    // рынок — строкой под заголовком, период — отдельно (от 1024px справа, уже — ниже); «Спот 0» скрыт
+    // под заголовком одна линия: слева рынок, справа период (от 1024px; уже — период может быть ниже); «Спот 0» скрыт
     const tabs = page.locator('[data-market-tabs]')
     await expect(tabs.getByRole('tab')).toHaveText(['Все3', 'Фьючерсы2', 'Опционы1'])
     const period = page.locator('[data-analysis-controls]').getByRole('radiogroup', { name: 'Период' })
     const [tb, pb, hb] = [await tabs.boundingBox(), await period.boundingBox(), await page.getByRole('heading', { level: 1 }).boundingBox()]
     expect(tb!.y).toBeGreaterThanOrEqual(hb!.y + hb!.height)
     expect(Math.abs(tb!.x - hb!.x)).toBeLessThanOrEqual(1)
-    if (page.viewportSize()!.width >= 1024) expect(pb!.x).toBeGreaterThan(tb!.x + tb!.width)
-    else expect(pb!.y).toBeGreaterThanOrEqual(tb!.y + tb!.height)
+    if (page.viewportSize()!.width >= 1024) {
+      expect(pb!.x).toBeGreaterThan(tb!.x + tb!.width)
+      expect(Math.abs(tb!.y - pb!.y)).toBeLessThanOrEqual(1)
+      expect(Math.abs(tb!.height - pb!.height)).toBeLessThanOrEqual(1)
+    } else expect(pb!.y).toBeGreaterThanOrEqual(tb!.y + tb!.height)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await expect(page.locator('[data-row]')).toHaveCount(3)
     await tabs.getByRole('tab', { name: /Опционы/ }).click()
