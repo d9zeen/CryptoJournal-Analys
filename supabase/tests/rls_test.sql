@@ -445,7 +445,9 @@ begin
     'select public.admin_set_admin(auth.uid(), true)',
     'select public.admin_list_payments()',
     'select public.admin_set_payment_settings(null, null, false)',
-    'select public.admin_attach_transfer(null, null)'
+    'select public.admin_attach_transfer(null, null)',
+    'select * from public.admin_list_reports()',
+    'select public.admin_set_report_status(gen_random_uuid(), ''solved'')'
   ] loop
     begin
       execute q;
@@ -460,7 +462,7 @@ insert into admins (user_id) values ('aaaaaaaa-0000-0000-0000-000000000001');
 set role authenticated;
 set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
 select pg_temp.check_admin_denied();
-select pg_temp.check(true, 'обычному пользователю закрыты все семь admin-функций');
+select pg_temp.check(true, 'обычному пользователю закрыты все девять admin-функций');
 select pg_temp.expect_error($$insert into admins (user_id) values ('bbbbbbbb-0000-0000-0000-000000000002')$$, 'permission denied');
 select pg_temp.check(true, 'добавить себя в админы из браузера нельзя');
 select pg_temp.check((select count(*) from admins) = 0, 'B не видит список админов');
@@ -531,7 +533,7 @@ insert into auth.mfa_factors (user_id, status) values ('aaaaaaaa-0000-0000-0000-
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
 select pg_temp.check_admin_denied();
-select pg_temp.check(true, 'до подтверждения 2FA закрыты все семь admin-функций');
+select pg_temp.check(true, 'до подтверждения 2FA закрыты все девять admin-функций');
 set request.jwt.claims = '{"aal":"aal2"}';
 select pg_temp.check(is_admin(), 'после кода 2FA — снова админ');
 reset request.jwt.claims;
@@ -1418,6 +1420,71 @@ delete from exchange_connections where user_id = 'aaaaaaaa-0000-0000-0000-000000
 insert into trades (user_id, exchange, symbol, side, entry_at, entry_price, size_usd, source, external_id)
 values ('aaaaaaaa-0000-0000-0000-000000000001', 'okx', 'ZUSDT', 'long', now(), 1, 10, 'api', 'okx:last');
 
+-- 0048: «Сообщить о проблеме» — запись, лимит, гость, 2FA, Телеграм, админка
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+reset request.jwt.claims;
+reset role;
+delete from net.calls;
+set role authenticated;
+select report_problem(E'  Календарь пустой\n ', '/calendar?day=2026-12-01', 'Chrome 142 · Windows · 1920×969') as a_report \gset
+select pg_temp.check((select text = 'Календарь пустой' and page = '/calendar?day=2026-12-01' and agent like 'Chrome 142%' and status = 'new' from problem_reports where id = :'a_report'), '0048: сообщение записано, пробелы по краям сняты');
+reset role;
+select pg_temp.check((select count(*) from net.calls) = 1
+  and (select url from net.calls) = 'https://proj.example.co/functions/v1/support-bot'
+  and (select body from net.calls) = jsonb_build_object('reportId', :'a_report')
+  and (select headers ->> 'x-sync-secret' from net.calls) = (select secret from vault.secrets where name = 'cj_sync_secret'), '0048: бот позван с номером сообщения и секретом — без текста и почты');
+set role authenticated;
+select pg_temp.expect_error($$select report_problem('  a ')$$, 'REPORT_TEXT');
+select pg_temp.expect_error($$select report_problem(repeat('я', 2001))$$, 'REPORT_TEXT');
+select pg_temp.expect_error($$insert into problem_reports (user_id, text) values ('aaaaaaaa-0000-0000-0000-000000000001', 'мимо функции')$$, 'permission denied');
+select pg_temp.expect_error($$update problem_reports set status = 'solved'$$, 'permission denied');
+select pg_temp.expect_error($$delete from problem_reports$$, 'permission denied');
+select pg_temp.check(true, '0048: из браузера — только через функцию, исправить или удалить нельзя');
+select count(report_problem('ещё ' || g)) from generate_series(1, 9) g;
+select pg_temp.expect_error($$select report_problem('одиннадцатое')$$, 'REPORT_LIMIT');
+select pg_temp.check((select count(*) from problem_reports) = 10, '0048: не больше 10 сообщений за сутки');
+-- чужие не видны; гость и вход без кода 2FA — нельзя
+set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
+select pg_temp.check((select count(*) from problem_reports) = 0, '0048: B не видит сообщения A');
+select report_problem('Привет от B') as b_report \gset
+set request.jwt.claims = '{"is_anonymous":true}';
+select pg_temp.expect_error($$select report_problem('гость')$$, 'GUEST_FORBIDDEN');
+reset role;
+insert into auth.mfa_factors (user_id, status) values ('bbbbbbbb-0000-0000-0000-000000000002', 'verified');
+set role authenticated;
+set request.jwt.claims = '{"aal":"aal1"}';
+select pg_temp.expect_error($$select report_problem('без кода')$$, 'MFA_REQUIRED');
+select pg_temp.check((select count(*) from problem_reports) = 0, '0048: 2FA без кода — и свои сообщения не видны');
+reset role;
+delete from auth.mfa_factors;
+reset request.jwt.claims;
+set role anon;
+select pg_temp.expect_error($$select report_problem('без входа')$$, 'permission denied');
+-- Телеграм сломан — сообщение всё равно записано
+reset role;
+alter function net.http_post(text, jsonb, jsonb, jsonb, int) rename to http_post_off;
+set role authenticated;
+select report_problem('Телеграм лежит') as b_report2 \gset
+select pg_temp.check((select count(*) from problem_reports) = 2, '0048: Телеграм не ответил — сообщение в админке есть');
+reset role;
+alter function net.http_post_off(text, jsonb, jsonb, jsonb, int) rename to http_post;
+-- админ: видит все с почтой, нерешённые сверху
+insert into admins (user_id) values ('aaaaaaaa-0000-0000-0000-000000000001') on conflict do nothing;
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
+select pg_temp.check((select count(*) from admin_list_reports()) = 12 and (select email is not null from admin_list_reports() where id = :'b_report'), '0048: админ видит все сообщения и почту');
+select admin_set_report_status(:'b_report2', 'working');
+select admin_set_report_status(:'b_report', 'solved');
+select pg_temp.check((select array_agg(status) from (select status from admin_list_reports() offset 9) x) = array['new', 'working', 'solved']
+  and (select id from admin_list_reports() offset 11) = :'b_report' and (select status_at is not null from admin_list_reports() where id = :'b_report'), '0048: порядок — новые, в работе, решённые');
+select pg_temp.expect_error($$select admin_set_report_status('00000000-0000-0000-0000-000000000000', 'solved')$$, 'NOT_FOUND');
+select pg_temp.expect_error($$select admin_set_report_status('00000000-0000-0000-0000-000000000000', 'closed')$$, 'BAD_STATUS');
+-- человек видит статус своих сообщений
+set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
+select pg_temp.check((select array_agg(status order by status) from problem_reports) = array['solved', 'working'], '0048: B видит статусы своих сообщений');
+reset role;
+
 -- Удаление аккаунта чистит всё
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
@@ -1434,5 +1501,6 @@ select pg_temp.check((select count(*) from cash_flows where user_id = 'aaaaaaaa-
 select pg_temp.check((select count(*) from tag_groups where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0
   and (select count(*) from group_tags where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, 'удаление аккаунта удаляет и свои группы тегов');
 select pg_temp.check((select count(*) from deleted_trades where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, '0042: удаление аккаунта проходит и списка удалённых сделок не оставляет');
+select pg_temp.check((select count(*) from problem_reports where user_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, '0048: удаление аккаунта удаляет и сообщения о проблемах');
 
 \echo 'ВСЕ ТЕСТЫ БАЗЫ ПРОЙДЕНЫ'

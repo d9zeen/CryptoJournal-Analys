@@ -7,6 +7,7 @@ export function dbErrorMessage(error: unknown, t: Dict): string {
   if (msg.includes('FREE_LIMIT_REACHED')) return t.errors.freeLimit
   if (msg.includes('GUEST_TRADE_LIMIT')) return t.errors.guestTradeLimit
   if (msg.includes('CASHFLOW_LIMIT')) return t.errors.cashflowLimit
+  if (msg.includes('REPORT_LIMIT')) return t.errors.reportLimit
   if (msg.includes('SCREENSHOT_LIMIT_REACHED')) return t.errors.screenshotLimit
   if (msg.includes('ROW_LIMIT_REACHED')) return t.errors.rowLimit
   if (msg.includes('MFA_REQUIRED')) return t.errors.mfaRequired

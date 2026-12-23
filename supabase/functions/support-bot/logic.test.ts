@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { header, isRu, langKeyboard, plan, startLang, taggedUser, texts, type TgMessage, type TgUpdate } from './logic'
+import { ADMIN_URL, header, isRu, langKeyboard, plan, reportStep, startLang, taggedUser, texts, type TgMessage, type TgUpdate } from './logic'
 
 const SUPPORT = -1001234
 const user = { id: 555, first_name: 'Иван', last_name: 'Петров', username: 'ivan', language_code: 'ru' }
@@ -153,5 +153,27 @@ describe('язык бота', () => {
     expect(plan({ update_id: 4, callback_query: { id: 'q2', from: user, data: 'x' } }, SUPPORT)).toEqual([
       { method: 'answerCallbackQuery', body: { callback_query_id: 'q2' } },
     ])
+  })
+})
+
+describe('«Сообщить о проблеме» с сайта', () => {
+  it('в чат поддержки: текст, страница, браузер, ссылка на админку', () => {
+    const s = reportStep({ text: 'Не открывается календарь', page: '/calendar', agent: 'Chrome 142 · Windows · 1920×969' }, SUPPORT)
+    expect(s.method).toBe('sendMessage')
+    expect(s.body.chat_id).toBe(SUPPORT)
+    expect(s.body.text).toBe(
+      `Проблема на сайте\n\nНе открывается календарь\n\nСтраница: /calendar\nБраузер: Chrome 142 · Windows · 1920×969\nОтветить и поменять статус: ${ADMIN_URL}`,
+    )
+  })
+  it('без страницы и браузера — без пустых строк про них', () => {
+    expect(String(reportStep({ text: 'x', page: null, agent: null }, SUPPORT).body.text)).not.toMatch(/Страница|Браузер/)
+  })
+  it('самое длинное сообщение влезает в предел Telegram (4096)', () => {
+    const s = reportStep({ text: 'я'.repeat(5000), page: '/'.repeat(300), agent: 'a'.repeat(400) }, SUPPORT)
+    expect(String(s.body.text).length).toBeLessThan(4096)
+  })
+  it('метка #u123 в тексте — не адресат: ответ в чате никуда не уйдёт', () => {
+    const text = String(reportStep({ text: '#u555 · привет', page: null, agent: null }, SUPPORT).body.text)
+    expect(taggedUser({ message_id: 1, chat: { id: SUPPORT, type: 'private' }, text })).toBeNull()
   })
 })

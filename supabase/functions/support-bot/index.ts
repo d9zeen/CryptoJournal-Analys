@@ -5,13 +5,17 @@
  * Кто вызывает: только Telegram (вебхук). Проверка — секрет в заголовке X-Telegram-Bot-Api-Secret-Token,
  * его Telegram ставит сам, если вебхук включён с secret_token. Без верного секрета — 403. verify_jwt = false (JWT у Telegram нет).
  *
+ * Второй вызов — сама база (0048): человек нажал «Сообщить о проблеме» на сайте → report_problem → pg_net → сюда { reportId }
+ * с секретом cj_sync_secret из Vault в заголовке x-sync-secret (как у sync-worker). Сообщение читаем из базы и шлём в чат поддержки.
+ *
  * Секреты (Supabase → Edge Functions → Secrets), в коде и в репозитории их нет:
  *   TG_BOT_TOKEN        — токен от @BotFather
  *   TG_WEBHOOK_SECRET   — любая длинная случайная строка (A–Z, a–z, 0–9, _ и -), та же — в setWebhook
  *   TG_SUPPORT_CHAT_ID  — куда приходят вопросы: личный чат владельца с ботом или группа (число; /id боту подскажет)
  * Выкладка и подключение — docs/SUPPORT-BOT.md.
  */
-import { plan, type Step, type TgUpdate } from './logic.ts'
+import { createClient } from 'jsr:@supabase/supabase-js@2'
+import { plan, reportStep, type Report, type Step, type TgUpdate } from './logic.ts'
 
 const TOKEN = Deno.env.get('TG_BOT_TOKEN') ?? ''
 const SECRET = Deno.env.get('TG_WEBHOOK_SECRET') ?? ''
@@ -128,9 +132,27 @@ async function setup(): Promise<Response> {
   return new Response(JSON.stringify(out, null, 2), { headers: { 'Content-Type': 'application/json; charset=utf-8' } })
 }
 
+/** «Сообщить о проблеме» с сайта: вызов только из базы, с секретом из Vault. Из браузера — 403 */
+async function siteReport(req: Request, secret: string): Promise<Response> {
+  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
+  const { data: ok } = await admin.rpc('sync_secret_ok', { p_secret: secret })
+  if (ok !== true) return new Response('forbidden', { status: 403 })
+  if (!TOKEN || SUPPORT === null) return new Response('support chat is not set', { status: 503 })
+  const { reportId } = ((await req.json().catch(() => null)) ?? {}) as { reportId?: string }
+  const { data, error } = await admin.from('problem_reports').select('text, page, agent').eq('id', reportId ?? '').maybeSingle()
+  if (error || !data) {
+    console.error('report', reportId, error?.message ?? 'нет такого сообщения')
+    return new Response('not found', { status: 404 })
+  }
+  const sent = await call(reportStep(data as Report, SUPPORT), null)
+  return new Response(sent.ok ? 'ok' : 'telegram failed', { status: sent.ok ? 200 : 502 })
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'GET' && new URL(req.url).searchParams.get('setup') === '1') return setup()
   if (req.method !== 'POST') return new Response('ok')
+  const fromBase = req.headers.get('x-sync-secret')
+  if (fromBase) return siteReport(req, fromBase)
   if (!TOKEN || !SECRET || !sameSecret(req.headers.get('x-telegram-bot-api-secret-token') ?? '', SECRET)) {
     return new Response('forbidden', { status: 403 })
   }

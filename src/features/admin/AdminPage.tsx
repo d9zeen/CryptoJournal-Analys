@@ -18,6 +18,7 @@ import type { AdminUser, Plan } from '@/types/db'
 import { planInfo } from '@/lib/plans'
 import { SelectField } from '@/components/ui/Field'
 import { AdminPayments } from './AdminPayments'
+import { AdminReports } from './AdminReports'
 import { useAdminResetUsage, useAdminSetAdmin, useAdminSetPlan, useAdminUsers } from './api'
 import { useConfirm } from '@/components/ui/useConfirm'
 
@@ -206,6 +207,9 @@ export function AdminPage() {
         <Stat label={a.stats.month} value={formatNumber(totals.month, 0)} />
         <Stat label={a.stats.total} value={formatNumber(totals.total, 0)} />
       </section>
+
+      {/* «Сообщить о проблеме» из окошка «Поддержка» (0048) */}
+      <AdminReports />
 
       {/* оплата криптой: кошельки, счета, переводы без счёта (0029) */}
       <AdminPayments />
