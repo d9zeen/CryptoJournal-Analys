@@ -1147,6 +1147,38 @@
   animation: var(--animate-rise);
 }
 
+/* Полоска «Удалено · Вернуть» (components/UndoStrip): слева внизу; на телефоне — под шапкой. Панель выбранных сделок стоит по центру внизу —
+   пока окно узкое, полоска поднимается над ней. Линия времени — scaleX; при «уменьшить движение» её нет, полоска уходит через те же 10 секунд */
+.undo-strip {
+  left: 0.75rem;
+  right: 0.75rem;
+  top: 4.25rem;
+}
+@media (min-width: 768px) {
+  .undo-strip {
+    top: auto;
+    right: auto;
+    left: 1.5rem;
+    bottom: 1.5rem;
+    width: 340px;
+  }
+}
+@media (min-width: 1024px) {
+  .undo-strip { left: 2rem; }
+}
+@media (min-width: 768px) and (max-width: 1499px) {
+  body:has([data-shot='bulk-bar']) .undo-strip { bottom: 5.5rem; }
+}
+.undo-time {
+  transform: scaleX(0);
+  transform-origin: left;
+  animation: undo-time 10s linear both;
+}
+@keyframes undo-time {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
 /* Большая кривая капитала (EquityChart): «шторка» цвета карточки уезжает вправо — линия и заливка открываются слева направо;
    итоговое положение шторки — за правым краем (при «уменьшить движение» график виден сразу) */
 .eq-curtain {

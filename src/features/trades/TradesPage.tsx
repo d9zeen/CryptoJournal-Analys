@@ -9,9 +9,10 @@ import { TradesSkeleton } from '@/components/Skeleton'
 import { useArrivals } from '@/lib/arrivals'
 import { UpgradeLine } from '@/components/UpgradeLine'
 import { RuleBadge } from './RuleBadge'
-import { useBulkDelete, useBulkSetSetup, useTrades } from './api'
-import { applyFilters, durationMs, EMPTY_FILTERS, fromParams, hasActiveFilters, hiddenFiltersCount, marketTabOf, sortTrades, toParams, type MarketTab, type Sort, type SortKey, type TradeFilters } from './filters'
+import { useBulkSetSetup, useDeleteTrades, useTrades } from './api'
+import { applyFilters, durationMs, EMPTY_FILTERS, fromParams, fromView, hasActiveFilters, hiddenFiltersCount, marketTabOf, sortTrades, toParams, viewQuery, type MarketTab, type Sort, type SortKey, type TradeFilters } from './filters'
 import { MarketTabs } from './MarketTabs'
+import { FilterSets } from './FilterSets'
 import { useList, useUsage } from '@/features/settings/api'
 import { PeriodFilter } from '@/components/PeriodFilter'
 import { useTimeZone } from '@/lib/useTimeZone'
@@ -23,13 +24,14 @@ import { Alert } from '@/components/ui/Alert'
 import { EXCHANGES, exchangeName } from '@/lib/exchanges'
 import { formatDateTime, formatDuration, formatPnl, formatPrice, formatR, formatUsd, pnlClass, tradePnlClass } from '@/lib/format'
 import { dbErrorMessage } from '@/lib/errors'
-import type { TradeWithTags } from '@/types/db'
+import type { ListItem, TradeWithTags } from '@/types/db'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { tradeDate } from '@/lib/tradeDate'
 import { CoinChip } from '@/features/portfolio/CoinChip'
 
 /** Сколько сделок рисуем за раз: тысячи строк сразу тормозят браузер */
 const PAGE = 100
+const NO_ITEMS: ListItem[] = []
 
 export function TradesPage() {
   const t = useT()
@@ -62,9 +64,12 @@ export function TradesPage() {
   // №12: сделки, пришедшие от синхронизации с биржей, пока страница открыта, — раздвигают список и вспыхивают
   const ids = useMemo(() => trades?.map((tr) => tr.id), [trades])
   const fresh = useArrivals(ids, ready, periodKey)
-  const { data: setups = [] } = useList('setups')
-  const { data: tags = [] } = useList('mistake_tags')
-  const { data: emotions = [] } = useList('emotions')
+  const { data: setupList } = useList('setups')
+  const { data: tagList } = useList('mistake_tags')
+  const { data: emotionList } = useList('emotions')
+  const setups = setupList ?? NO_ITEMS
+  const tags = tagList ?? NO_ITEMS
+  const emotions = emotionList ?? NO_ITEMS
   const { data: usage } = useUsage()
 
   const filtered = useMemo(() => applyFilters(trades ?? [], filters), [trades, filters])
@@ -194,6 +199,15 @@ export function TradesPage() {
             </span>
           )}
         </Button>
+        <FilterSets
+          query={viewQuery(filters, sort)}
+          onApply={(q) => {
+            const next = fromView(q, { setupId: setupList, tagId: tagList, emotionId: emotionList })
+            update(next.filters, next.sort)
+            // в наборе есть фильтр из-под «Фильтров» — раскрываем: видно, что включено
+            if (hiddenFiltersCount(next.filters)) setShowFilters(true)
+          }}
+        />
         {hasActiveFilters(filters) && (
           <Button variant="ghost" className="!h-9 !py-0" onClick={() => update({ ...EMPTY_FILTERS, market: filters.market })}>
             {f.reset}
@@ -478,7 +492,7 @@ function BulkBar({
   const [setupId, setSetupId] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const setSetup = useBulkSetSetup()
-  const del = useBulkDelete()
+  const del = useDeleteTrades()
   const dialog = useRef<HTMLDialogElement>(null)
   const n = trades.length
 
@@ -491,15 +505,10 @@ function BulkBar({
       setErr(dbErrorMessage(e, t))
     }
   }
-  async function remove() {
-    setErr(null)
-    try {
-      await del.mutateAsync(trades)
-      dialog.current?.close()
-      onDone(fmt(b.doneDelete, { n }))
-    } catch (e) {
-      setErr(dbErrorMessage(e, t))
-    }
+  function remove() {
+    dialog.current?.close()
+    del(trades)
+    onClear()
   }
 
   return (
@@ -547,14 +556,14 @@ function BulkBar({
           {b.confirmTitle}
         </h2>
         <p className="mt-2 text-sm text-muted">
-          {fmt(b.confirmText, { n })}
+          {fmt(b.confirmText, { n })} {t.trades.undo.hint}
           {trades.some((tr) => tr.source === 'api') && ` ${b.confirmSynced}`}
         </p>
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="secondary" onClick={() => dialog.current?.close()}>
             {b.cancel}
           </Button>
-          <Button variant="danger" loading={del.isPending} onClick={() => void remove()}>
+          <Button variant="danger" onClick={remove}>
             {fmt(b.deleteConfirm, { n })}
           </Button>
         </div>

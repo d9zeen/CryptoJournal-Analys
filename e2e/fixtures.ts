@@ -67,6 +67,8 @@ export type FakeDb = {
   authCalls?: { path: string; body: unknown }[]
   /** заметки дня в календаре (0017): день → текст; noteWrites — что сохраняли (upsert / delete) */
   dayNotes?: Record<string, string>
+  /** наборы фильтров (0049); null — таблицы ещё нет */
+  filterSets?: { id: string; name: string; query: string }[] | null
   /** свои группы тегов (0041): группы и теги; null — таблиц нет (миграция не применена) */
   tagGroups?: { id: string; name: string; archived?: boolean }[] | null
   groupTags?: { id: string; group_id: string; name: string; archived?: boolean }[]
@@ -517,6 +519,26 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
           db.groupTags = db.groupTags!.filter((x) => x.id !== id)
           for (const t of db.trades) t.trade_group_tags = ((t.trade_group_tags as { tag_id: string }[] | undefined) ?? []).filter((m) => m.tag_id !== id)
         }
+        return route.fulfill({ status: 204, body: '' })
+      }
+    }
+    // наборы фильтров списка сделок (0049)
+    if (path === '/rest/v1/filter_sets') {
+      if (db.filterSets === null) return json({ code: 'PGRST205', message: "Could not find the table 'public.filter_sets'" }, 404)
+      const list = (db.filterSets ??= [])
+      const id = url.searchParams.get('id')?.replace(/^eq\./, '')
+      const taken = (name: unknown) => list.some((x) => x.name === name && x.id !== id)
+      const duplicate = () => json({ code: '23505', message: 'duplicate key value violates unique constraint' }, 409)
+      if (method === 'GET') return json(list.map((x) => ({ user_id: UID, created_at: '', ...x })))
+      if (method === 'POST' || method === 'PATCH') {
+        const b = body() as { name?: string; query?: string }
+        if (b.name && taken(b.name)) return duplicate()
+        if (method === 'POST') list.push({ id: `fs-${list.length + 1}`, name: b.name!, query: b.query! })
+        else Object.assign(list.find((x) => x.id === id) ?? {}, b)
+        return route.fulfill({ status: method === 'POST' ? 201 : 204, body: '' })
+      }
+      if (method === 'DELETE') {
+        db.filterSets = list.filter((x) => x.id !== id)
         return route.fulfill({ status: 204, body: '' })
       }
     }
