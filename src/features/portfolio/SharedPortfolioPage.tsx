@@ -54,9 +54,12 @@ export function SharedPortfolioPage() {
           // нет связи — это не «ссылку выключили»
           <LoadError queries={[shared]} />
         ) : !data ? (
-          <h1 data-shared-missing className="mx-auto max-w-md py-16 text-center text-muted">
-            {s.notFound}
-          </h1>
+          <div data-shared-missing className="mx-auto max-w-md py-16 text-center">
+            <h1 className="text-muted">{s.notFound}</h1>
+            <Link to="/welcome" className="mt-5 inline-flex rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover">
+              {t.common.toHome}
+            </Link>
+          </div>
         ) : (
           <>
             <div className="flex flex-wrap items-end justify-between gap-3">

@@ -59,4 +59,10 @@ describe('выгрузка → загрузка', () => {
     const rows = read(tradesToCsv([trade(1, { exit_at: null, exit_price: null, pnl: null }), trade(2, { symbol: '???' }), trade(3, {})], names))
     expect(rows.map((r) => r.error)).toEqual(['stillOpen', 'symbol', null])
   })
+
+  it('то, что база не примет, отсеивается построчно, а не останавливает весь файл', () => {
+    const rows = read(tradesToCsv([trade(1, { exit_price: 0 }), trade(2, { stop_loss: 0, take_profit: -5 }), trade(3, { market_type: 'option', symbol: 'BTC-26DEC26-100000-C', exit_price: 0 })], names))
+    expect(rows.map((r) => r.error)).toEqual(['exitPrice', null, null])
+    expect(rows[1].trade).toMatchObject({ stop_loss: null, take_profit: null })
+  })
 })

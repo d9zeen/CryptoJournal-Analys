@@ -10,3 +10,8 @@ describe('GUEST_FORBIDDEN — общий текст, не про оплату (�
     expect(msg).not.toContain('оплат')
   })
 })
+
+it('число не помещается в базу — «проверьте поля», а не «попробуйте ещё раз»', () => {
+  const t = getT()
+  expect(dbErrorMessage({ message: 'numeric field overflow', code: '22003' }, t)).toBe(t.errors.invalidData)
+})

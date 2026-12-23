@@ -47,7 +47,7 @@ export const ownParser: ImportParser = {
       if (entryPrice === null || entryPrice <= 0) return fail('entryPrice')
       if (!text('exit_at')) return fail('stillOpen')
       const exitPrice = num('exit_price')
-      if (exitPrice === null || exitPrice < 0) return fail('exitPrice')
+      if (exitPrice === null || exitPrice < 0 || (exitPrice === 0 && market !== 'prediction' && market !== 'option')) return fail('exitPrice')
       const size = num('size_usd')
       if (size === null || size <= 0) return fail('size')
       const entryAt = parseDateCell(text('entry_at'), utcOffsetMinutes, dayFirst)
