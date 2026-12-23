@@ -815,7 +815,7 @@ export const en: Dict = {
       resetHint: 'Delete all trades, keep the account',
       resetShort: 'Clear',
       resetStart: 'Clear all trades',
-      resetWarn: 'All trades and their screenshots will be deleted and cannot be restored. Settings, tags, day notes and exchange connections stay. Trades from connected exchanges will not come back on their own: to load them again, disconnect the exchange and connect it anew. Your monthly trade limit does not reset.',
+      resetWarn: 'All trades and their screenshots will be deleted. You can bring trades back only if you download them as a file now; screenshots cannot be restored. Settings, tags, day notes and exchange connections stay. Trades from connected exchanges will not come back on their own: to load them again, disconnect the exchange and connect it anew. Your monthly trade limit does not reset.',
       resetConfirmLabel: 'To confirm, type the word “{word}”',
       resetWord: 'delete',
       resetConfirm: 'Delete all trades',

@@ -33,6 +33,8 @@ export const ownParser: ImportParser = {
       const line = i + 2
       const text = (name: string) => unquote(row[col.get(normalizeHeader(name)) ?? -1] ?? '')
       const num = (name: string) => parseNumberCell(text(name))
+      /** цена или null: ноль и минус база не примет, из-за одной строки встал бы весь файл */
+      const price = (name: string) => { const n = num(name); return n !== null && n > 0 ? n : null }
       const fail = (error: RowError, detail?: string): ParsedRow => ({ line, trade: null, error, detail, warnings: [] })
 
       const symbol = text('symbol').toUpperCase()
@@ -73,8 +75,8 @@ export const ownParser: ImportParser = {
         pnl_manual: text('pnl_manual').toLowerCase() === 'true',
         // номер биржи — прежний: синхронизация узнает сделку и не запишет её второй раз
         external_id: (text('external_id') || `x:${text('id') || line}`).slice(0, 200),
-        stop_loss: num('stop_loss') || null,
-        take_profit: num('take_profit') || null,
+        stop_loss: price('stop_loss'),
+        take_profit: price('take_profit'),
         r_multiple: num('r_multiple'),
         note: text('note').slice(0, 5000) || null,
         names,
