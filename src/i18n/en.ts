@@ -1898,8 +1898,6 @@ export const en: Dict = {
     noneGood: 'No winning trades this month.',
     noneBad: 'No mistakes, no losing days — a clean month.',
     curveLabel: 'Monthly PnL curve: {n}, total {pnl}',
-    sinceStart: 'Since the start of the month',
-    noTrades: 'no trades',
     insight: {
       mistake: 'Without the “{name}” mistake, this month would have been {amount} better.',
       noStop: 'Trades without a stop cost you {amount} — always set a stop.',
