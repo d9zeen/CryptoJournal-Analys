@@ -21,6 +21,7 @@ import { planImport, prepareImport, type RowStatus } from '@/lib/import/plan'
 import type { ColumnMapping } from '@/lib/import/mapping'
 import type { MarketChoice, RowWarning } from '@/lib/import/types'
 import { parseCsv, type CsvTable } from '@/lib/import/csv'
+import { prefersReducedMotion } from '@/lib/motion'
 import { OWN } from '@/lib/import/own'
 import { detectExchange, exchangeFromColumns } from '@/lib/import/detect'
 import { stableHash } from '@/lib/import/values'
@@ -162,6 +163,12 @@ export function ImportPage() {
     }
   }
 
+  // файл выбран (или не прочитался) — показываем, что вышло: предпросмотр ниже сетки бирж, а бросить файл можно и вверху страницы (аудит 23.12.2026)
+  const fileLineRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (file || fileError) fileLineRef.current?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  }, [file, fileError])
+
   // файл можно бросить в любое место окна (и на шапку): слушаем всё окно. Рамка гаснет, когда файл унесли из окна
   const loadRef = useRef(loadFile)
   loadRef.current = loadFile
@@ -253,7 +260,7 @@ export function ImportPage() {
       </div>
 
       {/* Файл: одна строка. Сам файл можно бросить в любое место страницы — рамка на весь экран */}
-      <div data-file-line className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-dashed border-border px-4 py-3">
+      <div ref={fileLineRef} data-file-line className="scroll-mt-20 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-dashed border-border px-4 py-3">
         <label className="group flex min-w-0 cursor-pointer items-center gap-3 text-sm">
           <svg viewBox="0 0 24 24" className="size-6 shrink-0 text-muted transition-colors group-hover:text-primary" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M12 13v8M8 17l4-4 4 4" />

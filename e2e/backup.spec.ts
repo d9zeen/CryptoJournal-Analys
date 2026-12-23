@@ -18,6 +18,8 @@ test('скачанный файл сделок возвращает их обр�
   await page.goto('import')
   await page.locator('input[type=file]').setInputFiles({ name: 'bybit.csv', mimeType: 'text/csv', buffer })
   await expect(page.getByText('Это ваша выгрузка из CryptoHex')).toBeVisible()
+  // страница сама доехала до предпросмотра — кнопка на экране
+  await expect(page.getByRole('button', { name: 'Импортировать 2' })).toBeInViewport()
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
   await page.getByRole('button', { name: 'Импортировать 2' }).click()
   await expect(page.locator('[data-import-done]')).toBeVisible()

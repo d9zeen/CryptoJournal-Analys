@@ -89,6 +89,8 @@ export default defineConfig(({ mode }) => {
       include: ['src/**/*.test.ts', 'supabase/functions/**/*.test.ts'],
       // тесты написаны под русские тексты и форматы; английские проверяются отдельно (setLang('en') в самом тесте)
       setupFiles: ['src/test-setup.ts'],
+      // тесты бирж (lib/sync/sim.test.ts) считают по 3–4 с: на занятой машине обычных 5 с не хватало, и они падали без ошибки в расчётах
+      testTimeout: 30_000,
       // theme.css читает тест оттенков (src/lib/themeVariants.test.ts, импорт ?raw) — без этого Vitest отдаёт CSS пустой строкой
       css: { include: [/theme\.css/] },
     },

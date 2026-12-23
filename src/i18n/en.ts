@@ -1053,7 +1053,7 @@ export const en: Dict = {
     exchange: 'Exchange',
     howTo: {
       bybit: 'Bybit → Orders → Derivatives → Closed P&L → Export. Trade History (fills) works too.',
-      binance: 'Binance → Orders → USDⓈ-M Futures (or Spot) → Trade History → Export. CSV or Excel.',
+      binance: 'Binance → Orders → USDS-M Futures (or Spot) → Trade History → Export. CSV or Excel.',
       okx: 'OKX → Assets → Order history → Position history (or Fills) → Download.',
       bingx: 'BingX → Futures → Position History → Export.',
       bitget: 'Bitget → Orders → Futures → Position history → Export.',
@@ -1370,7 +1370,7 @@ export const en: Dict = {
         'Binance → profile icon → API Management → Create API → System generated.',
         'Permissions: keep only “Enable Reading”. Do not enable trading, futures, margin or withdrawals.',
         'IP access restriction: “Unrestricted”.',
-        'Copy the API Key and Secret Key here. USDⓈ-M futures from the last 3 months are synced: Binance keeps no more.',
+        'Copy the API Key and Secret Key here. USDT and USDC futures from the last 3 months are synced: Binance keeps no more.',
       ],
       okx: [
         'OKX → profile icon → API → Create API key (v5).',
