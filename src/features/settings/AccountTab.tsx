@@ -22,6 +22,7 @@ import { useProfile, useUpdateProfile, useUsage } from './api'
 import { deleteAllTrades, deleteMyAccount, downloadNotesCsv, downloadPortfolioCsv, downloadTradesCsv } from './dataApi'
 import { Block, Line, ROWS } from './parts'
 import { PlanPass } from './PlanPass'
+import { InviteLine } from './InviteLine'
 
 const LINK_BUTTON =
   'inline-flex items-center justify-center rounded-lg border border-border bg-surface-2 px-4 py-2.5 text-sm font-semibold text-text transition-colors hover:border-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
@@ -150,6 +151,7 @@ function PlanBlock() {
           </div>
         )}
       </div>
+      {!isGuest && <InviteLine plan={usage?.plan} paid={term?.kind === 'paid'} />}
     </Block>
   )
 }

@@ -4,6 +4,7 @@ import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { queryClient } from '@/lib/queryClient'
 import { getLang, subscribeLang } from '@/lib/locale'
+import { captureRef, clearRef, pendingRef } from '@/lib/referral'
 
 type AuthState = {
   session: Session | null
@@ -22,6 +23,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    // ссылка «Пригласите друга»: …?ref=КОД — запомнить до регистрации (в т.ч. через Google)
+    captureRef(window.location.search)
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session)
       setLoading(false)
@@ -46,6 +49,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sync()
     return subscribeLang(sync)
   }, [userId, metaLang])
+
+  // вошёл через Google по ссылке-приглашению: код отдаём базе сами (почтой его уже отдала регистрация — тогда база ответит «нет»).
+  // База принимает код только в первые сутки после регистрации, поэтому у старых аккаунтов это пустой вызов — и код забываем
+  const anon = session?.user?.is_anonymous === true
+  useEffect(() => {
+    if (!userId || anon) return
+    const code = pendingRef()
+    if (!code) return
+    void supabase.rpc('claim_referral', { p_code: code }).then(
+      ({ error }) => {
+        if (!error) {
+          clearRef()
+          void queryClient.invalidateQueries({ queryKey: ['usage'] })
+          void queryClient.invalidateQueries({ queryKey: ['profile'] })
+        }
+      },
+      () => undefined,
+    )
+  }, [userId, anon])
 
   const value: AuthState = {
     session,

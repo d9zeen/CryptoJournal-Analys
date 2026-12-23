@@ -14,6 +14,7 @@ import { OAuthButtons } from './OAuthButtons'
 import { CheckEmail } from './CheckEmail'
 import { authErrorMessage, passwordProblem } from './errors'
 import { appUrl } from '@/lib/url'
+import { captureRef, pendingRef } from '@/lib/referral'
 
 /**
  * Регистрация: полоска надёжности пароля (только подсказка), ошибки — как во входе (№4).
@@ -28,6 +29,11 @@ export function RegisterPage() {
   const [error, setError] = useState<{ text: string; field: 'email' | 'password' | null } | null>(null)
   const [sentTo, setSentTo] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  // пришёл по ссылке «Пригласите друга» (?ref=КОД) — или раньше открыл её и вернулся (код помним 30 дней)
+  const [invited] = useState(() => {
+    captureRef(window.location.search)
+    return pendingRef()
+  })
   const [done, setDone] = useState(false)
   const [cardRef, shake] = useShake<HTMLDivElement>()
 
@@ -51,7 +57,8 @@ export function RegisterPage() {
         emailRedirectTo: appUrl('login'),
         // часовой пояс браузера → профиль (для статистики по часам)
         // язык писем (подтверждение, сброс пароля): шаблоны Supabase смотрят .Data.lang — docs/email-templates
-        data: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, lang: getLang() },
+        // ref — код из ссылки «Пригласите друга» (0049): дни начисляет триггер базы
+        data: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, lang: getLang(), ...(invited ? { ref: invited } : {}) },
       },
     })
     setLoading(false)
@@ -86,6 +93,11 @@ export function RegisterPage() {
   return (
     <AuthLayout title={t.auth.register.title} cardRef={cardRef}>
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
+        {invited && (
+          <p data-invited className="rounded-lg border border-primary/50 px-3 py-2.5 text-sm text-pretty">
+            {t.auth.register.invited}
+          </p>
+        )}
         <OAuthButtons />
         <FormError message={error?.text ?? null} />
         <Input

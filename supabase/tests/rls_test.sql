@@ -1485,6 +1485,117 @@ set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
 select pg_temp.check((select array_agg(status order by status) from problem_reports) = array['solved', 'working'], '0048: B видит статусы своих сообщений');
 reset role;
 
+-- 0049: «Пригласите друга»
+reset role;
+reset request.jwt.claims;
+insert into auth.users (id, email) values
+  ('4e4e4e4e-0000-0000-0000-000000000001', 'Ref.Er@gmail.com'),
+  ('4e4e4e4e-0000-0000-0000-000000000009', 'basic@test');
+-- пригласивший — с оплаченным Pro на 30 дней
+update profiles set plan = 'pro', plan_until = now() + interval '30 days', plan_trial = false where id = '4e4e4e4e-0000-0000-0000-000000000001';
+set role authenticated;
+set request.jwt.claim.sub = '4e4e4e4e-0000-0000-0000-000000000001';
+select (my_referral() ->> 'code') as ref_code \gset
+select pg_temp.check(:'ref_code' ~ '^[A-Z0-9]{8}$' and (my_referral() ->> 'code') = :'ref_code', '0049: своя ссылка — постоянный код из 8 знаков');
+select pg_temp.check((my_referral() ->> 'invited')::int = 0, '0049: пока никого не пригласил');
+select pg_temp.expect_error($$select * from referrals$$, 'permission denied');
+select pg_temp.expect_error($$insert into referrals (referrer_id, friend_email_key) values (auth.uid(), 'x')$$, 'permission denied');
+select pg_temp.expect_error($$select referral_grant(auth.uid(), 365)$$, 'permission denied');
+select pg_temp.expect_error($$select referral_attach(auth.uid(), 'AAAAAAAA')$$, 'permission denied');
+select pg_temp.expect_error($$update referral_codes set code = 'ZZZZZZZZ'$$, 'permission denied');
+set request.jwt.claims = '{"is_anonymous":true}';
+select pg_temp.expect_error($$select my_referral()$$, 'GUEST_FORBIDDEN');
+reset request.jwt.claims;
+reset role;
+set role anon;
+select pg_temp.expect_error($$select my_referral()$$, 'permission denied');
+select pg_temp.expect_error($$select claim_referral('AAAAAAAA')$$, 'permission denied');
+reset role;
+
+-- друг по ссылке: сразу 14 дней Pro Plus; пригласившему — пока ничего
+insert into auth.users (id, email, raw_user_meta_data) values ('4e4e4e4e-0000-0000-0000-000000000002', 'friend@test', jsonb_build_object('ref', lower(:'ref_code')));
+select pg_temp.check((select plan = 'pro_plus' and plan_trial and plan_until between now() + interval '13 days 23 hours' and now() + interval '14 days 1 minute'
+  from profiles where id = '4e4e4e4e-0000-0000-0000-000000000002'), '0049: друг по ссылке — 7 пробных + 7 в подарок = 14 дней Pro Plus');
+select (select plan_until from profiles where id = '4e4e4e4e-0000-0000-0000-000000000001') as ref_until \gset
+set role authenticated;
+set request.jwt.claim.sub = '4e4e4e4e-0000-0000-0000-000000000002';
+insert into trades (exchange, symbol, side, entry_at, entry_price, size_usd) values ('bybit', 'BTCUSDT', 'long', now(), 100, 50);
+reset role;
+select pg_temp.check((select plan_until from profiles where id = '4e4e4e4e-0000-0000-0000-000000000001') = :'ref_until'
+  and (select status from referrals where friend_id = '4e4e4e4e-0000-0000-0000-000000000002') = 'pending', '0049: сделка есть, почта не подтверждена — пригласившему ещё ничего');
+update auth.users set email_confirmed_at = now() where id = '4e4e4e4e-0000-0000-0000-000000000002';
+select pg_temp.check((select plan = 'pro' and plan_until = :'ref_until'::timestamptz + interval '12 days' from profiles where id = '4e4e4e4e-0000-0000-0000-000000000001'),
+  '0049: друг подтвердил почту и записал сделку — оплаченный Pro остаётся Pro, +12 дней (7 дней Pro Plus по цене)');
+set role authenticated;
+set request.jwt.claim.sub = '4e4e4e4e-0000-0000-0000-000000000002';
+insert into trades (exchange, symbol, side, entry_at, entry_price, size_usd) values ('bybit', 'ETHUSDT', 'long', now(), 100, 50);
+reset role;
+select pg_temp.check((select plan_until from profiles where id = '4e4e4e4e-0000-0000-0000-000000000001') = :'ref_until'::timestamptz + interval '12 days',
+  '0049: вторая сделка друга — второй раз не начисляется');
+set role authenticated;
+set request.jwt.claim.sub = '4e4e4e4e-0000-0000-0000-000000000001';
+select pg_temp.check((my_referral() ->> 'invited')::int = 1 and (my_referral() ->> 'rewarded')::int = 1, '0049: «приглашено 1 · засчитано 1»');
+reset role;
+
+-- наоборот: сначала почта, потом сделка; пригласивший на Basic — 7 дней Pro Plus с сегодня
+insert into referral_codes (user_id, code) values ('4e4e4e4e-0000-0000-0000-000000000009', 'BASIC001');
+update profiles set plan = 'free', plan_until = null, plan_trial = false where id = '4e4e4e4e-0000-0000-0000-000000000009';
+insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data) values ('4e4e4e4e-0000-0000-0000-000000000003', 'f3@test', now(), '{"ref":"BASIC001"}');
+select pg_temp.check((select plan = 'free' from profiles where id = '4e4e4e4e-0000-0000-0000-000000000009'), '0049: почта подтверждена, сделок нет — ещё не засчитано');
+insert into trades (user_id, exchange, symbol, side, entry_at, entry_price, size_usd) values ('4e4e4e4e-0000-0000-0000-000000000003', 'bybit', 'SOLUSDT', 'long', now(), 100, 50);
+select pg_temp.check((select plan = 'pro_plus' and plan_trial and plan_until between now() + interval '6 days 23 hours' and now() + interval '7 days 1 minute'
+  from profiles where id = '4e4e4e4e-0000-0000-0000-000000000009'), '0049: Basic получает 7 дней Pro Plus с сегодня');
+
+-- накрутка: своя почта (точки и +метка у Gmail), повтор почты после удаления аккаунта, гость, чужой код
+insert into auth.users (id, email, raw_user_meta_data) values ('4e4e4e4e-0000-0000-0000-000000000004', 'r.e.f.e.r+2@googlemail.com', jsonb_build_object('ref', :'ref_code'));
+select pg_temp.check((select count(*) from referrals where friend_id = '4e4e4e4e-0000-0000-0000-000000000004') = 0
+  and (select plan_until < now() + interval '7 days 1 minute' from profiles where id = '4e4e4e4e-0000-0000-0000-000000000004'), '0049: свою же почту (точки, +метка, googlemail) пригласить нельзя');
+delete from auth.users where id = '4e4e4e4e-0000-0000-0000-000000000002';
+insert into auth.users (id, email, raw_user_meta_data) values ('4e4e4e4e-0000-0000-0000-000000000005', 'Friend+new@test', jsonb_build_object('ref', :'ref_code'));
+select pg_temp.check((select count(*) from referrals where friend_id = '4e4e4e4e-0000-0000-0000-000000000005') = 0
+  and (select count(*) from referrals where friend_id is null) = 1, '0049: удалил аккаунт и зарегистрировался снова — та же почта второй раз не считается');
+insert into auth.users (id, email, is_anonymous, raw_user_meta_data) values ('4e4e4e4e-0000-0000-0000-000000000006', null, true, jsonb_build_object('ref', :'ref_code'));
+select pg_temp.check((select count(*) from referrals where friend_id = '4e4e4e4e-0000-0000-0000-000000000006') = 0, '0049: гостя демо пригласить нельзя');
+insert into auth.users (id, email, raw_user_meta_data) values ('4e4e4e4e-0000-0000-0000-000000000007', 'wrong@test', '{"ref":"NOPE0000"}');
+select pg_temp.check((select count(*) from auth.users where id = '4e4e4e4e-0000-0000-0000-000000000007') = 1
+  and (select count(*) from referrals where friend_id = '4e4e4e4e-0000-0000-0000-000000000007') = 0, '0049: чужой код — регистрация проходит, подарка нет');
+
+-- вход через Google: код сайт отдаёт сам, только в первые сутки и один раз
+set role authenticated;
+set request.jwt.claim.sub = '4e4e4e4e-0000-0000-0000-000000000007';
+select pg_temp.check(claim_referral(lower(:'ref_code')) and not claim_referral(:'ref_code'), '0049: claim_referral — новичок привязывается один раз');
+select pg_temp.check((select plan_until > now() + interval '13 days' from profiles), '0049: claim_referral — друг получил +7 дней');
+reset role;
+update auth.users set created_at = now() - interval '2 days' where id = '4e4e4e4e-0000-0000-0000-000000000004';
+set role authenticated;
+set request.jwt.claim.sub = '4e4e4e4e-0000-0000-0000-000000000004';
+select pg_temp.check(not claim_referral('BASIC001'), '0049: claim_referral — старый аккаунт не привязать');
+reset role;
+
+-- потолок: 10 засчитанных за год — дальше друг получает, пригласивший нет
+insert into referrals (referrer_id, friend_email_key, status, rewarded_at)
+  select '4e4e4e4e-0000-0000-0000-000000000001', md5('cap' || g), 'rewarded', now() - interval '1 day' from generate_series(1, 9) g;
+select (select plan_until from profiles where id = '4e4e4e4e-0000-0000-0000-000000000001') as ref_until2 \gset
+insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data) values ('4e4e4e4e-0000-0000-0000-000000000008', 'f8@test', now(), jsonb_build_object('ref', :'ref_code'));
+insert into trades (user_id, exchange, symbol, side, entry_at, entry_price, size_usd) values ('4e4e4e4e-0000-0000-0000-000000000008', 'bybit', 'SOLUSDT', 'long', now(), 100, 50);
+select pg_temp.check((select status from referrals where friend_id = '4e4e4e4e-0000-0000-0000-000000000008') = 'capped'
+  and (select plan_until from profiles where id = '4e4e4e4e-0000-0000-0000-000000000001') = :'ref_until2'
+  and (select plan_until > now() + interval '13 days' from profiles where id = '4e4e4e4e-0000-0000-0000-000000000008'), '0049: 11-й друг за год — друг получил дни, пригласивший нет');
+
+-- как дни ложатся на тариф: Pro Plus +7, бессрочный и админ — без изменений
+update profiles set plan = 'pro_plus', plan_until = now() + interval '3 days', plan_trial = false where id = '4e4e4e4e-0000-0000-0000-000000000009';
+select referral_grant('4e4e4e4e-0000-0000-0000-000000000009', 7);
+select pg_temp.check((select plan = 'pro_plus' and not plan_trial and plan_until between now() + interval '9 days 23 hours' and now() + interval '10 days 1 minute'
+  from profiles where id = '4e4e4e4e-0000-0000-0000-000000000009'), '0049: оплаченный Pro Plus — +7 дней к концу');
+update profiles set plan = 'pro', plan_until = null where id = '4e4e4e4e-0000-0000-0000-000000000009';
+select referral_grant('4e4e4e4e-0000-0000-0000-000000000009', 7);
+select pg_temp.check((select plan = 'pro' and plan_until is null from profiles where id = '4e4e4e4e-0000-0000-0000-000000000009'), '0049: бессрочный тариф не меняется');
+update profiles set plan = 'pro', plan_until = now() - interval '1 day' where id = '4e4e4e4e-0000-0000-0000-000000000009';
+select referral_grant('4e4e4e4e-0000-0000-0000-000000000009', 7);
+select pg_temp.check((select plan = 'pro_plus' and plan_trial from profiles where id = '4e4e4e4e-0000-0000-0000-000000000009'), '0049: Pro кончился — 7 дней Pro Plus с сегодня');
+delete from auth.users where id::text like '4e4e4e4e-%';
+select pg_temp.check((select count(*) from referrals) = 0 and (select count(*) from referral_codes) = 0, '0049: удаление аккаунта удаляет его приглашения и код');
+
 -- Удаление аккаунта чистит всё
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
