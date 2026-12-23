@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { LoadError } from '@/components/LoadError'
 import { SearchField } from '@/components/SearchField'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { fmt, useT } from '@/i18n'
@@ -51,7 +52,8 @@ export function TradesPage() {
 
   const tz = useTimeZone()
   const range = useMemo(() => rangeFor(preset, custom, new Date(), tz), [preset, custom, tz])
-  const { data: trades, isLoading, error, isPlaceholderData } = useTrades(range)
+  const tradesQuery = useTrades(range)
+  const { data: trades, isLoading, error, isPlaceholderData } = tradesQuery
   const ready = !isLoading && !isPlaceholderData
   const periodKey = `${preset}|${custom.from}|${custom.to}`
   // №13: итоги прокручиваются при смене периода (ключ — период, чьи сделки уже на экране)
@@ -252,11 +254,13 @@ export function TradesPage() {
         </Card>
       )}
 
-      {error && <Alert tone="error">{t.errors.loadFailed}</Alert>}
+      {error && trades && <LoadError queries={[tradesQuery]} text={t.errors.stale} />}
       {done && <Alert tone="success">{done}</Alert>}
 
       {isLoading ? (
         <TradesSkeleton cards={!desktop} />
+      ) : !trades ? (
+        <LoadError queries={[tradesQuery]} />
       ) : filtered.length === 0 ? (
         <Card className="text-center">
           <p className="text-muted">

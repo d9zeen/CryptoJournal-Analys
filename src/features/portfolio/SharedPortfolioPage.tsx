@@ -3,7 +3,9 @@
  * монеты, доли, изменения, график (без сумм — в процентах к началу); суммы — если включил «Показывать суммы».
  * Внизу — приглашение завести свой портфель. Раскладка как у «Портфеля»: на xl график и «Из чего состоит» рядом.
  */
-import { lazy, Suspense, useMemo, type CSSProperties } from 'react'
+import { Suspense, useMemo, type CSSProperties } from 'react'
+import { LoadError } from '@/components/LoadError'
+import { lazyPart } from '@/components/lazyPart'
 import { Link, useParams } from 'react-router'
 import { useT } from '@/i18n'
 import { Logo } from '@/components/Logo'
@@ -16,7 +18,7 @@ import { useSharedPortfolio } from './shareApi'
 import { Allocation, Spark } from './PortfolioPage'
 import { CoinIcon } from './CoinIcon'
 
-const PortfolioChart = lazy(() => import('./PortfolioChart').then((m) => ({ default: m.PortfolioChart })))
+const PortfolioChart = lazyPart(() => import('./PortfolioChart').then((m) => ({ default: m.PortfolioChart })))
 const signedPct = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + formatPercent(Math.abs(v), 2)
 const btn = 'inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors'
 
@@ -24,7 +26,8 @@ export function SharedPortfolioPage() {
   const t = useT()
   const s = t.portfolio.shared
   const { token } = useParams()
-  const { data, isLoading, isError } = useSharedPortfolio(token)
+  const shared = useSharedPortfolio(token)
+  const { data, isLoading } = shared
   const rows = useMemo(() => sharedRows(data?.coins ?? []), [data])
   const change = useMemo(() => sharedChange24(data?.coins ?? []), [data])
   const points: SeriesPoint[] = useMemo(() => (data?.history ?? []).map((h) => ({ t: Date.parse(h.t), value: Number(h.v), est: null, btc: null })), [data])
@@ -47,10 +50,13 @@ export function SharedPortfolioPage() {
       <main data-shared-portfolio className="mx-auto flex w-full max-w-[2200px] flex-col gap-4 px-4 py-6 sm:px-6">
         {isLoading ? (
           <Skeleton className="h-96" />
-        ) : !data || isError ? (
-          <p data-shared-missing className="mx-auto max-w-md py-16 text-center text-muted">
+        ) : !data && shared.isError ? (
+          // нет связи — это не «ссылку выключили»
+          <LoadError queries={[shared]} />
+        ) : !data ? (
+          <h1 data-shared-missing className="mx-auto max-w-md py-16 text-center text-muted">
             {s.notFound}
-          </p>
+          </h1>
         ) : (
           <>
             <div className="flex flex-wrap items-end justify-between gap-3">

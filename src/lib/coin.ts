@@ -63,6 +63,12 @@ export function baseCoin(symbol: string): string {
  */
 export const COIN_ALIAS: Record<string, string> = { TON: 'GRAM', PUMPFUN: 'PUMP' }
 
+/** Монета с биржи → наша: обёртки Hyperliquid (UBTC → BTC) и расхождения тикеров. Один список для балансов и для истории покупок */
+export const ASSET_ALIAS: Record<string, string> = { UBTC: 'BTC', UETH: 'ETH', USOL: 'SOL', USDT0: 'USDT', ...COIN_ALIAS }
+
+/** Под какими тикерами монету торгуют на биржах: GRAM → GRAM и TON (историю сделок спрашиваем по паре — нужен тикер биржи) */
+export const exchangeTickers = (coin: string): string[] => [coin, ...Object.keys(COIN_ALIAS).filter((k) => COIN_ALIAS[k] === coin)]
+
 /** ключ монеты в базе (для логотипа, цвета, цены): BTCUSDT → BTC, TONUSDT → GRAM */
 export function coinKey(symbol: string): string {
   const b = baseCoin(symbol)

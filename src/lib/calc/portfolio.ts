@@ -5,6 +5,8 @@
  * Монеты без цены показываются, но в сумму не входят. Стейблкоины без указанной цены входа считаются по 1 $.
  */
 
+import { ASSET_ALIAS } from '@/lib/coin'
+
 export type Coin = {
   id: string
   symbol: string
@@ -158,6 +160,18 @@ export type CostBasis = { qty: number; avg: number | null; realized: number; bou
 /** Котировки, равные доллару: только по ним считаем цену входа (BTC-котировки без исторической цены BTC не считаем) */
 const USD_QUOTES: ReadonlySet<string> = new Set(['USDT', 'USDC', 'FDUSD', 'USDE', 'TUSD', 'BUSD', 'USD1', 'DAI', 'USD'])
 
+/** Тикер биржи → монета портфеля (TON → GRAM): балансы записаны под нашим именем, а история — под тикером биржи */
+const coinOf = (asset: string) => ASSET_ALIAS[asset] ?? asset
+/** Комиссия, взятая самой монетой */
+const feeIn = (f: SpotFillLike, asset: string) => (f.fee_asset !== null && coinOf(f.fee_asset) === asset ? f.fee : 0)
+
+/** Сколько монет сейчас по символам — для costBasis (все источники вместе) */
+export function heldAmounts(holdings: Holding[]): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const h of holdings) out[h.symbol] = (out[h.symbol] ?? 0) + (num(h.amount) ?? 0)
+  return out
+}
+
 /**
  * Средняя цена входа по истории спотовых покупок / продаж (средневзвешенная, как у бирж):
  *  - покупка: +количество (минус комиссия, если она в этой монете), +стоимость (плюс комиссия, если она в котировке);
@@ -165,37 +179,67 @@ const USD_QUOTES: ReadonlySet<string> = new Set(['USDT', 'USDC', 'FDUSD', 'USDE'
  *    продают больше, чем куплено по истории (монеты пришли переводом) — лишнее в расчёт не берём;
  *  - всё продано — следующая покупка начинает среднюю заново.
  * Комиссия в третьей монете (BNB) не учитывается — она мала и в долларах на момент сделки неизвестна.
+ *
+ * held — сколько монет на самом деле (heldAmounts). По истории больше, чем есть, — значит, часть ушла без продажи за доллары: вывод,
+ * обмен монеты на монету. Ушли самые старые: иначе 6 ETH по 4000 $, выведенные год назад, портят среднюю у одной новой по 2500 $
+ * (аудит 22.12.2026: сайт показывал 3785 $). Без held — считаем, что всё купленное на месте.
  */
-export function costBasis(fills: SpotFillLike[]): Record<string, CostBasis> {
-  const st: Record<string, { qty: number; cost: number; realized: number; bought: number }> = {}
-  const sorted = [...fills].sort((a, b) => a.at.localeCompare(b.at))
-  for (const f of sorted) {
+export function costBasis(fills: SpotFillLike[], held?: Record<string, number>): Record<string, CostBasis> {
+  const byAsset = new Map<string, SpotFillLike[]>()
+  for (const f of [...fills].sort((a, b) => a.at.localeCompare(b.at))) {
     if (!USD_QUOTES.has(f.quote) || !(f.qty > 0) || !(f.price > 0)) continue
-    const s = (st[f.asset] ??= { qty: 0, cost: 0, realized: 0, bought: 0 })
-    const feeInQuote = f.fee_asset === f.quote ? f.fee : 0
-    const feeInAsset = f.fee_asset === f.asset ? f.fee : 0
-    if (f.side === 'buy') {
-      const got = Math.max(0, f.qty - feeInAsset)
-      s.qty += got
-      s.bought += got
-      s.cost += f.qty * f.price + feeInQuote
-    } else {
-      if (s.qty <= 1e-12) continue
-      const sold = Math.min(f.qty + feeInAsset, s.qty)
-      const part = sold / (f.qty + feeInAsset)
-      const avg = s.cost / s.qty
-      s.realized += sold * f.price * (f.qty / (f.qty + feeInAsset)) - feeInQuote * part - avg * sold
-      s.cost -= avg * sold
-      s.qty -= sold
-      if (s.qty <= 1e-12) {
-        s.qty = 0
-        s.cost = 0
-      }
-    }
+    const asset = coinOf(f.asset)
+    const list = byAsset.get(asset)
+    if (list) list.push(f)
+    else byAsset.set(asset, [f])
   }
   const out: Record<string, CostBasis> = {}
-  for (const [asset, s] of Object.entries(st)) out[asset] = { qty: s.qty, avg: s.qty > 0 ? s.cost / s.qty : null, realized: s.realized, bought: s.bought }
+  for (const [asset, list] of byAsset) out[asset] = assetBasis(asset, list, held ? (held[asset] ?? 0) : null)
   return out
+}
+
+const EPS = 1e-12
+
+function assetBasis(asset: string, fills: SpotFillLike[], held: number | null): CostBasis {
+  const got = (f: SpotFillLike) => Math.max(0, f.qty - feeIn(f, asset))
+  const spent = (f: SpotFillLike) => f.qty + feeIn(f, asset)
+  // сколько монет было по истории после каждой сделки
+  let q = 0
+  const after = fills.map((f) => (q = f.side === 'buy' ? q + got(f) : Math.max(0, q - spent(f))))
+  // сколько из них потом уже не продавали — только такие могли уйти без продажи
+  const free = [...after]
+  for (let i = free.length - 2; i >= 0; i--) free[i] = Math.min(free[i], free[i + 1])
+  const gone = held === null ? 0 : Math.max(0, q - held)
+
+  let qty = 0
+  let cost = 0
+  let realized = 0
+  let bought = 0
+  let left = 0
+  fills.forEach((f, i) => {
+    const feeInQuote = f.fee_asset === f.quote ? f.fee : 0
+    if (f.side === 'buy') {
+      qty += got(f)
+      bought += got(f)
+      cost += f.qty * f.price + feeInQuote
+    } else if (qty > EPS) {
+      const sold = Math.min(spent(f), qty)
+      const part = sold / spent(f)
+      const avg = cost / qty
+      realized += sold * f.price * (f.qty / spent(f)) - feeInQuote * part - avg * sold
+      cost -= avg * sold
+      qty -= sold
+    }
+    // ушедшие без продажи снимаем как можно раньше, по средней — цена остальных не меняется
+    const out = Math.min(gone, free[i]) - left
+    if (out > 0 && qty > EPS) {
+      cost -= (cost / qty) * Math.min(out, qty)
+      qty -= Math.min(out, qty)
+      left += out
+    }
+    if (qty <= EPS) qty = cost = 0
+  })
+  return { qty, avg: qty > 0 ? cost / qty : null, realized, bought }
 }
 
 /** Прибыль, зафиксированная продажами по всем монетам (и тем, которых уже нет на балансе) */

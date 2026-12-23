@@ -4,6 +4,7 @@
  * форма новой сделки (комиссия, биржа, плечо, стоп и тейк), LossLimitBanner.
  */
 import { useEffect, useState, type FormEvent } from 'react'
+import { LoadError } from '@/components/LoadError'
 import { fmt, plural, useT } from '@/i18n'
 import { useApplyDefaultFees, useProfile, useUpdateProfile } from './api'
 import { Card } from '@/components/ui/Card'
@@ -70,7 +71,8 @@ const same = (a: Form, b: Form) => (Object.keys(a) as (keyof Form)[]).every((k) 
 export function TradingTab() {
   const t = useT()
   const s = t.settings.trading
-  const { data: profile } = useProfile()
+  const profileQuery = useProfile()
+  const { data: profile } = profileQuery
   const update = useUpdateProfile()
   const capitalNow = useCapitalNow()
   const [form, setForm] = useState<Form | null>(null)
@@ -82,6 +84,7 @@ export function TradingTab() {
     if (profile) setForm(fromProfile(profile))
   }, [profile])
 
+  if (!profile && profileQuery.isError) return <LoadError queries={[profileQuery]} />
   if (!profile || !form) return <Card className="text-muted">{t.common.loading}</Card>
   const initial = fromProfile(profile)
   const dirty = !same(form, initial)

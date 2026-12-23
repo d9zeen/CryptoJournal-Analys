@@ -7,7 +7,10 @@
  * ниже — плотная таблица монет с долей полоской (на телефоне — строки, раскрываются нажатием). Большое кольцо (Allocation) — только на странице «Поделиться».
  * Балансы бирж приходят сами (api.ts), монеты можно добавить руками.
  */
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { FormError } from '@/components/FormError'
+import { LoadError } from '@/components/LoadError'
+import { lazyPart } from '@/components/lazyPart'
 import { Link } from 'react-router'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { fmt, plural, useT } from '@/i18n'
@@ -29,6 +32,7 @@ import {
   STABLES,
   allocation,
   costBasis,
+  heldAmounts,
   realizedTotal,
   movers,
   portfolioRows,
@@ -66,7 +70,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { seedDemoPortfolio } from '@/features/demo/api'
 import { demoSnapshots } from '@/features/demo/portfolio'
 
-const PortfolioChart = lazy(() => import('./PortfolioChart').then((m) => ({ default: m.PortfolioChart })))
+const PortfolioChart = lazyPart(() => import('./PortfolioChart').then((m) => ({ default: m.PortfolioChart })))
 
 const RANGES: PortfolioRange[] = ['24h', '7d', '1m', '3m', '1y', 'all']
 
@@ -98,15 +102,21 @@ export function PortfolioPage() {
   // гость демо не делится портфелем по ссылке (0024)
   const guest = useAuth().isGuest
   const p = t.portfolio
-  const { data: coins = [], isLoading: coinsLoading } = useCoins()
-  const { data: holdings, isLoading } = useHoldings()
-  const { data: costs = {} } = useCosts()
+  const coinsQuery = useCoins()
+  const holdingsQuery = useHoldings()
+  const costsQuery = useCosts()
+  const { data: coins = [], isLoading: coinsLoading } = coinsQuery
+  const { data: holdings, isLoading } = holdingsQuery
+  const { data: costs = {} } = costsQuery
   // этап 2: средняя цена входа и зафиксированная прибыль — из истории спотовых покупок / продаж на биржах
-  const { data: fills = [] } = useSpotFills()
-  const basis = useMemo(() => costBasis(fills), [fills])
+  const fillsQuery = useSpotFills()
+  const { data: fills = [] } = fillsQuery
+  // нынешнее количество — чтобы выведенные и обменянные монеты не портили среднюю (costBasis)
+  const basis = useMemo(() => costBasis(fills, holdings && heldAmounts(holdings)), [fills, holdings])
   const realized = useMemo(() => realizedTotal(basis), [basis])
-  const { data: snaps = [] } = useSnapshots()
-  const { conns, all } = usePortfolioConnections()
+  const snapsQuery = useSnapshots()
+  const { data: snaps = [] } = snapsQuery
+  const { conns, all, query: connsQuery } = usePortfolioConnections()
   const { data: usage } = useUsage()
   const refresh = useRefreshPortfolio()
   const refreshing = useRefreshing()
@@ -148,6 +158,18 @@ export function PortfolioPage() {
   const ago = newest ? Date.now() - newest : null
 
   if (isLoading || coinsLoading || demoSeeding) return <PortfolioSkeleton />
+
+  // монеты или цены не загрузились — не «0,00 $» и не «портфель пуст»
+  const noConns = connsQuery.isError && !connsQuery.data
+  if (!holdings || !coinsQuery.data || (!list.length && noConns))
+    return (
+      <div className="mx-auto flex w-full max-w-[2200px] flex-col gap-4">
+        <h1 className="font-display text-xl font-semibold">{p.title}</h1>
+        <LoadError queries={[holdingsQuery, coinsQuery, connsQuery]} />
+      </div>
+    )
+  const queries = [holdingsQuery, coinsQuery, costsQuery, fillsQuery, snapsQuery, connsQuery]
+  const failedQueries = queries.filter((q) => q.isError)
 
   if (!list.length && !conns.length)
     return (
@@ -209,6 +231,7 @@ export function PortfolioPage() {
           {fmt(p.failed, { names: failed.map((f) => exchangeName(all.find((c) => c.id === f.id)?.exchange ?? '', '')).join(', ') })}
         </p>
       )}
+      {failedQueries.length > 0 && <LoadError queries={failedQueries} text={failedQueries.some((q) => !q.data) ? t.errors.partial : t.errors.stale} />}
       {coins.length === 0 && <p className="text-sm text-muted">{p.pricesPending}</p>}
 
       <ValueCard rows={rows} totals={totals} realized={fills.length ? realized : null} series={series} range={range} onRange={setRange} hasEstimate={hasEstimate} filtered={source !== null} />
@@ -1006,12 +1029,20 @@ function CoinTable({ rows, conns, costs }: { rows: PortfolioRow[]; conns: Connec
       cancel={p.dialog.cancel}
       loading={del.isPending}
       onConfirm={async () => {
-        for (const h of removing?.holdings.filter((x) => x.connection_id === null) ?? []) await del.mutateAsync(h.id)
-        setRemoving(null)
+        try {
+          for (const h of removing?.holdings.filter((x) => x.connection_id === null) ?? []) await del.mutateAsync(h.id)
+          setRemoving(null)
+        } catch {
+          // окно остаётся открытым, причина — в нём (del.error)
+        }
       }}
-      onClose={() => setRemoving(null)}
+      onClose={() => {
+        setRemoving(null)
+        del.reset()
+      }}
     >
       <p className="text-sm text-muted">{c.removeText}</p>
+      <FormError message={del.error ? dbErrorMessage(del.error, t) : null} />
     </ConfirmDialog>
   )
 
@@ -1180,19 +1211,16 @@ function CostEditor({ symbol, initial, onDone }: { symbol: string; initial: numb
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => ref.current?.focus(), [])
   const num = parseDecimal(value)
-  const save = async () => {
-    if (num === null || num <= 0) return
-    await set.mutateAsync({ symbol, avgPrice: num })
-    onDone()
-  }
+  // не сохранилось — поле остаётся открытым с введённым числом, ошибка под ним
+  const save = (avgPrice: number | null) => set.mutate({ symbol, avgPrice }, { onSuccess: onDone })
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        void save()
+        if (num !== null && num > 0) save(num)
       }}
       onKeyDown={(e) => e.key === 'Escape' && onDone()}
-      className="inline-flex items-center gap-1"
+      className="inline-flex flex-wrap items-center justify-end gap-1"
     >
       <input
         ref={ref}
@@ -1208,14 +1236,17 @@ function CostEditor({ symbol, initial, onDone }: { symbol: string; initial: numb
       {initial !== null && (
         <button
           type="button"
-          onClick={async () => {
-            await set.mutateAsync({ symbol, avgPrice: null })
-            onDone()
-          }}
-          className="rounded-md px-2 py-1 text-xs text-muted hover:bg-surface-2"
+          disabled={set.isPending}
+          onClick={() => save(null)}
+          className="rounded-md px-2 py-1 text-xs text-muted hover:bg-surface-2 disabled:opacity-50"
         >
           {c.clear}
         </button>
+      )}
+      {set.error && (
+        <p role="alert" className="w-full max-w-56 text-right text-xs whitespace-normal text-down">
+          {dbErrorMessage(set.error, t)}
+        </p>
       )}
     </form>
   )

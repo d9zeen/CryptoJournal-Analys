@@ -9,7 +9,7 @@ import { ThemeToggle } from '@/components/ThemeToggle'
 export function AuthLayout({ title, children, cardRef }: { title: string; children: ReactNode; cardRef?: RefObject<HTMLDivElement | null> }) {
   const t = useT()
   return (
-    <div className="relative flex min-h-dvh flex-col items-center justify-center px-4 py-10">
+    <main className="relative flex min-h-dvh flex-col items-center justify-center px-4 py-10">
       {/* язык и тема — в углу, до входа их тоже можно поменять */}
       <div className="absolute top-3 right-3 flex items-center gap-1">
         <LangSwitch />
@@ -26,6 +26,6 @@ export function AuthLayout({ title, children, cardRef }: { title: string; childr
         </Card>
       </div>
       <p className="mt-6 max-w-sm text-center text-xs leading-relaxed text-muted">{t.app.authFooter}</p>
-    </div>
+    </main>
   )
 }

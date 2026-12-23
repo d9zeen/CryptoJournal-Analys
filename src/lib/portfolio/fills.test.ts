@@ -54,6 +54,39 @@ describe('Binance: myTrades по парам монет с баланса', () =>
     const fills = await binanceSpotFills(call, ['ETH'], 2000)
     expect(fills.map((f) => f.external_id)).toEqual(['bn:ETHUSDT:2'])
   })
+  it('монета продана целиком: на балансе её нет, но история уже есть — последняя продажа загружается (аудит 22.12.2026)', async () => {
+    const now = 100 * DAY
+    const sol = [
+      { id: 1, qty: '10', price: '100', commission: '0', commissionAsset: 'BNB', time: 10 * DAY, isBuyer: true },
+      { id: 2, qty: '10', price: '150', commission: '0', commissionAsset: 'BNB', time: now - DAY / 2, isBuyer: false },
+    ]
+    const call = async (_path: string, params: Record<string, string | number>) => (params.symbol === 'SOLUSDT' ? sol : [])
+    const opts = { cursor: new Date(now - DAY / 4).toISOString(), assets: ['USDT'], now }
+    expect((await fetchSpotFills({ exchange: 'binance' }, call, opts))!.fills).toEqual([])
+    expect((await fetchSpotFills({ exchange: 'binance' }, call, { ...opts, known: [{ asset: 'SOL', still_open: true }] }))!.fills.map((f) => f.external_id)).toEqual(['bn:SOLUSDT:2'])
+  })
+  it('проданную целиком и уже записанную монету биржу больше не спрашиваем — бережём лимит запросов', async () => {
+    const asked: string[] = []
+    const call = async (_path: string, params: Record<string, string | number>) => (asked.push(String(params.symbol)), [])
+    await fetchSpotFills({ exchange: 'binance' }, call, { cursor: null, assets: ['ETH'], known: [{ asset: 'SOL', still_open: false }] })
+    expect(asked.sort()).toEqual(['ETHFDUSD', 'ETHUSDC', 'ETHUSDT'])
+  })
+  it('истории монеты ещё нет — берём всю, а не с прошлого раза', async () => {
+    const now = 100 * DAY
+    const call = async (_path: string, params: Record<string, string | number>) =>
+      params.symbol === 'SOLUSDT' ? [{ id: 1, qty: '10', price: '100', commission: '0', commissionAsset: 'BNB', time: 10 * DAY, isBuyer: true }] : []
+    const r = await fetchSpotFills({ exchange: 'binance' }, call, { cursor: new Date(now - DAY).toISOString(), assets: ['SOL'], known: [{ asset: 'BTC', still_open: true }], now })
+    expect(r!.fills.map((f) => f.external_id)).toEqual(['bn:SOLUSDT:1'])
+  })
+  it('GRAM на балансе — это TON биржи: спрашиваем и TONUSDT', async () => {
+    const asked: string[] = []
+    const call = async (_path: string, params: Record<string, string | number>) => (asked.push(String(params.symbol)), [])
+    await fetchSpotFills({ exchange: 'binance' }, call, { cursor: null, assets: ['GRAM'] })
+    expect(asked).toContain('TONUSDT')
+    asked.length = 0
+    await fetchSpotFills({ exchange: 'bingx' }, async (_p, params) => (asked.push(String(params.symbol)), { code: 0, data: { fills: [] } }), { cursor: null, assets: ['PUMP'] })
+    expect(asked).toContain('PUMPFUN-USDT')
+  })
 })
 
 describe('OKX: fills-history SPOT', () => {

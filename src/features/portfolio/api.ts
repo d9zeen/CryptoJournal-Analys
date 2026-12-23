@@ -15,7 +15,7 @@ import { useIsAdmin } from '@/features/admin/api'
 import { activeConnections } from '@/lib/plans'
 import { errorCodeOf, toSyncError } from '@/lib/sync/run'
 import { fetchBalances } from '@/lib/portfolio/balances'
-import { fetchSpotFills } from '@/lib/portfolio/fills'
+import { fetchSpotFills, HISTORY_BY_PAIR, type KnownAsset } from '@/lib/portfolio/fills'
 import type { CoinPlatforms } from '@/lib/portfolio/wallets'
 import type { Coin, Holding, Snapshot, SpotFillLike } from '@/lib/calc/portfolio'
 
@@ -174,8 +174,16 @@ function invalidatePortfolio(qc: ReturnType<typeof useQueryClient>) {
  */
 async function syncSpotFills(c: Connection, assets: string[]) {
   try {
-    const { data: st } = await supabase.from('spot_sync').select('cursor_at').eq('connection_id', c.id).maybeSingle()
-    const r = await fetchSpotFills(c, cexCall(c.id), { cursor: (st as { cursor_at: string } | null)?.cursor_at ?? null, assets })
+    const [{ data: st }, { data: known }] = await Promise.all([
+      supabase.from('spot_sync').select('cursor_at').eq('connection_id', c.id).maybeSingle(),
+      // Binance и BingX: проданные целиком монеты тоже спрашиваем (0046; функции нет — как раньше)
+      HISTORY_BY_PAIR.has(c.exchange) ? supabase.rpc('spot_assets', { p_connection: c.id }) : { data: null },
+    ])
+    const r = await fetchSpotFills(c, cexCall(c.id), {
+      cursor: (st as { cursor_at: string } | null)?.cursor_at ?? null,
+      assets,
+      known: Array.isArray(known) ? (known as KnownAsset[]) : undefined,
+    })
     if (!r) return
     const parts: typeof r.fills[] = []
     for (let i = 0; i < r.fills.length; i += 1000) parts.push(r.fills.slice(i, i + 1000))
@@ -214,11 +222,12 @@ export function useSpotFills() {
 }
 
 /** Подключения для портфеля с учётом тарифа */
-export function usePortfolioConnections(): { conns: Connection[]; all: Connection[]; ready: boolean } {
-  const { data: all = [], isSuccess } = useConnections()
+export function usePortfolioConnections() {
+  const query = useConnections()
+  const { data: all = [], isSuccess } = query
   const { data: usage } = useUsage()
   const { data: isAdmin } = useIsAdmin()
-  return { conns: usage ? portfolioConnections(all, usage.plan, Boolean(isAdmin)) : [], all, ready: isSuccess && Boolean(usage) }
+  return { conns: usage ? portfolioConnections(all, usage.plan, Boolean(isAdmin)) : [], all, ready: isSuccess && Boolean(usage), query }
 }
 
 export function useRefreshPortfolio() {

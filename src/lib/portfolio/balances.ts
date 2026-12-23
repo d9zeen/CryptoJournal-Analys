@@ -23,7 +23,7 @@ import { pmDirectGet, type PmGet } from '@/lib/sync/polymarket'
 import type { CexCall } from '@/lib/sync/cex'
 import { evmBalances, solanaBalances, type CoinPlatforms } from './wallets'
 import { STABLES } from '@/lib/calc/portfolio'
-import { COIN_ALIAS } from '@/lib/coin'
+import { ASSET_ALIAS } from '@/lib/coin'
 
 export type HoldingAccount = 'spot' | 'fund' | 'futures' | 'earn' | 'perp' | 'prediction' | 'wallet'
 export type Balance = { account: HoldingAccount; symbol: string; amount: number; value_usd?: number | null }
@@ -44,16 +44,13 @@ const n = (v: unknown): number => {
 const arr = (v: unknown): Obj[] => (Array.isArray(v) ? (v as Obj[]) : [])
 
 /**
- * Обёртки Hyperliquid (UBTC, UETH…) — это те же монеты; плюс тикеры бирж, которые у CoinGecko другие (TON → GRAM, PUMPFUN → PUMP — lib/coin.ts):
- * иначе у монеты на балансе нет цены и она выпадает из суммы портфеля
+ * Символ биржи → наш (BTC); мусор — null. Обёртки Hyperliquid (UBTC, UETH…) — это те же монеты; плюс тикеры бирж, которые у CoinGecko
+ * другие (TON → GRAM, PUMPFUN → PUMP — ASSET_ALIAS в lib/coin.ts): иначе у монеты на балансе нет цены и она выпадает из суммы портфеля
  */
-const ALIASES: Record<string, string> = { UBTC: 'BTC', UETH: 'ETH', USOL: 'SOL', USDT0: 'USDT', ...COIN_ALIAS }
-
-/** Символ биржи → наш (BTC); мусор — null */
 export function cleanSymbol(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
   const s = raw.trim().toUpperCase()
-  const out = ALIASES[s] ?? s
+  const out = ASSET_ALIAS[s] ?? s
   return /^[A-Z0-9._-]{1,24}$/.test(out) ? out : null
 }
 

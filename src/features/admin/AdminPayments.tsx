@@ -3,6 +3,8 @@
  * переводы без счёта (человек ошибся в сумме) — выбрать его счёт и «Привязать» (admin_attach_transfer), тариф включится.
  */
 import { useEffect, useState, type FormEvent } from 'react'
+import { FormError } from '@/components/FormError'
+import { LoadError } from '@/components/LoadError'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { supabase } from '@/lib/supabase'
@@ -27,7 +29,8 @@ export function AdminPayments() {
   const t = useT()
   const a = t.admin.pay
   const qc = useQueryClient()
-  const { data: settings } = usePaySettings()
+  const settingsQuery = usePaySettings()
+  const { data: settings } = settingsQuery
   const [tron, setTron] = useState('')
   const [evm, setEvm] = useState('')
   const [enabled, setEnabled] = useState(false)
@@ -100,7 +103,9 @@ export function AdminPayments() {
           <TextField label={a.evm} value={evm} onChange={(e) => setEvm(e.target.value)} error={evmBad ? t.errors.invalidData : undefined} spellCheck={false} autoComplete="off" />
           <Switch checked={enabled} onChange={setEnabled} label={a.enabled} />
           {status && <Alert tone={status.tone}>{status.text}</Alert>}
-          <Button type="submit" className="self-start" loading={save.isPending} disabled={tronBad || evmBad}>
+          {/* настройки не загрузились — поля пустые: «Сохранить» стёрло бы адреса кошельков */}
+          {settingsQuery.isError && settings === undefined && <LoadError queries={[settingsQuery]} inline />}
+          <Button type="submit" className="self-start" loading={save.isPending} disabled={settings === undefined || tronBad || evmBad}>
             {a.save}
           </Button>
         </form>
@@ -120,7 +125,9 @@ export function AdminPayments() {
         )}
         <Card className="min-w-0">
           <h3 className="mb-3 font-medium">{a.invoices}</h3>
-          {invoices.length === 0 ? (
+          {list.isError && !list.data ? (
+            <LoadError queries={[list]} inline />
+          ) : invoices.length === 0 ? (
             <p className="text-sm text-muted">{a.noInvoices}</p>
           ) : (
             <ul data-admin-invoices className="flex flex-col divide-y divide-border text-sm">
@@ -148,6 +155,15 @@ function Orphan({ o, unpaid, busy, onAttach }: { o: Orphan; unpaid: AdminInvoice
   const a = t.admin.pay
   const same = unpaid.filter((i) => i.network === o.network && i.token === o.token)
   const [pick, setPick] = useState(same[0]?.id ?? '')
+  const [error, setError] = useState<string | null>(null)
+  async function attach() {
+    setError(null)
+    try {
+      await onAttach(pick)
+    } catch (e) {
+      setError(dbErrorMessage(e, t))
+    }
+  }
   return (
     <li className="flex flex-col gap-2 rounded-lg border border-border p-3 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -167,10 +183,11 @@ function Orphan({ o, unpaid, busy, onAttach }: { o: Orphan; unpaid: AdminInvoice
             </option>
           ))}
         </SelectField>
-        <Button disabled={!pick || busy} onClick={() => void onAttach(pick)}>
+        <Button disabled={!pick || busy} onClick={() => void attach()}>
           {a.attach}
         </Button>
       </div>
+      <FormError message={error} />
     </li>
   )
 }

@@ -990,6 +990,16 @@ const COIN_ALIAS = {
 	TON: "GRAM",
 	PUMPFUN: "PUMP"
 };
+/** Монета с биржи → наша: обёртки Hyperliquid (UBTC → BTC) и расхождения тикеров. Один список для балансов и для истории покупок */
+const ASSET_ALIAS = {
+	UBTC: "BTC",
+	UETH: "ETH",
+	USOL: "SOL",
+	USDT0: "USDT",
+	...COIN_ALIAS
+};
+/** Под какими тикерами монету торгуют на биржах: GRAM → GRAM и TON (историю сделок спрашиваем по паре — нужен тикер биржи) */
+const exchangeTickers = (coin) => [coin, ...Object.keys(COIN_ALIAS).filter((k) => COIN_ALIAS[k] === coin)];
 
 // src/lib/sync/bybitOptions.ts
 /**
@@ -4208,21 +4218,13 @@ const n$1 = (v) => {
 };
 const arr = (v) => Array.isArray(v) ? v : [];
 /**
-* Обёртки Hyperliquid (UBTC, UETH…) — это те же монеты; плюс тикеры бирж, которые у CoinGecko другие (TON → GRAM, PUMPFUN → PUMP — lib/coin.ts):
-* иначе у монеты на балансе нет цены и она выпадает из суммы портфеля
+* Символ биржи → наш (BTC); мусор — null. Обёртки Hyperliquid (UBTC, UETH…) — это те же монеты; плюс тикеры бирж, которые у CoinGecko
+* другие (TON → GRAM, PUMPFUN → PUMP — ASSET_ALIAS в lib/coin.ts): иначе у монеты на балансе нет цены и она выпадает из суммы портфеля
 */
-const ALIASES = {
-	UBTC: "BTC",
-	UETH: "ETH",
-	USOL: "SOL",
-	USDT0: "USDT",
-	...COIN_ALIAS
-};
-/** Символ биржи → наш (BTC); мусор — null */
 function cleanSymbol(raw) {
 	if (typeof raw !== "string") return null;
 	const s = raw.trim().toUpperCase();
-	const out = ALIASES[s] ?? s;
+	const out = ASSET_ALIAS[s] ?? s;
 	return /^[A-Z0-9._-]{1,24}$/.test(out) ? out : null;
 }
 /** Одинаковые (счёт, монета) — в одну строку; нули и заём — прочь */
@@ -4446,10 +4448,12 @@ async function fetchBalances(conn, deps) {
 *  - Bybit: /v5/execution/list?category=spot — окна по 7 дней, первый раз за 2 года; плюс «Конвертация» (владелец 19.11.2026: тоже спот) —
 *    /v5/asset/exchange/query-convert-history (новая, с 10.09.2025 и с сайта) и /v5/asset/exchange/order-record (старый «Обмен монет»):
 *    USDT → монета = покупка по курсу обмена, монета → USDT = продажа; монета ↔ монета и стейбл ↔ стейбл — без долларовой цены, мимо;
-*  - Binance: /api/v3/myTrades — по парам монет, которые сейчас на балансе (к USDT / USDC / FDUSD), с первой сделки по номерам;
+*  - Binance: /api/v3/myTrades — по парам монет (к USDT / USDC / FDUSD), с первой сделки по номерам. Монеты — те, что на балансе, и те,
+*    что по нашей истории ещё не проданы (opts.known): иначе монету продали целиком — на балансе её нет, и последняя продажа не загружалась
+*    (аудит 22.12.2026: средняя цена и «зафиксировано» врали). Монеты, купленной и проданной целиком до подключения, не увидим — списка у Binance нет;
 *  - OKX: /api/v5/trade/fills-history?instType=SPOT — последние 3 месяца (больше OKX не хранит);
 *  - Bitget: единый аккаунт — /api/v3/trade/fills?category=SPOT (окна по 30 дней), классический — /api/v2/spot/trade/fills; 90 дней;
-*  - BingX: /openApi/spot/v1/trade/myTrades — по парам монет с баланса, только последние 7 дней (дальше копится с каждой загрузкой);
+*  - BingX: /openApi/spot/v1/trade/myTrades — по парам тех же монет, только последние 7 дней (дальше копится с каждой загрузкой);
 *  - Hyperliquid: userFillsByTime по адресу (спот — монеты «@N» и «PURR/USDC», названия из spotMeta), последние 10 000 исполнений.
 * Повторы безопасны: в базе unique (подключение, external_id), поэтому следующая загрузка берёт с запасом в сутки.
 */
@@ -4625,11 +4629,12 @@ const BINANCE_QUOTES = [
 	"FDUSD"
 ];
 /**
-* assets — монеты на балансе (у Binance история сделок — только по конкретной паре, поэтому собираем пары к USDT / USDC / FDUSD).
+* assets — тикеры монет (у Binance история сделок — только по конкретной паре, поэтому собираем пары к USDT / USDC / FDUSD).
 * from = null — вся история (по номерам сделок с нуля); иначе — последние 1000 сделок пары, а если и они все новее from —
 * всё равно вся история (у Binance «с такого-то времени» ограничено сутками).
+* isNew — монета, истории которой ещё нет: берём всю, даже если остальные — с прошлого раза.
 */
-async function binanceSpotFills(call, assets, from) {
+async function binanceSpotFills(call, assets, from, isNew = () => false) {
 	const out = [];
 	const symbols = [...new Set(assets.map(clean))].filter((a) => okSym(a) && !USD_QUOTES.has(a)).flatMap((a) => BINANCE_QUOTES.map((q) => ({
 		symbol: a + q,
@@ -4655,7 +4660,7 @@ async function binanceSpotFills(call, assets, from) {
 		for (const x of rows) out.push(...only([fill(`bn:${symbol}:${x.id}`, pair, x.isBuyer ? "buy" : "sell", x.qty, x.price, x.commission, x.commissionAsset, x.time)]));
 	};
 	await inBatches(symbols, 3, async ({ symbol, pair }) => {
-		if (from !== null) {
+		if (from !== null && !isNew(pair.asset)) {
 			const latest = await get(symbol, {});
 			if (latest === null) return;
 			if (latest.length < 1e3 || Math.min(...latest.map((x) => n(x.time))) <= from) {
@@ -4756,8 +4761,8 @@ async function bitgetSpotFills(call, from, to) {
 }
 const BINGX_DAYS = 7;
 const BINGX_QUOTES = ["USDT", "USDC"];
-/** История BingX — только по паре (BTC-USDT) и только за 7 дней; пары — из монет на балансе */
-async function bingxSpotFills(call, assets, from, to) {
+/** История BingX — только по паре (BTC-USDT) и только за 7 дней; isNew — истории монеты ещё нет: берём все 7 дней */
+async function bingxSpotFills(call, assets, from, to, isNew = () => false) {
 	const out = [];
 	const symbols = [...new Set(assets.map(clean))].filter((a) => okSym(a) && !USD_QUOTES.has(a)).flatMap((a) => BINGX_QUOTES.map((q) => ({
 		asset: a,
@@ -4765,7 +4770,7 @@ async function bingxSpotFills(call, assets, from, to) {
 	})));
 	await inBatches(symbols, 3, async (pair) => {
 		const symbol = `${pair.asset}-${pair.quote}`;
-		let start = from;
+		let start = isNew(pair.asset) ? Math.min(from, to - BINGX_DAYS * DAY$1) : from;
 		for (let page = 0; page < 20; page++) {
 			let rows;
 			try {
@@ -4818,22 +4823,28 @@ async function hyperliquidSpotFills(address, from, fetchFn = fetch) {
 	const fills = await fetchHlFills(address, from, fetchFn);
 	return only(fills.filter((f) => f.coin.startsWith("@") || f.coin.includes("/")).map((f) => fill(`hl:${f.tid}`, pairs.get(f.coin) ?? null, f.side === "B" ? "buy" : "sell", f.sz, f.px, f.fee, cleanSymbol(f.feeToken ?? "USDC"), f.time)));
 }
+/** История — только по конкретной паре: нужно знать, какие монеты спрашивать (KnownAsset) */
+const HISTORY_BY_PAIR = /* @__PURE__ */ new Set(["binance", "bingx"]);
 /**
 * Новые исполнения подключения с прошлого раза (cursor — ISO или null: первый раз — вся доступная история).
 * Возвращает исполнения и новый курсор (сейчас) или null, если биржа историю спота не отдаёт.
 * call — запросы к бирже с ключом (exchange-proxy / sync-worker); Hyperliquid — по адресу (api_key), напрямую через fetchFn.
+* assets — монеты на балансе, known — тикеры, по которым история уже записана (spot_assets, 0046; только для HISTORY_BY_PAIR,
+* функции в базе нет — undefined, как раньше).
 */
 async function fetchSpotFills(conn, call, opts) {
 	const now = opts.now ?? Date.now();
 	const since = opts.cursor ? Date.parse(opts.cursor) - DAY$1 : null;
 	const back = (days) => Math.max(since ?? 0, now - days * DAY$1);
+	const tickers = () => [.../* @__PURE__ */ new Set([...opts.assets.flatMap(exchangeTickers), ...(opts.known ?? []).filter((k) => k.still_open).map((k) => k.asset)])];
+	const isNew = (asset) => opts.known !== void 0 && !opts.known.some((k) => k.asset === asset);
 	let fills;
 	switch (conn.exchange) {
 		case "bybit":
 			fills = [...await bybitSpotFills(call, back(730), now), ...await bybitConvertFills(call)];
 			break;
 		case "binance":
-			fills = await binanceSpotFills(call, opts.assets, since);
+			fills = await binanceSpotFills(call, tickers(), since, isNew);
 			break;
 		case "okx":
 			fills = await okxSpotFills(call, back(90));
@@ -4842,7 +4853,7 @@ async function fetchSpotFills(conn, call, opts) {
 			fills = await bitgetSpotFills(call, back(BITGET_DAYS), now);
 			break;
 		case "bingx":
-			fills = await bingxSpotFills(call, opts.assets, back(BINGX_DAYS), now);
+			fills = await bingxSpotFills(call, tickers(), back(BINGX_DAYS), now, isNew);
 			break;
 		case "hyperliquid":
 			if (!conn.api_key) return null;
@@ -4967,4 +4978,4 @@ function twinRange(trades) {
 	};
 }
 
-export { READ_PATHS, SyncError, buildQuery, bybitSignature, callExchange, fetchBalances, fetchSpotFills, findTwins, isCex, parseSecret, runSync, toSyncError, twinRange };
+export { HISTORY_BY_PAIR, READ_PATHS, SyncError, buildQuery, bybitSignature, callExchange, fetchBalances, fetchSpotFills, findTwins, isCex, parseSecret, runSync, toSyncError, twinRange };

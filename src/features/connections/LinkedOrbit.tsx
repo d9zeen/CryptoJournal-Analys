@@ -11,7 +11,8 @@
  *    только сделки этой биржи и виден статус, нажатие — панель биржи) и «Подключить ещё».
  * Проблемы с ключом — строками под блоком (ConnectionsCard).
  */
-import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useMemo, useState, type ReactNode } from 'react'
+import { lazyPart } from '@/components/lazyPart'
 import { useNavigate } from 'react-router'
 import { fmt, useT } from '@/i18n'
 import { exchangeName } from '@/lib/exchanges'
@@ -37,7 +38,7 @@ import { errorCodeOf, type Connection } from './api'
 
 /** все сделки за всё время — для порядка монет (доли в мозге стоят на своих местах при любом диапазоне) */
 const ALL_TIME = { from: null, to: null }
-const TradeBrain3D = lazy(() => import('@/components/fx/TradeBrain3D').then((m) => ({ default: m.TradeBrain3D })))
+const TradeBrain3D = lazyPart(() => import('@/components/fx/TradeBrain3D').then((m) => ({ default: m.TradeBrain3D })))
 
 /** сколько последних сделок на спирали (больше — мелко и тяжело); остальные — в итоге справа */
 const MAX_NODES = 5000

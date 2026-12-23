@@ -5,6 +5,7 @@
  * Живёт внутри формы «Торговли», поэтому своей <form> нет: Enter в полях добавляет запись, а не сохраняет настройки.
  */
 import { useRef, useState, type KeyboardEvent } from 'react'
+import { FormError } from '@/components/FormError'
 import { fmt, useT } from '@/i18n'
 import { Button } from '@/components/ui/Button'
 import { NumberField, TextField } from '@/components/ui/Field'
@@ -154,6 +155,7 @@ export function CashFlows({ start }: { start: number | null }) {
           ))}
         </ul>
       )}
+      <FormError message={del.error ? dbErrorMessage(del.error, t) : null} />
       {flows.length > SHOWN && (
         <button type="button" className="self-start text-sm text-primary hover:underline" onClick={() => setAll(!all)}>
           {all ? s.less : fmt(s.all, { n: flows.length })}

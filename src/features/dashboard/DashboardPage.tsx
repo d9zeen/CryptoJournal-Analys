@@ -1,4 +1,6 @@
-import { lazy, Suspense, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Suspense, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { LoadError } from '@/components/LoadError'
+import { lazyPart } from '@/components/lazyPart'
 import { DashboardSkeleton, Skeleton } from '@/components/Skeleton'
 import { zonedParts } from '@/lib/tz'
 import { useNavigate, useSearchParams } from 'react-router'
@@ -10,7 +12,6 @@ import { hasCapital } from '@/lib/calc/cashflow'
 import { PeriodFilter } from '@/components/PeriodFilter'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import { Alert } from '@/components/ui/Alert'
 import { useTimeZone } from '@/lib/useTimeZone'
 import { previousRange, rangeFor, type CustomRange, type PeriodPreset } from '@/lib/period'
 import { formatUsd } from '@/lib/format'
@@ -28,8 +29,8 @@ import { PlanEndingBanner } from '@/features/plans/PlanEndingBanner'
 import { RecapButton } from '@/features/recap/MonthRecap'
 
 // Recharts тяжёлый — грузим графики отдельным файлом
-const EquityChart = lazy(() => import('./charts').then((m) => ({ default: m.EquityChart })))
-const DailyPnlChart = lazy(() => import('./charts').then((m) => ({ default: m.DailyPnlChart })))
+const EquityChart = lazyPart(() => import('./charts').then((m) => ({ default: m.EquityChart })))
+const DailyPnlChart = lazyPart(() => import('./charts').then((m) => ({ default: m.DailyPnlChart })))
 
 export function DashboardPage() {
   const t = useT()
@@ -39,7 +40,8 @@ export function DashboardPage() {
   const tz = useTimeZone()
   const range = useMemo(() => rangeFor(preset, custom, new Date(), tz), [preset, custom, tz])
 
-  const { data: trades, isLoading, error, isPlaceholderData } = useTrades(range)
+  const tradesQuery = useTrades(range)
+  const { data: trades, isLoading, error, isPlaceholderData } = tradesQuery
   // прошлый период той же длины — для сравнения в верхнем ряду («Всё время» — без сравнения)
   const prev = useMemo(() => previousRange(preset, custom, new Date(), tz), [preset, custom, tz])
   const { data: prevTrades, isPlaceholderData: prevPlaceholder } = useTrades(prev?.range ?? { from: null, to: null }, prev !== null)
@@ -111,7 +113,7 @@ export function DashboardPage() {
         {!isNew && <PeriodFilter preset={preset} custom={custom} onPreset={setPreset} onCustom={setCustom} />}
       </div>
 
-      {error && <Alert tone="error">{t.errors.loadFailed}</Alert>}
+      {error && trades && <LoadError queries={[tradesQuery]} text={t.errors.stale} />}
 
       <PlanEndingBanner />
 
@@ -119,6 +121,9 @@ export function DashboardPage() {
 
       {isLoading ? (
         <DashboardSkeleton />
+      ) : !trades ? (
+        // не загрузилось — это не «сделок нет»
+        <LoadError queries={[tradesQuery]} />
       ) : isNew ? (
         <Welcome />
       ) : stats.closed.length === 0 ? (
@@ -187,7 +192,7 @@ export function DashboardPage() {
           </div>
 
           {/* новые блоки — после кривой капитала: последние сделки и мини-календарь текущего месяца (на широком экране — рядом) */}
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <RecentTrades trades={trades ?? []} timeZone={tz} i={7} />
             <MiniCalendar timeZone={tz} i={8} />
           </div>

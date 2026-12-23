@@ -48,7 +48,8 @@ export function usePaySettings() {
     staleTime: 60_000,
     queryFn: async () => {
       const { data, error } = await supabase.from('payment_settings').select('tron_address, evm_address, enabled').maybeSingle()
-      if (error) return null // миграция ещё не применена — оплаты нет
+      // ошибка — не «оплаты нет»: иначе в админке открылись бы пустые поля и «Сохранить» стёрло бы адреса кошельков
+      if (error) throw error
       return data as PaySettings | null
     },
   })

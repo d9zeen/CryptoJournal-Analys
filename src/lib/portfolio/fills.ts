@@ -6,10 +6,12 @@
  *  - Bybit: /v5/execution/list?category=spot — окна по 7 дней, первый раз за 2 года; плюс «Конвертация» (владелец 19.11.2026: тоже спот) —
  *    /v5/asset/exchange/query-convert-history (новая, с 10.09.2025 и с сайта) и /v5/asset/exchange/order-record (старый «Обмен монет»):
  *    USDT → монета = покупка по курсу обмена, монета → USDT = продажа; монета ↔ монета и стейбл ↔ стейбл — без долларовой цены, мимо;
- *  - Binance: /api/v3/myTrades — по парам монет, которые сейчас на балансе (к USDT / USDC / FDUSD), с первой сделки по номерам;
+ *  - Binance: /api/v3/myTrades — по парам монет (к USDT / USDC / FDUSD), с первой сделки по номерам. Монеты — те, что на балансе, и те,
+ *    что по нашей истории ещё не проданы (opts.known): иначе монету продали целиком — на балансе её нет, и последняя продажа не загружалась
+ *    (аудит 22.12.2026: средняя цена и «зафиксировано» врали). Монеты, купленной и проданной целиком до подключения, не увидим — списка у Binance нет;
  *  - OKX: /api/v5/trade/fills-history?instType=SPOT — последние 3 месяца (больше OKX не хранит);
  *  - Bitget: единый аккаунт — /api/v3/trade/fills?category=SPOT (окна по 30 дней), классический — /api/v2/spot/trade/fills; 90 дней;
- *  - BingX: /openApi/spot/v1/trade/myTrades — по парам монет с баланса, только последние 7 дней (дальше копится с каждой загрузкой);
+ *  - BingX: /openApi/spot/v1/trade/myTrades — по парам тех же монет, только последние 7 дней (дальше копится с каждой загрузкой);
  *  - Hyperliquid: userFillsByTime по адресу (спот — монеты «@N» и «PURR/USDC», названия из spotMeta), последние 10 000 исполнений.
  * Повторы безопасны: в базе unique (подключение, external_id), поэтому следующая загрузка берёт с запасом в сутки.
  */
@@ -21,6 +23,7 @@ import { bingxGet } from '@/lib/sync/bingx'
 import { HL_API, fetchHlFills, type HlFill } from '@/lib/sync/hyperliquid'
 import { cleanSymbol, isTransient } from '@/lib/portfolio/balances'
 import { DAY, ExchangeError, inBatches, windows, type CexCall } from '@/lib/sync/cex'
+import { exchangeTickers } from '@/lib/coin'
 
 export type SpotFill = {
   external_id: string
@@ -164,11 +167,12 @@ export async function bybitConvertFills(call: CexCall): Promise<SpotFill[]> {
 // ---------- Binance ----------
 const BINANCE_QUOTES = ['USDT', 'USDC', 'FDUSD']
 /**
- * assets — монеты на балансе (у Binance история сделок — только по конкретной паре, поэтому собираем пары к USDT / USDC / FDUSD).
+ * assets — тикеры монет (у Binance история сделок — только по конкретной паре, поэтому собираем пары к USDT / USDC / FDUSD).
  * from = null — вся история (по номерам сделок с нуля); иначе — последние 1000 сделок пары, а если и они все новее from —
  * всё равно вся история (у Binance «с такого-то времени» ограничено сутками).
+ * isNew — монета, истории которой ещё нет: берём всю, даже если остальные — с прошлого раза.
  */
-export async function binanceSpotFills(call: CexCall, assets: string[], from: number | null): Promise<SpotFill[]> {
+export async function binanceSpotFills(call: CexCall, assets: string[], from: number | null, isNew: (asset: string) => boolean = () => false): Promise<SpotFill[]> {
   const out: SpotFill[] = []
   const symbols = [...new Set(assets.map(clean))].filter((a) => okSym(a) && !USD_QUOTES.has(a)).flatMap((a) => BINANCE_QUOTES.map((q) => ({ symbol: a + q, pair: { asset: a, quote: q } })))
   const get = async (symbol: string, extra: Record<string, number>) => {
@@ -185,7 +189,7 @@ export async function binanceSpotFills(call: CexCall, assets: string[], from: nu
     for (const x of rows) out.push(...only([fill(`bn:${symbol}:${x.id}`, pair, x.isBuyer ? 'buy' : 'sell', x.qty, x.price, x.commission, x.commissionAsset, x.time)]))
   }
   await inBatches(symbols, 3, async ({ symbol, pair }) => {
-    if (from !== null) {
+    if (from !== null && !isNew(pair.asset)) {
       const latest = await get(symbol, {})
       if (latest === null) return
       if (latest.length < 1000 || Math.min(...latest.map((x) => n(x.time))) <= from) {
@@ -270,13 +274,13 @@ export async function bitgetSpotFills(call: CexCall, from: number, to: number): 
 // ---------- BingX ----------
 const BINGX_DAYS = 7
 const BINGX_QUOTES = ['USDT', 'USDC']
-/** История BingX — только по паре (BTC-USDT) и только за 7 дней; пары — из монет на балансе */
-export async function bingxSpotFills(call: CexCall, assets: string[], from: number, to: number): Promise<SpotFill[]> {
+/** История BingX — только по паре (BTC-USDT) и только за 7 дней; isNew — истории монеты ещё нет: берём все 7 дней */
+export async function bingxSpotFills(call: CexCall, assets: string[], from: number, to: number, isNew: (asset: string) => boolean = () => false): Promise<SpotFill[]> {
   const out: SpotFill[] = []
   const symbols = [...new Set(assets.map(clean))].filter((a) => okSym(a) && !USD_QUOTES.has(a)).flatMap((a) => BINGX_QUOTES.map((q) => ({ asset: a, quote: q })))
   await inBatches(symbols, 3, async (pair) => {
     const symbol = `${pair.asset}-${pair.quote}`
-    let start = from
+    let start = isNew(pair.asset) ? Math.min(from, to - BINGX_DAYS * DAY) : from
     for (let page = 0; page < 20; page++) {
       let rows: Obj[]
       try {
@@ -326,6 +330,12 @@ export async function hyperliquidSpotFills(address: string, from: number, fetchF
   )
 }
 
+/** История — только по конкретной паре: нужно знать, какие монеты спрашивать (KnownAsset) */
+export const HISTORY_BY_PAIR: ReadonlySet<string> = new Set(['binance', 'bingx'])
+
+/** Тикер, по которому история уже записана; still_open — по ней куплено больше, чем продано */
+export type KnownAsset = { asset: string; still_open: boolean }
+
 /** Какие биржи умеют отдавать историю спота (у остальных — цена входа руками) */
 export const SPOT_HISTORY: ReadonlySet<string> = new Set(['bybit', 'binance', 'okx', 'bitget', 'bingx', 'hyperliquid'])
 
@@ -333,16 +343,21 @@ export const SPOT_HISTORY: ReadonlySet<string> = new Set(['bybit', 'binance', 'o
  * Новые исполнения подключения с прошлого раза (cursor — ISO или null: первый раз — вся доступная история).
  * Возвращает исполнения и новый курсор (сейчас) или null, если биржа историю спота не отдаёт.
  * call — запросы к бирже с ключом (exchange-proxy / sync-worker); Hyperliquid — по адресу (api_key), напрямую через fetchFn.
+ * assets — монеты на балансе, known — тикеры, по которым история уже записана (spot_assets, 0046; только для HISTORY_BY_PAIR,
+ * функции в базе нет — undefined, как раньше).
  */
 export async function fetchSpotFills(
   conn: { exchange: string; api_key?: string },
   call: CexCall,
-  opts: { cursor: string | null; assets: string[]; now?: number; fetchFn?: typeof fetch },
+  opts: { cursor: string | null; assets: string[]; known?: KnownAsset[]; now?: number; fetchFn?: typeof fetch },
 ): Promise<{ fills: SpotFill[]; cursor: string } | null> {
   const now = opts.now ?? Date.now()
   // с запасом в сутки: биржа может отдать исполнение позже, повторы база отбросит
   const since = opts.cursor ? Date.parse(opts.cursor) - DAY : null
   const back = (days: number) => Math.max(since ?? 0, now - days * DAY)
+  // Binance и BingX отдают историю только по паре: спрашиваем и проданные целиком монеты, и тикер биржи (GRAM на балансе — это TON)
+  const tickers = () => [...new Set([...opts.assets.flatMap(exchangeTickers), ...(opts.known ?? []).filter((k) => k.still_open).map((k) => k.asset)])]
+  const isNew = (asset: string) => opts.known !== undefined && !opts.known.some((k) => k.asset === asset)
   let fills: SpotFill[]
   switch (conn.exchange) {
     case 'bybit':
@@ -350,7 +365,7 @@ export async function fetchSpotFills(
       fills = [...(await bybitSpotFills(call, back(BYBIT_SPOT_DAYS), now)), ...(await bybitConvertFills(call))]
       break
     case 'binance':
-      fills = await binanceSpotFills(call, opts.assets, since)
+      fills = await binanceSpotFills(call, tickers(), since, isNew)
       break
     case 'okx':
       fills = await okxSpotFills(call, back(90))
@@ -359,7 +374,7 @@ export async function fetchSpotFills(
       fills = await bitgetSpotFills(call, back(BITGET_DAYS), now)
       break
     case 'bingx':
-      fills = await bingxSpotFills(call, opts.assets, back(BINGX_DAYS), now)
+      fills = await bingxSpotFills(call, tickers(), back(BINGX_DAYS), now, isNew)
       break
     case 'hyperliquid':
       if (!conn.api_key) return null

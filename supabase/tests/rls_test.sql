@@ -881,6 +881,9 @@ select add_exchange_connection('hyperliquid', '0x7777777777777777777777777777777
 select pg_temp.check(add_spot_fills(:'f_conn', '[{"external_id":"t1","asset":"btc","quote":"usdt","side":"buy","qty":0.1,"price":60000,"fee":0.0001,"fee_asset":"BTC","at":"2026-10-01T10:00:00Z"},{"external_id":"t2","asset":"BTC","quote":"USDT","side":"sell","qty":0.05,"price":70000,"fee":3.5,"fee_asset":"USDT","at":"2026-11-01T10:00:00Z"}]', '2026-11-02T00:00:00Z') = 2, 'исполнения записаны');
 select pg_temp.check(add_spot_fills(:'f_conn', '[{"external_id":"t1","asset":"BTC","quote":"USDT","side":"buy","qty":0.1,"price":60000,"at":"2026-10-01T10:00:00Z"}]', null) = 0, 'повтор того же исполнения не записывается');
 select pg_temp.check((select asset = 'BTC' and quote = 'USDT' from spot_fills where external_id = 't1'), 'монета и котировка — заглавными');
+select pg_temp.check((select array_agg(asset || ':' || still_open) from spot_assets(:'f_conn')) = array['BTC:true'], '0046: монета с историей, продана наполовину — спрашиваем дальше');
+select add_spot_fills(:'f_conn', '[{"external_id":"t3","asset":"SOL","quote":"USDT","side":"buy","qty":10,"price":100,"fee":0.01,"fee_asset":"SOL","at":"2026-10-01T10:00:00Z"},{"external_id":"t4","asset":"SOL","quote":"USDT","side":"sell","qty":9.98,"price":150,"fee":1,"fee_asset":"USDT","at":"2026-10-02T10:00:00Z"}]', null);
+select pg_temp.check((select not still_open from spot_assets(:'f_conn') where asset = 'SOL'), '0046: продана вся (осталась пыль) — больше не спрашиваем');
 select pg_temp.check((select cursor_at = '2026-11-02T00:00:00Z' from spot_sync where connection_id = :'f_conn'), 'запомнено, откуда продолжать');
 select add_spot_fills(:'f_conn', '[]', '2026-10-15T00:00:00Z');
 select pg_temp.check((select cursor_at = '2026-11-02T00:00:00Z' from spot_sync where connection_id = :'f_conn'), 'курсор назад не отъезжает');
@@ -892,12 +895,14 @@ select pg_temp.expect_error($$update spot_sync set cursor_at = now()$$, 'permiss
 select pg_temp.check(true, 'курсор напрямую не изменить');
 set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-000000000002';
 select pg_temp.check((select count(*) from spot_fills) = 0 and (select count(*) from spot_sync) = 0, 'B не видит историю покупок F');
+select pg_temp.check((select count(*) from spot_assets(:'f_conn')) = 0, '0046: B не видит монеты F');
 select pg_temp.expect_error($$select add_spot_fills('$$ || :'f_conn' || $$', '[]', now())$$, 'NOT_FOUND|PLAN_REQUIRED');
 select pg_temp.check(true, 'B не пишет в подключение F');
 reset role;
 set role anon;
 set request.jwt.claim.sub = '';
 select pg_temp.expect_error($$select * from spot_fills$$, 'permission denied');
+select pg_temp.expect_error($$select spot_assets('00000000-0000-0000-0000-000000000000')$$, 'permission denied');
 select pg_temp.expect_error($$select add_spot_fills('00000000-0000-0000-0000-000000000000', '[]', now())$$, 'permission denied');
 select pg_temp.check(true, 'аноним не видит и не пишет историю покупок');
 reset role;

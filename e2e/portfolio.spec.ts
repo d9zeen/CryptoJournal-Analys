@@ -451,3 +451,24 @@ test('кольцо долей по ссылке на телефоне: посл�
   await expect(alloc.locator('ul.alloc-legend')).not.toHaveAttribute('data-hover', /.+/)
   await expect(alloc.locator('li[data-seg="C0"]')).toHaveCSS('opacity', '1')
 })
+
+test('средняя цена: выведенные раньше монеты её не портят, TON с биржи находится как GRAM (аудит 22.12.2026)', async ({ page, db, isMobile }) => {
+  test.skip(isMobile, 'таблица — от 1024px')
+  proPlus(db)
+  db.connections = []
+  db.coins = [...COINS, coin('gram', 'GRAM', 'Gram', 15, 3, 1, null)]
+  const at = new Date().toISOString()
+  db.holdings = [
+    { id: 'h1', connection_id: null, account: 'manual', symbol: 'ETH', amount: 1, value_usd: null, note: null, updated_at: at },
+    { id: 'h2', connection_id: null, account: 'manual', symbol: 'GRAM', amount: 10, value_usd: null, note: null, updated_at: at },
+  ]
+  const fill = (asset: string, qty: number, price: number, day: string) => ({ asset, quote: 'USDT', side: 'buy', qty, price, fee: 0, fee_asset: null, at: `${day}T10:00:00Z` })
+  // 6 ETH по 4 000 $ ушли с биржи переводом, потом куплен 1 по 2 500 $ — раньше сайт показывал 3 785,71 $
+  db.spotFills = [fill('ETH', 6, 4000, '2026-01-10'), fill('ETH', 1, 2500, '2026-06-10'), fill('TON', 10, 2, '2026-06-11')]
+  await fakeSupabase(page, db)
+  await page.goto('portfolio')
+  const table = page.locator('[data-portfolio-table]')
+  await expect(table.locator('[data-coin="ETH"]')).toContainText(/2\s500/)
+  await expect(table.locator('[data-coin="ETH"]')).toContainText(/\+500,00\s\$/)
+  await expect(table.locator('[data-coin="GRAM"]')).toContainText(/\+10,00\s\$/)
+})

@@ -3,6 +3,7 @@
  * RequireAdmin проверяет вход до загрузки страницы. База проверяет каждый запрос отдельно.
  */
 import { intlLocale } from '@/lib/locale'
+import { LoadError } from '@/components/LoadError'
 import { useMemo, useState, type ReactNode } from 'react'
 import { fmt, useT } from '@/i18n'
 import { useAuth } from '@/features/auth/AuthProvider'
@@ -27,7 +28,8 @@ export function AdminPage() {
   const t = useT()
   const a = t.admin
   const { user } = useAuth()
-  const { data: users = [], isLoading, error } = useAdminUsers()
+  const usersQuery = useAdminUsers()
+  const { data: users = [], isLoading } = usersQuery
   const setPlan = useAdminSetPlan()
   const resetUsage = useAdminResetUsage()
   const setAdmin = useAdminSetAdmin()
@@ -209,10 +211,11 @@ export function AdminPage() {
       <AdminPayments />
 
       {status && <Alert tone={status.tone}>{status.text}</Alert>}
-      {error && <Alert tone="error">{t.errors.loadFailed}</Alert>}
 
       {isLoading ? (
         <p className="text-muted">{t.common.loading}</p>
+      ) : usersQuery.isError && !usersQuery.data ? (
+        <LoadError queries={[usersQuery]} />
       ) : shown.length === 0 ? (
         <Card className="text-center text-muted">{a.empty}</Card>
       ) : desktop ? (

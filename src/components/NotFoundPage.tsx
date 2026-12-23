@@ -10,7 +10,7 @@ export function NotFoundPage() {
   const t = useT()
   const { user } = useAuth()
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-4 text-center">
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 px-4 text-center">
       <Link to="/" aria-label={t.app.name}>
         <Logo size="lg" />
       </Link>
@@ -29,6 +29,6 @@ export function NotFoundPage() {
           {t.common.toHome}
         </Link>
       </div>
-    </div>
+    </main>
   )
 }

@@ -14,7 +14,7 @@
  */
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { callLighter } from '../_shared/lighter.ts'
-import { READ_PATHS, callExchange, fetchBalances, fetchSpotFills, findTwins, isCex, parseSecret, runSync, twinRange } from './engine.js'
+import { READ_PATHS, callExchange, fetchBalances, fetchSpotFills, HISTORY_BY_PAIR, findTwins, isCex, parseSecret, runSync, twinRange } from './engine.js'
 
 const ID_CHUNK = 150
 const CHUNK = 500
@@ -88,7 +88,13 @@ Deno.serve(async (req) => {
     if (!cred && conn.exchange !== 'hyperliquid') return
     try {
       const { data: st } = await admin.from('spot_sync').select('cursor_at').eq('connection_id', conn.id).maybeSingle()
-      const r = await fetchSpotFills({ exchange: conn.exchange as string, api_key: conn.api_key as string }, cexCall, { cursor: (st?.cursor_at as string | undefined) ?? null, assets })
+      // Binance и BingX: проданные целиком монеты тоже спрашиваем (0046; функции в базе нет — как раньше)
+      const { data: known } = HISTORY_BY_PAIR.has(conn.exchange as string) ? await admin.rpc('spot_assets', { p_connection: conn.id }) : { data: null }
+      const r = await fetchSpotFills({ exchange: conn.exchange as string, api_key: conn.api_key as string }, cexCall, {
+        cursor: (st?.cursor_at as string | undefined) ?? null,
+        assets,
+        known: Array.isArray(known) ? (known as { asset: string; still_open: boolean }[]) : undefined,
+      })
       if (!r) return
       const parts = r.fills.length ? chunks(r.fills, 5000) : [[]]
       for (let i = 0; i < parts.length; i++) {

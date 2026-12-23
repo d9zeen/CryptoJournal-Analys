@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allocation, coinsBySymbol, costBasis, estimateHistory, sharedChange24, sharedRows, movers, portfolioRows, portfolioSeries, portfolioTotals, realizedTotal, thinOut, type Coin, type Holding } from './portfolio'
+import { allocation, coinsBySymbol, costBasis, estimateHistory, heldAmounts, sharedChange24, sharedRows, movers, portfolioRows, portfolioSeries, portfolioTotals, realizedTotal, thinOut, type Coin, type Holding } from './portfolio'
 
 const coin = (symbol: string, price: number | null, rank: number, change_24h: number | null = null, id = symbol.toLowerCase()): Coin => ({
   id, symbol, name: symbol, rank, price, change_24h, change_7d: null, spark: null, icon: null,
@@ -153,6 +153,32 @@ describe('портфель: средняя цена из истории поку
     const b = costBasis([f('buy', 1, 100, '2026-01-01'), f('sell', 3, 150, '2026-02-01'), f('buy', 1, 200, '2026-03-01')])
     expect(b.BTC.realized).toBeCloseTo((150 - 100) * 1, 6)
     expect(b.BTC.avg).toBeCloseTo(200, 6)
+  })
+  it('монеты ушли без продажи (вывод, обмен), потом куплены снова: средняя — только по новым (аудит 22.12.2026)', () => {
+    const fills = [f('buy', 6, 4000, '2026-01-01'), f('buy', 1, 2500, '2026-06-01')]
+    expect(costBasis(fills, { BTC: 1 }).BTC).toMatchObject({ qty: 1, avg: 2500, realized: 0 })
+    // всё ушло — средней нет; продажа новых считается от их цены, а не от старых
+    expect(costBasis(fills, {}).BTC).toMatchObject({ qty: 0, avg: null })
+    expect(costBasis([...fills, f('sell', 1, 3000, '2026-07-01')], {}).BTC).toMatchObject({ qty: 0, avg: null, realized: 500 })
+  })
+  it('прибыль от продаж до вывода не теряется; на бирже столько же или больше — считаем как есть', () => {
+    const fills = [f('buy', 1, 100, '2026-01-01'), f('sell', 1, 150, '2026-02-01'), f('buy', 6, 4000, '2026-03-01'), f('buy', 1, 2500, '2026-04-01')]
+    expect(costBasis(fills, { BTC: 1 }).BTC).toMatchObject({ qty: 1, avg: 2500, realized: 50 })
+    expect(costBasis(fills, { BTC: 7 })).toEqual(costBasis(fills))
+    expect(costBasis(fills, { BTC: 20 })).toEqual(costBasis(fills))
+  })
+  it('вывели часть, остаток продали — прибыль только с проданного', () => {
+    const b = costBasis([f('buy', 2, 100, '2026-01-01'), f('sell', 1, 150, '2026-02-01')], {})
+    expect(b.BTC).toMatchObject({ qty: 0, realized: 50 })
+  })
+  it('TON на бирже = GRAM в портфеле: средняя и прибыль находятся', () => {
+    const b = costBasis([f('buy', 10, 3, '2026-01-01', 0.01, 'TON', 'TON')], { GRAM: 9.99 })
+    expect(b.TON).toBeUndefined()
+    expect(b.GRAM.qty).toBeCloseTo(9.99, 9)
+    expect(b.GRAM.avg).toBeCloseTo(30 / 9.99, 9)
+  })
+  it('сколько монет сейчас — со всех счетов вместе', () => {
+    expect(heldAmounts([h('BTC', 0.5), h('BTC', 0.25, null), h('ETH', 2)])).toEqual({ BTC: 0.75, ETH: 2 })
   })
   it('котировка не в долларах (ETHBTC) — в цену входа не идёт', () => {
     expect(costBasis([f('buy', 1, 0.05, '2026-01-01', 0, null, 'ETH', 'BTC')])).toEqual({})

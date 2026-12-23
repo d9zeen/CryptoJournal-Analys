@@ -9,6 +9,7 @@
  * ?day=YYYY-MM-DD в адресе (мини-календарь на «Статистике») — сразу этот месяц и панель дня.
  */
 import { intlLocale } from '@/lib/locale'
+import { LoadError } from '@/components/LoadError'
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useSearchParams } from 'react-router'
 import { fmt, plural, useT } from '@/i18n'
@@ -64,7 +65,9 @@ export function ProfitCalendar({ timeZone }: { timeZone: string }) {
     () => ({ from: zonedMidnight(span.first, timeZone).toISOString(), to: zonedMidnight(addDays(span.last, 1), timeZone).toISOString() }),
     [span.first, span.last, timeZone],
   )
-  const { data: trades = [], isLoading, isPlaceholderData } = useTrades(range)
+  const tradesQuery = useTrades(range)
+  const { data: loaded, isLoading, isPlaceholderData } = tradesQuery
+  const trades = useMemo(() => loaded ?? [], [loaded])
   // месяц, чьи сделки уже на экране: волна клеток (№11) и прокрутка итога — когда пришли данные нового месяца
   const monthKey = `${view.y}-${view.m}`
   const shownMonth = useRef(monthKey)
@@ -86,13 +89,36 @@ export function ProfitCalendar({ timeZone }: { timeZone: string }) {
         .map((tr) => ({ id: tr.id, symbol: tr.symbol, title: tr.title, side: tr.side, exit_at: tr.exit_at!, pnl: tr.pnl!, even: tr.even }))
         .sort((a, b) => a.exit_at.localeCompare(b.exit_at))
     : []
+  const monthNav = (
+    <div className="flex items-center gap-1 rounded-lg border border-border bg-surface-2/60 p-1">
+      <NavBtn dir={-1} label={c.prev} onClick={() => shift(-1)} />
+      <span className="min-w-36 text-center text-sm font-semibold">{monthLabel(view.y, view.m)}</span>
+      <NavBtn dir={1} label={c.next} onClick={() => shift(1)} />
+    </div>
+  )
   // №14: первая загрузка — заготовка сетки вместо пустоты
   if (isLoading) return <CalendarSkeleton />
+  // не загрузилось — не рисуем пустой месяц с «0 сделок»: стрелки остаются, чтобы можно было уйти на другой месяц
+  if (!loaded)
+    return (
+      <div className="mx-auto flex w-full max-w-[2000px] flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-lg font-semibold">{c.title}</h1>
+          {monthNav}
+        </div>
+        <LoadError queries={[tradesQuery]} />
+      </div>
+    )
 
   return (
     // широкий экран (выбор владельца — вариант 2): высота ~86 % экрана, по краям небольшие поля (до 2000 px по центру);
     // панели итогов справа — колонка 320px до низа календаря (последняя карточка «Пары месяца» тянется) — остальное место у календаря
     <div data-shot="calendar" className="mx-auto grid w-full max-w-[2000px] gap-4 xl:min-h-[max(680px,86dvh)] xl:grid-cols-[minmax(0,1fr)_320px]">
+      {tradesQuery.isError && (
+        <div className="xl:col-span-2">
+          <LoadError queries={[tradesQuery]} text={t.errors.stale} />
+        </div>
+      )}
       <section className="rise flex flex-col rounded-lg border border-border bg-surface p-4 sm:p-5 xl:h-full">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-lg font-semibold">{c.title}</h1>
@@ -107,11 +133,7 @@ export function ProfitCalendar({ timeZone }: { timeZone: string }) {
                 {c.today}
               </button>
             )}
-            <div className="flex items-center gap-1 rounded-lg border border-border bg-surface-2/60 p-1">
-              <NavBtn dir={-1} label={c.prev} onClick={() => shift(-1)} />
-              <span className="min-w-36 text-center text-sm font-semibold">{monthLabel(view.y, view.m)}</span>
-              <NavBtn dir={1} label={c.next} onClick={() => shift(1)} />
-            </div>
+            {monthNav}
           </div>
         </div>
 

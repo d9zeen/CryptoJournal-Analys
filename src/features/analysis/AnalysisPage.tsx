@@ -9,6 +9,7 @@
  * Свои группы тегов (0041) — вкладками после черты (?tab=g:<id>): строка на тег группы + «Не отмечено»; группа без тегов не показывается.
  */
 import { Fragment, useMemo, useRef, useState } from 'react'
+import { LoadError } from '@/components/LoadError'
 import { AnalysisSkeleton } from '@/components/Skeleton'
 import { useNavigate, useSearchParams } from 'react-router'
 import { fmt, plural, useT } from '@/i18n'
@@ -18,7 +19,6 @@ import { useTagGroups } from '@/features/settings/tagGroupsApi'
 import { PeriodFilter } from '@/components/PeriodFilter'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import { Alert } from '@/components/ui/Alert'
 import { SideBadge } from '@/components/SideBadge'
 import { useTimeZone } from '@/lib/useTimeZone'
 import { rangeFor, type CustomRange, type PeriodPreset } from '@/lib/period'
@@ -67,7 +67,8 @@ export function AnalysisPage() {
   const tz = useTimeZone()
   const range = useMemo(() => rangeFor(preset, custom, new Date(), tz), [preset, custom, tz])
 
-  const { data: periodTrades, isLoading, error, isPlaceholderData } = useTrades(range)
+  const tradesQuery = useTrades(range)
+  const { data: periodTrades, isLoading, error, isPlaceholderData } = tradesQuery
   // период, чьи сделки уже на экране: при его смене суммы в таблицах прокручиваются (№13)
   const periodKey = `${preset}|${custom.from}|${custom.to}`
   const shownKey = useRef(periodKey)
@@ -217,10 +218,12 @@ export function AnalysisPage() {
         </div>
       </div>
 
-      {error && <Alert tone="error">{t.errors.loadFailed}</Alert>}
+      {error && periodTrades && <LoadError queries={[tradesQuery]} text={t.errors.stale} />}
 
       {isLoading ? (
         <AnalysisSkeleton />
+      ) : !periodTrades ? (
+        <LoadError queries={[tradesQuery]} />
       ) : stats.closed.length === 0 && market && closedCount > 0 ? (
         // на этом рынке сделок за период нет — сказать и предложить все рынки
         <Card className="text-center" data-market-empty>

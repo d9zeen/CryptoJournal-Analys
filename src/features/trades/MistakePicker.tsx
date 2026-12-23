@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { dbErrorMessage } from '@/lib/errors'
+import { FormError } from '@/components/FormError'
 import { fmt, useT } from '@/i18n'
 import { useList, useListMutations } from '@/features/settings/api'
 import { Chip } from '@/components/ui/Chip'
@@ -16,9 +18,13 @@ export function MistakePicker({ value, onChange }: { value: string[]; onChange: 
   async function submit() {
     setAdding(false)
     if (!name.trim()) return
-    const item = await add.mutateAsync(name)
-    onChange([...value, item.id])
-    setName('')
+    try {
+      const item = await add.mutateAsync(name)
+      onChange([...value, item.id])
+      setName('')
+    } catch {
+      // название остаётся в поле — «+» откроет его снова, причина — под плашками (add.error)
+    }
   }
 
   return (
@@ -56,6 +62,7 @@ export function MistakePicker({ value, onChange }: { value: string[]; onChange: 
           </Chip>
         )}
       </div>
+      <FormError message={add.error ? dbErrorMessage(add.error, t) : null} />
     </div>
   )
 }

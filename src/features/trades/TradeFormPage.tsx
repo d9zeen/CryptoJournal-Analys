@@ -1,8 +1,10 @@
 import { UpgradeLine } from '@/components/UpgradeLine'
+import { LoadError } from '@/components/LoadError'
 import { SaveButton, type SaveState } from '@/components/SaveButton'
 import { FormError } from '@/components/FormError'
 import { pause, useShake } from '@/lib/motion'
-import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { Suspense, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { lazyPart } from '@/components/lazyPart'
 import { Link, useNavigate, useParams } from 'react-router'
 import { fmt, useT } from '@/i18n'
 import { PartialSaveError, useDeleteTrade, useSaveTrade, useTrade } from './api'
@@ -35,7 +37,7 @@ import { CoinChip } from '@/features/portfolio/CoinChip'
 import { useConfirm } from '@/components/ui/useConfirm'
 
 // график сделки тянет Recharts — грузим лениво, отдельным файлом
-const TradeChart = lazy(() => import('./TradeChart').then((m) => ({ default: m.TradeChart })))
+const TradeChart = lazyPart(() => import('./TradeChart').then((m) => ({ default: m.TradeChart })))
 
 const LAST_KEY = 'cj:lastTradeDefaults'
 
@@ -65,11 +67,21 @@ export function TradeFormPage() {
   const { id } = useParams()
   const isNew = !id
   const t = useT()
-  const { data: existing, isLoading } = useTrade(id)
+  const tradeQuery = useTrade(id)
+  const { data: existing, isLoading } = tradeQuery
   // новая сделка — ждём профиль: из него биржа, плечо и комиссия по умолчанию
   const { isLoading: profileLoading } = useProfile()
 
   if ((!isNew && isLoading) || (isNew && profileLoading)) return <p className="text-muted">{t.common.loading}</p>
+  // не загрузилась — не значит «удалена»
+  if (!isNew && !existing && tradeQuery.isError)
+    return (
+      <LoadError queries={[tradeQuery]}>
+        <Link to="/trades" className="text-sm text-primary hover:underline">
+          ← {t.trades.title}
+        </Link>
+      </LoadError>
+    )
   if (!isNew && !existing) {
     return (
       <Card>

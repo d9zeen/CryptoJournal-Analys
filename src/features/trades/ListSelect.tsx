@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { dbErrorMessage } from '@/lib/errors'
+import { FormError } from '@/components/FormError'
 import { fmt, useT } from '@/i18n'
 import { useList, useListMutations } from '@/features/settings/api'
 import { SelectField, controlClass } from '@/components/ui/Field'
@@ -17,10 +19,14 @@ export function ListSelect({ kind, label, value, onChange }: { kind: ListKind; l
 
   async function submit() {
     if (!name.trim()) return
-    const item = await add.mutateAsync(name)
-    onChange(item.id)
-    setName('')
-    setAdding(false)
+    try {
+      const item = await add.mutateAsync(name)
+      onChange(item.id)
+      setName('')
+      setAdding(false)
+    } catch {
+      // поле остаётся открытым с введённым названием, причина — под ним (add.error)
+    }
   }
 
   if (adding) {
@@ -51,6 +57,7 @@ export function ListSelect({ kind, label, value, onChange }: { kind: ListKind; l
             ✕
           </Button>
         </div>
+        <FormError message={add.error ? dbErrorMessage(add.error, t) : null} />
       </div>
     )
   }

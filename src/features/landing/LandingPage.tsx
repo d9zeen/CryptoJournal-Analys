@@ -2,7 +2,8 @@
  * Главная для тех, кто ещё не вошёл: что это, живой дашборд демо-счёта, биржи (по API / файлом), чеки за ошибки, тарифы, вопросы.
  * Превью — настоящие виджеты дашборда на выдуманных сделках (demo.ts), а не картинка.
  */
-import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazyPart } from '@/components/lazyPart'
 import { useTilt } from '@/lib/motion'
 import { Link } from 'react-router'
 import { useT } from '@/i18n'
@@ -29,7 +30,7 @@ import { DocLinks } from '@/features/legal/DocPage'
  * «Как выглядит дневник изнутри» — живой пример с формой, списком, «Разбором» и графиком: грузится отдельным файлом,
  * когда до блока остаётся ~800px прокрутки (аудит 04.12.2026: раньше шёл в первой загрузке главной). Пока — заготовка той же высоты.
  */
-const DiaryTabs = lazy(() => import('./DiaryTabs').then((m) => ({ default: m.DiaryTabs })))
+const DiaryTabs = lazyPart(() => import('./DiaryTabs').then((m) => ({ default: m.DiaryTabs })))
 function LazyDiary() {
   const ref = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
