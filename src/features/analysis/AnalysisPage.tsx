@@ -205,14 +205,15 @@ export function AnalysisPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    // блоки стоят свободно (владелец 23.12.2026: «слишком друг на друге», «между ними пробел больше»): от 640px 40px, на телефоне плотнее
+    <div className="flex flex-col gap-5 sm:gap-10">
       {/* шапка: от 1280px заголовок слева, справа в одну строку рынок и период; уже — они строкой под заголовком (переносятся, без прокрутки страницы) */}
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold">{t.analysis.title}</h1>
           <p className="mt-1 text-sm text-muted">{t.analysis.hint}</p>
         </div>
-        <div data-analysis-controls className="flex min-w-0 flex-wrap items-center gap-2 xl:shrink-0 xl:flex-nowrap">
+        <div data-analysis-controls className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-x-6 xl:shrink-0 xl:flex-nowrap 2xl:gap-x-10">
           {!isLoading && (closedCount > 0 || market) && <MarketTabs header value={market} counts={marketCounts} total={closedCount} onChange={setMarket} />}
           <PeriodFilter preset={preset} custom={custom} onPreset={setPreset} onCustom={setCustom} />
         </div>
@@ -279,7 +280,7 @@ export function AnalysisPage() {
         </div>
         <div role="tabpanel" aria-label={tableProps.title}>
           {/* сверху — лента сделок со скриншотами на всю ширину (листается вбок, клик → сделка), под ней — компактная таблица */}
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-4 sm:gap-8">
               <GroupTrades key={`${tab}|${selected ?? ''}`} name={selectedRow?.label ?? null} trades={groupTrades} canPick={!unmarked} onReset={() => setSelected(null)} />
               {unmarked ? (
                 // всё «Без сетапа» / «Не указана»: вместо таблицы из одной строки — что сделать
