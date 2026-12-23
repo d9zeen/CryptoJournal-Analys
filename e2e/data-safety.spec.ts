@@ -124,3 +124,20 @@ test('массовые действия трогают только сделки
   await expect(page.getByText('Удалено сделок: 3')).toBeVisible()
   expect(db.trades.map((t) => t.side)).toEqual(['short', 'short', 'short'])
 })
+
+test('браузер продлил вход (раз в час) — страница не собирается заново, недописанная сделка на месте', async ({ page, db }) => {
+  db.sessionTtl = 60
+  await fakeSupabase(page, db)
+  const refreshed = () => (db.authCalls ?? []).filter((c) => c.path === '/auth/v1/token').length
+  await page.goto('trades/new')
+  await page.getByLabel('Заметка').fill('ещё пишу')
+  await page.getByLabel('Заметка').evaluate((el) => el.setAttribute('data-same', ''))
+  const before = refreshed()
+  // вернулся на вкладку — Supabase проверяет вход и продлевает его; новый токен — каждую секунду другой
+  for (let i = 0; i < 3; i++) {
+    await page.waitForTimeout(1100)
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
+  }
+  await expect.poll(refreshed).toBeGreaterThan(before)
+  await expect(page.locator('[data-same]')).toHaveValue('ещё пишу')
+})

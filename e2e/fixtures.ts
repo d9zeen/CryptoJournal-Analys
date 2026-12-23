@@ -14,6 +14,8 @@ export type FakeDb = {
   inserted: { table: string; body: unknown }[]
   factors: Row[]
   aal: 'aal1' | 'aal2'
+  /** на сколько секунд выдаётся вход; 60 — Supabase продлевает его сразу же (у людей — раз в час) */
+  sessionTtl?: number
   usage: { plan: string; trades_created: number; trade_limit: number | null }
   /** «Итоги месяца» открываются сами 1–10 числа — в тестах по умолчанию выключено (иначе окно закроет страницу); true — как у людей */
   recapAuto?: boolean
@@ -117,12 +119,14 @@ export function makeTrade(i: number, over: Row = {}): Row {
 }
 
 function session(db: FakeDb) {
-  const exp = Math.floor(Date.now() / 1000) + 86400
+  // запас 400 дней: тесты ставят часы страницы вперёд (31 декабря, январь) — вход не должен считаться просроченным
+  const ttl = db.sessionTtl ?? 86400 * 400
+  const exp = Math.floor(Date.now() / 1000) + ttl
   const jwt = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: UID, exp, role: 'authenticated', aal: db.aal, amr: [{ method: 'password', timestamp: 1 }] })}.sig`
   const user = db.guest
     ? { id: UID, email: '', aud: 'authenticated', role: 'authenticated', is_anonymous: true, app_metadata: {}, user_metadata: {}, created_at: '2026-11-19T00:00:00Z', factors: [] }
     : { id: UID, email: 'trader@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z', factors: db.factors }
-  return { access_token: jwt, refresh_token: 'r', expires_at: exp, expires_in: 86400, token_type: 'bearer', user }
+  return { access_token: jwt, refresh_token: 'r', expires_at: exp, expires_in: ttl, token_type: 'bearer', user }
 }
 
 /** Подключить фейковый Supabase к странице; signedIn — положить сессию заранее */
