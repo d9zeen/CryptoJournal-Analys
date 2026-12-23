@@ -122,3 +122,22 @@ describe('фильтр «Плюс / Минус» и безубыток (0039)', 
     expect(applyFilters(rows, { ...EMPTY_FILTERS, result: 'loss' }).map((t) => t.id)).toEqual(['l'])
   })
 })
+
+import { fromView, sameView, viewQuery } from './filters'
+describe('наборы фильтров (0049)', () => {
+  const sort = { key: 'pnl', dir: 'asc' } as const
+  it('вид → строка → тот же вид; ничего не включено — пустая строка', () => {
+    const f = { ...EMPTY_FILTERS, side: 'short' as const, result: 'loss' as const, symbol: ' SOL ', market: 'futures' as const, setupId: 's1' }
+    const q = viewQuery(f, sort)
+    expect(fromView(q, { setupId: [{ id: 's1' }], tagId: [], emotionId: [] })).toEqual({ filters: { ...f, symbol: 'SOL' }, sort })
+    expect(viewQuery(EMPTY_FILTERS, DEFAULT_SORT)).toBe('')
+  })
+  it('один и тот же вид — без оглядки на порядок, регистр пары и незнакомое', () => {
+    expect(sameView('side=long&q=btc', 'q=BTC&side=long&day=2026-12-01')).toBe(true)
+    expect(sameView('side=long', 'side=long&sort=pnl&dir=asc')).toBe(false)
+  })
+  it('сетап удалили — набор без него; списки ещё не загрузились — ничего не выкидываем', () => {
+    expect(fromView('setup=gone&side=long', { setupId: [], tagId: [], emotionId: [] }).filters).toEqual({ ...EMPTY_FILTERS, side: 'long' })
+    expect(fromView('setup=s1', { setupId: undefined, tagId: undefined, emotionId: undefined }).filters.setupId).toBe('s1')
+  })
+})

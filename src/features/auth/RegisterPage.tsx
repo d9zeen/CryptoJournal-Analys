@@ -57,7 +57,7 @@ export function RegisterPage() {
         emailRedirectTo: appUrl('login'),
         // часовой пояс браузера → профиль (для статистики по часам)
         // язык писем (подтверждение, сброс пароля): шаблоны Supabase смотрят .Data.lang — docs/email-templates
-        // ref — код из ссылки «Пригласите друга» (0049): дни начисляет триггер базы
+        // ref — код из ссылки «Пригласите друга» (0050): дни начисляет триггер базы
         data: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, lang: getLang(), ...(invited ? { ref: invited } : {}) },
       },
     })

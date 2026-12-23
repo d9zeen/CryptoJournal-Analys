@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { queryClient } from '@/lib/queryClient'
 import { getLang, subscribeLang } from '@/lib/locale'
 import { captureRef, clearRef, pendingRef } from '@/lib/referral'
+import { dropPendingDeletes } from '@/features/trades/pendingDelete'
 
 type AuthState = {
   session: Session | null
@@ -40,6 +41,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Вошёл или сменил язык — запоминаем в аккаунте (одним запросом, только если отличается)
   const metaLang = session?.user?.user_metadata?.lang as string | undefined
   const userId = session?.user?.id
+  // вышел или вошёл другой — отложенные удаления сделок прежнего человека не выполняем
+  useEffect(() => () => dropPendingDeletes(), [userId])
   useEffect(() => {
     if (!userId) return
     const sync = () => {

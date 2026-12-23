@@ -11,6 +11,7 @@ import { SupportMenu } from '@/components/SupportMenu'
 import { NAV_PAD } from './navPad'
 import { useIsAdmin } from '@/features/admin/api'
 import { ActivityToast } from '@/components/ActivityToast'
+import { UndoStrip } from '@/components/UndoStrip'
 import { LossLimitBanner } from '@/features/settings/LossLimitBanner'
 import { useThemeEditorOpen } from '@/features/settings/themeEditorStore'
 import { useProfile, useUsage } from '@/features/settings/api'
@@ -115,6 +116,7 @@ export function AppLayout() {
 
       {/* фоновые загрузки (файл, синхронизация биржи) — окошко в углу на любой странице */}
       <ActivityToast />
+      <UndoStrip />
       {themeEditor && (
         <Suspense fallback={null}>
           <ThemeEditor />

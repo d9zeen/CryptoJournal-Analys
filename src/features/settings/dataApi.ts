@@ -9,12 +9,13 @@ import { fetchTradesPaged } from '@/features/trades/api'
 import { fetchAllSpotFills, fetchCosts, fetchHoldings } from '@/features/portfolio/api'
 import { costBasis, heldAmounts, portfolioRows, type Coin } from '@/lib/calc/portfolio'
 import { portfolioFilename, portfolioToCsv, type ConnLike } from '@/lib/export/portfolioCsv'
+import { isTradeHidden } from '@/features/trades/pendingDelete'
 
 const PAGE = 1000
 
-/** Все сделки пользователя — постранично, без лимита на количество. */
-export function fetchAllTrades(): Promise<TradeWithTags[]> {
-  return fetchTradesPaged({ from: null, to: null }, true)
+/** Все сделки пользователя — постранично, без лимита на количество. Только что удалённые (их ещё можно вернуть) — не в счёт */
+export async function fetchAllTrades(): Promise<TradeWithTags[]> {
+  return (await fetchTradesPaged({ from: null, to: null }, true)).filter((t) => !isTradeHidden(t.id))
 }
 
 async function fetchNames(kind: 'setups' | 'emotions' | 'mistake_tags'): Promise<Map<string, string>> {
