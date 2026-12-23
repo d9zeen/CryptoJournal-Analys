@@ -1,5 +1,5 @@
 /**
- * «Итоги месяца» (владелец 12.12.2026: «ежемесячная выжимка — по их проёбам, по их плюсам»).
+ * «Итоги месяца» (владелец 12.12.2026: «ежемесячная выжимка — по их проёбам, по их плюсам») и «Итоги года» (23.12.2026: yearRecap).
  * Всё — по закрытым сделкам, месяц — по дню закрытия в часовом поясе пользователя (как календарь).
  * Показывается только на сайте; Basic видит итог и одну ошибку, остальное — Pro / Pro Plus.
  */
@@ -52,10 +52,10 @@ export type RecapInsight =
   | { kind: 'setup'; key: string; pnl: number }
   | { kind: 'side'; side: Side; pnl: number }
 
-export type MonthRecap = {
-  month: string
+/** Выжимка периода: месяц и год считаются одинаково */
+export type PeriodRecap = {
   summary: Summary
-  /** прошлый месяц для сравнения; сделок не было — null */
+  /** прошлый такой же период для сравнения; сделок не было — null */
   prev: { pnl: number; count: number; winrate: number | null } | null
   tradedDays: number
   bestTrade: RecapTrade | null
@@ -81,6 +81,7 @@ export type MonthRecap = {
   worstEmotion: Group<string> | null
   insight: RecapInsight | null
 }
+export type MonthRecap = PeriodRecap & { month: string }
 
 const lossOf = (list: { pnl: number; even?: boolean }[]) => list.reduce((s, t) => s + (outcomeOf(t) === 'loss' ? t.pnl : 0), 0)
 
@@ -89,11 +90,21 @@ const lossOf = (list: { pnl: number; even?: boolean }[]) => list.reduce((s, t) =
  * Сделок за месяц нет — null.
  */
 export function monthRecap(trades: RecapTrade[], month: string, timeZone: string): MonthRecap | null {
-  const sorted = [...trades].sort((a, b) => a.exit_at.localeCompare(b.exit_at) || a.entry_at.localeCompare(b.entry_at))
-  const list = sorted.filter((t) => monthOf(t.exit_at, timeZone) === month)
-  if (!list.length) return null
+  const sorted = byExit(trades)
   const prevKey = prevMonth(month)
-  const prevList = sorted.filter((t) => monthOf(t.exit_at, timeZone) === prevKey)
+  const recap = recapOf(
+    sorted.filter((t) => monthOf(t.exit_at, timeZone) === month),
+    sorted.filter((t) => monthOf(t.exit_at, timeZone) === prevKey),
+    timeZone,
+  )
+  return recap && { month, ...recap }
+}
+
+const byExit = (trades: RecapTrade[]) => [...trades].sort((a, b) => a.exit_at.localeCompare(b.exit_at) || a.entry_at.localeCompare(b.entry_at))
+
+/** Выжимка сделок периода (по порядку закрытия); prevList — прошлый такой же период. Сделок нет — null */
+function recapOf(list: RecapTrade[], prevList: RecapTrade[], timeZone: string): PeriodRecap | null {
+  if (!list.length) return null
   const summary = summarize(list)
   const prevSum = prevList.length ? summarize(prevList) : null
 
@@ -132,7 +143,6 @@ export function monthRecap(trades: RecapTrade[], month: string, timeZone: string
   }
 
   return {
-    month,
     summary,
     prev: prevSum ? { pnl: prevSum.totalPnl, count: prevSum.closed, winrate: prevSum.winrate } : null,
     tradedDays: days.length,
@@ -170,22 +180,100 @@ export type RecapDay = { date: string; pnl: number; count: number; cum: number }
  * Сделки других месяцев не берём.
  */
 export function monthDays(trades: { exit_at: string; pnl: number }[], month: string, timeZone: string): RecapDay[] {
+  return daysOf(trades, datesOf(month), timeZone)
+}
+
+/** Все даты месяца 'YYYY-MM-DD' */
+function datesOf(month: string): string[] {
   const [y, m] = month.split('-').map(Number)
   const len = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  return Array.from({ length: len }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`)
+}
+
+function daysOf(trades: { exit_at: string; pnl: number }[], dates: string[], timeZone: string): RecapDay[] {
+  const wanted = new Set(dates)
   const byDay = new Map<string, { pnl: number; count: number }>()
   for (const t of trades) {
     const date = zonedParts(t.exit_at, timeZone).date
-    if (date.slice(0, 7) !== month) continue
+    if (!wanted.has(date)) continue
     const d = byDay.get(date) ?? { pnl: 0, count: 0 }
     d.pnl += t.pnl
     d.count += 1
     byDay.set(date, d)
   }
   let cum = 0
-  return Array.from({ length: len }, (_, i) => {
-    const date = `${month}-${String(i + 1).padStart(2, '0')}`
+  return dates.map((date) => {
     const d = byDay.get(date) ?? { pnl: 0, count: 0 }
     cum += d.pnl
     return { date, pnl: d.pnl, count: d.count, cum }
   })
+}
+
+/** Месяц в «Итогах года»: итог, сколько сделок, винрейт (безубыток не считаем), индексы первого и последнего дня в days */
+export type YearMonth = { month: string; pnl: number; count: number; winrate: number | null; from: number; to: number }
+
+export type YearRecap = PeriodRecap & {
+  /** 'YYYY' */
+  year: string
+  /** от первого месяца со сделками до декабря (идущий год — до нынешнего месяца): новичку не рисуем полгода пустоты */
+  months: YearMonth[]
+  /** дни этих месяцев, у идущего года — до сегодня */
+  days: RecapDay[]
+  bestMonth: YearMonth | null
+  worstMonth: YearMonth | null
+  /** в скольких месяцах из торговавшихся итог в плюс */
+  monthsUp: number
+  monthsTraded: number
+  /** монета, которой торговали чаще всего (поровну — где больше заработано) */
+  favorite: Group<string> | null
+}
+
+/** Год, итоги которого пора показывать: 31 декабря — этот, весь январь — прошлый, в остальное время null (владелец 23.12.2026) */
+export function yearSeason(today: string): string | null {
+  if (today.slice(5) === '12-31') return today.slice(0, 4)
+  if (today.slice(5, 7) === '01') return String(Number(today.slice(0, 4)) - 1)
+  return null
+}
+
+/** Итоги года: trades — закрытые сделки этого и прошлого года (для сравнения), today — 'YYYY-MM-DD' в поясе пользователя. Сделок за год нет — null */
+export function yearRecap(trades: RecapTrade[], year: string, timeZone: string, today: string): YearRecap | null {
+  const sorted = byExit(trades)
+  const yearOf = (t: RecapTrade) => monthOf(t.exit_at, timeZone).slice(0, 4)
+  const list = sorted.filter((t) => yearOf(t) === year)
+  const before = String(Number(year) - 1)
+  const recap = recapOf(list, sorted.filter((t) => yearOf(t) === before), timeZone)
+  if (!recap) return null
+
+  const byMonth = new Map<string, RecapTrade[]>()
+  for (const t of list) {
+    const m = monthOf(t.exit_at, timeZone)
+    byMonth.set(m, [...(byMonth.get(m) ?? []), t])
+  }
+  const lastTrade = monthOf(list[list.length - 1].exit_at, timeZone)
+  const last = today.slice(0, 4) === year && today.slice(0, 7) > lastTrade ? today.slice(0, 7) : today.slice(0, 4) === year ? lastTrade : `${year}-12`
+  const keys: string[] = []
+  for (let m = monthOf(list[0].exit_at, timeZone); m <= last; m = nextMonth(m)) keys.push(m)
+
+  const lastDay = zonedParts(list[list.length - 1].exit_at, timeZone).date
+  const until = today.slice(0, 4) === year ? (today > lastDay ? today : lastDay) : `${year}-12-31`
+  const days = daysOf(list, keys.flatMap(datesOf).filter((d) => d <= until), timeZone)
+  const months = keys.map((month): YearMonth => {
+    const own = byMonth.get(month) ?? []
+    const from = days.findIndex((d) => d.date.startsWith(month))
+    const to = from + days.filter((d) => d.date.startsWith(month)).length - 1
+    const s = own.length ? summarize(own) : null
+    return { month, pnl: s?.totalPnl ?? 0, count: own.length, winrate: s?.winrate ?? null, from, to }
+  })
+  const traded = months.filter((m) => m.count > 0)
+  return {
+    ...recap,
+    year,
+    months,
+    days,
+    bestMonth: traded.reduce<YearMonth | null>((b, m) => (m.pnl > 0 && (!b || m.pnl > b.pnl) ? m : b), null),
+    worstMonth: traded.reduce<YearMonth | null>((b, m) => (m.pnl < 0 && (!b || m.pnl < b.pnl) ? m : b), null),
+    monthsUp: traded.filter((m) => m.pnl > 0).length,
+    monthsTraded: traded.length,
+    favorite: [...bySymbol(list)].sort((a, b) => b.count - a.count || b.pnl - a.pnl)[0] ?? null,
+  }
 }

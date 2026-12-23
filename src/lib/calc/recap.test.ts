@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lastFullMonth, monthDays, nextMonth, longestStreak, monthRecap, prevMonth, recapMonths, type RecapTrade } from './recap'
+import { lastFullMonth, monthDays, nextMonth, longestStreak, monthRecap, prevMonth, recapMonths, yearRecap, yearSeason, type RecapTrade } from './recap'
 
 let n = 0
 const tr = (exit: string, pnl: number, o: Partial<RecapTrade> = {}): RecapTrade => ({
@@ -123,5 +123,51 @@ describe('monthDays — дни месяца для заставки', () => {
     const days = monthDays([tr('2026-11-30T23:30:00Z', 50)], '2026-11', 'Europe/Moscow')
     expect(days.every((d) => d.count === 0)).toBe(true)
     expect(monthDays([tr('2026-02-10T10:00:00Z', 1)], '2026-02', UTC)).toHaveLength(28)
+  })
+})
+
+describe('итоги года', () => {
+  it('сезон: 31 декабря — этот год, январь — прошлый, иначе нет', () => {
+    expect(yearSeason('2026-12-30')).toBeNull()
+    expect(yearSeason('2026-12-31')).toBe('2026')
+    expect(yearSeason('2027-01-01')).toBe('2026')
+    expect(yearSeason('2027-01-31')).toBe('2026')
+    expect(yearSeason('2027-02-01')).toBeNull()
+  })
+  const list = [
+    tr('2025-06-05T10:00:00Z', 40),
+    tr('2026-03-05T10:00:00Z', 100, { symbol: 'SOLUSDT' }),
+    tr('2026-03-06T10:00:00Z', -30, { symbol: 'SOLUSDT', tagIds: ['fomo'] }),
+    tr('2026-05-01T10:00:00Z', -90, { tagIds: ['fomo'] }),
+    tr('2026-10-01T10:00:00Z', 200, { symbol: 'ETHUSDT' }),
+  ]
+  it('закрытый год: месяцы от первой сделки до декабря, итог = сумма месяцев = конец кривой', () => {
+    const y = yearRecap(list, '2026', UTC, '2027-01-02')!
+    expect(y.months.map((m) => m.month)).toEqual(['03', '04', '05', '06', '07', '08', '09', '10', '11', '12'].map((m) => `2026-${m}`))
+    expect(y.summary.totalPnl).toBe(180)
+    expect(y.months.reduce((a, m) => a + m.pnl, 0)).toBe(180)
+    expect(y.days[y.days.length - 1]).toMatchObject({ date: '2026-12-31', cum: 180 })
+    expect(y.days[0].date).toBe('2026-03-01')
+    // индексы месяца указывают на его дни
+    expect(y.days[y.months[2].from].date).toBe('2026-05-01')
+    expect(y.days[y.months[2].to].date).toBe('2026-05-31')
+    expect(y.bestMonth?.month).toBe('2026-10')
+    expect(y.worstMonth?.month).toBe('2026-05')
+    expect([y.monthsUp, y.monthsTraded]).toEqual([2, 3])
+    expect(y.favorite?.key).toBe('SOLUSDT')
+    expect(y.mistake).toMatchObject({ key: 'fomo', lossSum: -120, count: 2 })
+    expect(y.prev?.pnl).toBe(40)
+  })
+  it('идущий год — до сегодня, пустой — null', () => {
+    const y = yearRecap(list, '2026', UTC, '2026-11-10')!
+    expect(y.months[y.months.length - 1].month).toBe('2026-11')
+    expect(y.days[y.days.length - 1].date).toBe('2026-11-10')
+    expect(yearRecap(list, '2024', UTC, '2026-11-10')).toBeNull()
+  })
+  it('граница года — по поясу пользователя', () => {
+    const edge = [tr('2026-12-31T22:30:00Z', 10)]
+    expect(yearRecap(edge, '2026', UTC, '2027-01-02')?.summary.closed).toBe(1)
+    expect(yearRecap(edge, '2026', 'Europe/Moscow', '2027-01-02')).toBeNull()
+    expect(yearRecap(edge, '2027', 'Europe/Moscow', '2027-01-02')?.months[0].month).toBe('2027-01')
   })
 })

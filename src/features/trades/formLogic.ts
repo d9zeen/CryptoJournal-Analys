@@ -145,8 +145,8 @@ export function computeDerived(f: FormState, defaults: FormDefaults = {}) {
   const pnlAuto = f.isClosed ? netPnl(calc) : null
   const pnl = !f.isClosed ? null : f.pnlManual ? parseDecimal(f.pnl) : pnlAuto
   const stopRisk = riskUsd(calc)
-  // без стопа — риск на сделку из настроек (riskAssumed: так и подписываем)
-  const riskAssumed = stopRisk === null && f.marketType !== 'prediction' && (defaults.riskUsd ?? null) !== null
+  // без стопа — риск на сделку из настроек (riskAssumed: так и подписываем); стоп вписан, а размера ещё нет — риска пока не знаем
+  const riskAssumed = stopLoss === null && f.marketType !== 'prediction' && (defaults.riskUsd ?? null) !== null
   const risk = riskAssumed ? defaults.riskUsd! : stopRisk
   return { pnlAuto, pnl, risk, riskAssumed, r: rMultiple(pnl, risk), entryPrice, sizeUsd, stopLoss, feeDefault }
 }

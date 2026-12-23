@@ -626,6 +626,7 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       const [y, m] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit' }).format(new Date()).split('-').map(Number)
       try {
         localStorage.setItem('cj-recap-seen', m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`)
+        localStorage.setItem('cj-recap-year-seen', m === 1 ? `${y - 1}` : `${y}`)
       } catch {
         /* iframe-песочница: хранилища нет (framing.spec) */
       }
