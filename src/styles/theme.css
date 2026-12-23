@@ -123,18 +123,6 @@
   --hero-down-a: 0.75;
   --hero-wick-a: 0.7;
 
-  /* краска монет в «Воронке» главной (fx/TradeFunnel) — цвета из логотипов, одни на обе темы */
-  --coin-btc: #f7931a;
-  --coin-eth: #7387f0;
-  --coin-sol: #17d6a3;
-  --coin-ton: #1fa7f0;
-  --coin-xrp: #8b9bb0;
-  --coin-doge: #d3ab3a;
-  --coin-bnb: #f0b90b;
-  --coin-sui: #5cb4ff;
-  --coin-link: #3565e8;
-  --coin-avax: #ea4547;
-
   /* бумага чека на главной (MistakeReceipts): в тёмной — светлая, как настоящая; в светлой — белее страницы */
   --color-paper: var(--color-text);
   --color-paper-ink: var(--color-bg);
@@ -896,7 +884,7 @@
 
 /* ——— Анимации «следующего уровня» (16.11.2026, образцы 21st.dev; components/fx) ——— */
 
-/* №1 «Поток в дневник» (BeamHub) → «Воронка» (22.12.2026 — fx/TradeFunnel с каплями): рисуется на canvas, CSS ей не нужен */
+/* №1 «Поток в дневник» (BeamHub) заменён «Воронкой» (fx/ExchangeVortex, 20.11.2026): она двигает элементы из JS — CSS не нужен */
 
 /* Чеки за ошибки на главной (MistakeReceipts): рваный нижний край, печать из прорези по строчкам */
 .receipt {

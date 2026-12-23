@@ -89,23 +89,20 @@ test.describe('в дневнике', () => {
 test.describe('главная на английском (как у нового человека)', () => {
   test.use({ lang: null })
 
-  test('биржи и «Воронка», «How it works», чеки за ошибки, 8 вопросов', async ({ page, db }) => {
+  test('биржи двумя честными строками, «How it works», чеки за ошибки, 8 вопросов', async ({ page, db }) => {
     await fakeSupabase(page, db, { signedIn: false })
     await page.goto('')
     const ex = page.getByRole('region', { name: 'Works with' })
     await expect(ex.getByText('Trades arrive on their own')).toBeVisible()
     await expect(ex.getByText(/read-only exchange key/)).toBeVisible()
-    await expect(ex.getByRole('heading', { name: 'Or upload a file' })).toBeVisible()
-    // «Воронка»: семь бирж дугой, капля долетает до списка — сверху новая строка
-    for (const name of ['Bybit', 'Hyperliquid', 'Polymarket', 'Binance', 'OKX', 'BingX', 'Bitget']) await expect(ex.locator('[data-funnel-exchange]').getByText(name, { exact: true })).toBeVisible()
-    const rows = ex.locator('[data-funnel-rows] li')
-    await ex.locator('[data-funnel]').scrollIntoViewIfNeeded()
-    const before = await rows.first().textContent()
-    await expect(ex.locator('[data-funnel-exchange][data-lit]')).toHaveCount(1)
-    await expect(rows.first()).not.toHaveText(before!, { timeout: 15_000 })
+    await expect(ex.getByText('Or upload a file')).toBeVisible()
+    for (const name of ['Bybit', 'Hyperliquid', 'Polymarket', 'Binance', 'OKX', 'BingX', 'Bitget', 'MEXC', 'any other exchange']) await expect(ex.locator('dl').getByText(name, { exact: true })).toBeVisible()
+    // «Воронка»: семь бирж по API кружат вокруг дневника, под значком — счёт сделок
+    await expect(ex.locator('[data-vortex] [data-vortex-node]')).toHaveCount(7)
+    await expect(ex.locator('[data-vortex]')).toContainText('trades in the journal: 1,24')
     await expect(page.getByText(/Coming via API/)).toHaveCount(0)
     // чеки: три ошибки, у каждой сделки и итог; напечатались и лежат целиком
-    const receipts = page.locator('#receipts')
+    const receipts = page.locator('#features')
     await receipts.scrollIntoViewIfNeeded()
     await expect(receipts.getByRole('heading', { name: 'A receipt for every mistake' })).toBeVisible()
     await expect(receipts.locator('[data-receipt]')).toHaveCount(3)

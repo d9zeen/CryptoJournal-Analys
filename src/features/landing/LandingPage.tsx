@@ -20,8 +20,7 @@ import { PlanCards } from './PlanCards'
 import { HeroCandles } from './HeroCandles'
 import { demoAccount } from './demo'
 import { MistakeReceipts } from './MistakeReceipts'
-import { ExchangeGlyph } from '@/components/ExchangeGlyph'
-import { TradeFunnel } from '@/components/fx/TradeFunnel'
+import { ExchangeVortex } from '@/components/fx/ExchangeVortex'
 
 import { LandingEquity } from './LandingEquity'
 import { DocLinks } from '@/features/legal/DocPage'
@@ -52,6 +51,11 @@ function LazyDiary() {
   const placeholder = <div aria-hidden data-diary-placeholder className="skeleton h-[690px] rounded-xl sm:h-[calc(clamp(420px,calc(100svh-24rem),640px)+8rem)]" />
   return <div ref={ref}>{near ? <Suspense fallback={placeholder}><DiaryTabs /></Suspense> : placeholder}</div>
 }
+
+/** Полоса бирж: две честные строки — что подключается само по API и что загружается файлом (названия не переводятся) */
+const VIA_API = ['Bybit', 'Binance', 'OKX', 'BingX', 'Bitget', 'Hyperliquid', 'Polymarket']
+const VIA_FILE = ['MEXC', 'Trading 212']
+const pill = 'inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-sm font-medium'
 
 const btn = 'inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors'
 const btnPrimary = `${btn} bg-primary text-on-primary hover:bg-primary-hover`
@@ -218,27 +222,48 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* биржи: сделки капают из бирж в «Воронку» и сливаются в список (22.12.2026); файлом — строкой под чертой. «Как это работает» в меню ведёт сюда */}
-        <section id="features" className={`scroll-mt-24 border-t border-border md:scroll-mt-14 ${section}`} aria-label={l.exchanges.title}>
-          <Reveal className={`${wrap} grid items-center gap-8 lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)] lg:gap-16`}>
-            <div data-ways>
-              <h2 className="text-3xl leading-tight font-bold tracking-tight text-balance sm:text-4xl">{l.exchanges.api}</h2>
-              <p className="mt-4 text-base text-muted">{l.exchanges.apiText}</p>
-              <div className="mt-8 flex items-center gap-4 border-t border-border pt-6 text-muted">
-                <ExchangeGlyph id="mexc" className="size-6" />
-                <ExchangeGlyph id="trading212" className="size-6" />
-                <div className="text-sm">
-                  <h3 className="font-medium text-text">{l.exchanges.file}</h3>
-                  <p>{l.exchanges.fileText}</p>
-                </div>
+        {/* биржи: два способа — «приходят сами» (ключ только для чтения / адрес) и «файлом»; у каждого заголовок, как это работает, и биржи пилюлями */}
+        <section className="border-y border-border" aria-label={l.exchanges.title}>
+          <Reveal className={`${wrap} grid items-center gap-8 py-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12`}>
+            {/* «Воронка» (вариант B владельца 20.11.2026): биржи кружат вокруг дневника, сделки по спирали затягиваются в него */}
+            <ExchangeVortex className="max-w-2xl justify-self-center lg:order-2" />
+            <dl data-ways className="grid max-w-xl gap-8 justify-self-center lg:justify-self-start">
+              <div className="grid gap-3">
+                <dt className="flex items-center gap-2 font-display text-xl font-semibold sm:text-2xl">
+                  <i aria-hidden className="size-2 rounded-full bg-up" />
+                  {l.exchanges.api}
+                </dt>
+                <dd className="grid gap-3">
+                  <p className="text-base text-muted">{l.exchanges.apiText}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {VIA_API.map((name) => (
+                      <span key={name} className={pill}>
+                        {name}
+                      </span>
+                    ))}
+                  </div>
+                </dd>
               </div>
-            </div>
-            <TradeFunnel trades={demo.trades} />
+              <div className="grid gap-3">
+                <dt className="font-display text-xl font-semibold sm:text-2xl">{l.exchanges.file}</dt>
+                <dd className="grid gap-3">
+                  <p className="text-base text-muted">{l.exchanges.fileText}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {VIA_FILE.map((name) => (
+                      <span key={name} className={pill}>
+                        {name}
+                      </span>
+                    ))}
+                    <span className={`${pill} text-muted`}>{l.exchanges.other}</span>
+                  </div>
+                </dd>
+              </div>
+            </dl>
           </Reveal>
         </section>
 
-        {/* чеки за ошибки (22.12.2026, вместо «Пути одной сделки») */}
-        <section id="receipts" className="border-y border-border">
+        {/* чеки за ошибки (22.12.2026, вместо «Пути одной сделки»); сюда ведёт «Как это работает» */}
+        <section id="features" className="scroll-mt-24 border-b border-border md:scroll-mt-14">
           <div className={`${wrap} ${section}`}>
             <MistakeReceipts trades={demo.trades} featuredId={demo.featuredId} />
           </div>
