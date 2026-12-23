@@ -123,9 +123,9 @@
   --hero-down-a: 0.75;
   --hero-wick-a: 0.7;
 
-  /* бумага чека на главной (MistakeReceipts): в тёмной — тёмная, чуть светлее страницы (владелец 23.12.2026: белая «очень сильно выделяется»); в светлой — белее страницы */
-  --color-paper: color-mix(in oklab, var(--color-text) 17%, var(--color-bg));
-  --color-paper-ink: var(--color-text);
+  /* бумага чека на главной (MistakeReceipts): в тёмной — мягкая серая (выбор владельца 23.12.2026: белая «очень сильно выделяется», крафт и тёмная не подошли); в светлой — белее страницы */
+  --color-paper: #cbc9c5;
+  --color-paper-ink: #141311;
   --receipt-shadow: none;
 
 
