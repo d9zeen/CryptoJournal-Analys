@@ -1,38 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { curveRange, erf, holdSeries, invertWarp, lensWarp, monotoneSample, yAt } from './lens'
+import { curveRange, holdSeries, monotonePath, monotoneSample, yAt } from './monthCurve'
 
-describe('линза кривой месяца', () => {
-  it('erf — как в таблицах', () => {
-    expect(erf(0)).toBeCloseTo(0, 6)
-    expect(erf(0.5)).toBeCloseTo(0.5205, 4)
-    expect(erf(-1)).toBeCloseTo(-0.8427, 4)
-    expect(erf(3)).toBeCloseTo(1, 4)
-  })
-
-  it('без силы — ось как есть', () => {
-    const w = lensWarp(0.4, 0)
-    expect(w(0.25)).toBe(0.25)
-  })
-
-  it('края на месте, ось монотонная, в фокусе дни шире, вдали — уже', () => {
-    const w = lensWarp(0.7, 34)
-    expect(w(0)).toBeCloseTo(0, 9)
-    expect(w(1)).toBeCloseTo(1, 9)
-    let prev = -1
-    for (let u = 0; u <= 1; u += 0.01) {
-      expect(w(u)).toBeGreaterThan(prev)
-      prev = w(u)
-    }
-    const day = 1 / 30
-    expect(w(0.7 + day / 2) - w(0.7 - day / 2)).toBeGreaterThan(day * 8)
-    expect(w(0.1 + day) - w(0.1)).toBeLessThan(day * 0.7)
-  })
-
-  it('обратное искажение возвращает исходную точку', () => {
-    const w = lensWarp(0.3, 34)
-    for (const u of [0, 0.12, 0.3, 0.31, 0.8, 1]) expect(invertWarp(w, w(u))).toBeCloseTo(u, 6)
-  })
-
+describe('кривая месяца', () => {
   it('до сделки уровень держится, после — новый итог; в конце — линия до конца месяца', () => {
     const s = holdSeries(
       [
@@ -76,5 +45,23 @@ describe('линза кривой месяца', () => {
     const r = curveRange([120, 900])
     expect(r.lo).toBeLessThan(0)
     expect(r.hi).toBeGreaterThan(900)
+  })
+
+  it('плавная SVG-кривая проходит через каждую точку и не перелетает', () => {
+    const pts = [
+      { x: 0, y: 50 },
+      { x: 10, y: 50 },
+      { x: 20, y: 90 },
+      { x: 30, y: 10 },
+    ]
+    const d = monotonePath(pts)
+    expect(d.startsWith('M0.0 50.0')).toBe(true)
+    expect(d.match(/C/g)).toHaveLength(3)
+    expect(d.endsWith('30.0 10.0')).toBe(true)
+    // ровный участок остаётся ровным: обе опорные точки первого сегмента на y = 50
+    expect(d).toContain('C3.3 50.0 6.7 50.0 10.0 50.0')
+    // на пике касательная горизонтальная — без перелёта выше 90
+    expect(d).toContain('16.7 90.0 20.0 90.0')
+    expect(monotonePath([])).toBe('')
   })
 })

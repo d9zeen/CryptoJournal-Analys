@@ -1247,6 +1247,8 @@ dialog {
 .ri-final .ri-compare { animation: ri-rise 0.6s 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
 .ri-zero { transform-box: fill-box; transform-origin: center; transform: scaleX(0); animation: ri-scalex 0.9s 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
 .ri-beam { opacity: 0.22; }
+.ri-halo { opacity: 0.16; }
+.ri-pen, .ri-tag, .ri-glow { will-change: transform; }
 .ri-pen, .ri-beam, .ri-tag { opacity: 0; animation: ri-fade 0.4s 0.8s ease-out forwards; }
 .ri-beam { animation-name: ri-fade-beam; }
 .ri-final .ri-tag, .ri-final .ri-beam { animation: ri-out 0.5s ease-in forwards; }

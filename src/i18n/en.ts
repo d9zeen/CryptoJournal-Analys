@@ -1788,8 +1788,7 @@ export const en: Dict = {
     tradesN: { one: '{n} trade', few: '{n} trades', many: '{n} trades' },
     noneGood: 'No winning trades this month.',
     noneBad: 'No mistakes, no losing days — a clean month.',
-    lensHint: 'Hover the curve — days spread apart to show every trade',
-    lensLabel: 'Monthly PnL curve: {n}, total {pnl}',
+    curveLabel: 'Monthly PnL curve: {n}, total {pnl}',
     sinceStart: 'Since the start of the month',
     noTrades: 'no trades',
     insight: {
