@@ -100,10 +100,6 @@ export function useSnapshots() {
   })
 }
 
-/** Публичный адрес иконки монеты в нашем Storage (bucket coin-icons) */
-export function coinIconUrl(icon: string | null): string | null {
-  return icon ? supabase.storage.from('coin-icons').getPublicUrl(icon).data.publicUrl : null
-}
 
 // ---------- обновление балансов ----------
 let refreshing: Promise<RefreshResult> | null = null

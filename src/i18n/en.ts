@@ -1564,26 +1564,11 @@ export const en: Dict = {
       other: 'any other exchange',
       vortexCount: 'trades in the journal: {n}',
     },
-    path: {
-      title: 'The path of one trade',
-      trade: {
-        text: 'Logged the trade and tagged what went wrong.',
-        mistake: 'Mistake',
-        emotion: 'Emotion',
-        emotionValue: 'FOMO',
-      },
-      analysis: {
-        text: 'Review added up these trades for the month.',
-        cols: { name: 'Mistake', trades: 'Trades', pnl: 'PnL' },
-        rows: { late: 'Late entry', nostop: 'No stop loss', hold: 'Held a loser' },
-      },
-      calendar: {
-        text: 'The calendar shows how the day ended.',
-        week: 'Week total',
-        caption: '{date}: {pnl}, {trades} {mistake}',
-        trades: { one: 'one trade', few: '{n} trades', many: '{n} trades' },
-        mistake: { late: 'with a late entry', nostop: 'without a stop', hold: 'holding a loser' },
-      },
+    receipts: {
+      title: 'A receipt for every mistake',
+      text: 'Close a trade, tag what went wrong. Review prints the bill for the month.',
+      mistakes: { late: 'Late entry', nostop: 'No stop loss', hold: 'Held a loser' },
+      total: 'Total',
     },
     inside: {
       title: 'What the journal looks like inside',

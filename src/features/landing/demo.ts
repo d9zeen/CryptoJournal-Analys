@@ -22,17 +22,17 @@ function seeded(seed: number) {
 }
 const DAY = 86_400_000
 
-/** Теги ошибок демо-счёта (подписи — landing.path.analysis.rows в ru.ts) */
+/** Теги ошибок демо-счёта (подписи — landing.receipts.mistakes в ru.ts) */
 export const DEMO_MISTAKES = ['late', 'nostop', 'hold'] as const
 export type DemoMistake = (typeof DEMO_MISTAKES)[number]
 
 /**
- * Сделка из «пути одной сделки» на главной: ETHUSDT Short −61,20 $, ошибка «Вход без стопа».
- * Стоит в середине просадки и одна в своём дне — клетка календаря показывает ту же сумму, что и карточка сделки.
+ * Сделка-пример главной: ETHUSDT Short −61,20 $, ошибка «Вход без стопа». Стоит в середине просадки, одна в своём дне;
+ * её месяц — месяц чеков в блоке «Чек за каждую ошибку» (в нём всегда есть все три ошибки).
  */
 export const DEMO_FEATURED = { symbol: 'ETHUSDT', side: 'short' as const, pnl: -61.2, mistake: 'nostop' as DemoMistake }
 
-/** Какой по счёту будет сделка из «пути»: в просадке (24…33), одна в своём дне, ближе всего к 28-й */
+/** Какой по счёту будет сделка-пример: в просадке (24…33), одна в своём дне, ближе всего к 28-й */
 function featuredIndex(dayOf: number[], perDay: number[]): number {
   const alone = dayOf.map((d, i) => (perDay[d] === 1 ? i : -1)).filter((i) => i >= 0)
   const inSlump = alone.filter((i) => i >= 24 && i <= 33)
@@ -41,35 +41,14 @@ function featuredIndex(dayOf: number[], perDay: number[]): number {
   return pool.reduce((best, i) => (Math.abs(i - 28) < Math.abs(best - 28) ? i : best))
 }
 
-/** Строки «Разбора» по ошибкам за месяц (UTC): сколько сделок и сколько они стоили — из тех же демо-сделок, что и календарь */
-export function demoMistakeRows(trades: ClosedTrade[], year: number, month: number) {
-  const inMonth = trades.filter((x) => {
-    const d = new Date(x.exit_at)
-    return d.getUTCFullYear() === year && d.getUTCMonth() === month
-  })
-  return DEMO_MISTAKES.map((key) => {
-    const hit = inMonth.filter((x) => x.tagIds.includes(key))
-    return { key, count: hit.length, pnl: Math.round(hit.reduce((s, x) => s + x.pnl, 0) * 100) / 100 }
-  }).filter((r) => r.count > 0)
-}
-
-/**
- * Неделя (пн–вс, UTC) со сделкой из «пути» — шаг 3 на главной: суммы и число сделок по дням, итог недели
- * и сама сделка (день, сумма, ошибка) для подписи под неделей. Всё из тех же демо-сделок, что «Разбор» рядом.
- */
-export function demoWeek(trades: ClosedTrade[], featuredId: string) {
-  const tr = trades.find((x) => x.id === featuredId) ?? trades[trades.length - 1]
-  const day0 = Date.parse(`${tr.exit_at.slice(0, 10)}T00:00:00Z`)
-  const monday = day0 - ((new Date(day0).getUTCDay() + 6) % 7) * DAY
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const date = new Date(monday + i * DAY).toISOString().slice(0, 10)
-    const hit = trades.filter((x) => x.exit_at.slice(0, 10) === date)
-    return { date, day: Number(date.slice(8)), count: hit.length, pnl: Math.round(hit.reduce((s, x) => s + x.pnl, 0) * 100) / 100 }
-  })
-  const total = { count: days.reduce((s, d) => s + d.count, 0), pnl: Math.round(days.reduce((s, d) => s + d.pnl, 0) * 100) / 100 }
-  const date = tr.exit_at.slice(0, 10)
-  const own = days.find((d) => d.date === date)!
-  return { days, total, featured: { date, pnl: own.pnl, count: own.count, mistake: (tr.tagIds[0] ?? DEMO_FEATURED.mistake) as DemoMistake } }
+/** Чеки главной: месяц сделки-примера (UTC, YYYY-MM), по каждой ошибке — её сделки по порядку и сколько они стоили вместе */
+export function demoReceipts(trades: ClosedTrade[], featuredId: string) {
+  const month = (trades.find((x) => x.id === featuredId) ?? trades[trades.length - 1]).exit_at.slice(0, 7)
+  const receipts = DEMO_MISTAKES.map((key) => {
+    const hit = trades.filter((x) => x.exit_at.startsWith(month) && x.tagIds.includes(key))
+    return { key, trades: hit, total: Math.round(hit.reduce((s, x) => s + x.pnl, 0) * 100) / 100 }
+  }).filter((r) => r.trades.length > 0)
+  return { month, receipts }
 }
 
 /**
@@ -179,7 +158,7 @@ export function demoAccount(now = Date.now(), seed = 20261106) {
     bars: pnlBars(days),
     trades: closed,
     days,
-    /** id сделки из «пути одной сделки» */
+    /** id сделки-примера (DEMO_FEATURED) */
     featuredId: `demo-${featured}`,
   }
 }

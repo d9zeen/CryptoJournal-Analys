@@ -89,7 +89,7 @@ test.describe('в дневнике', () => {
 test.describe('главная на английском (как у нового человека)', () => {
   test.use({ lang: null })
 
-  test('биржи двумя честными строками, «How it works», 8 вопросов, неделя сделки с подписью', async ({ page, db }) => {
+  test('биржи двумя честными строками, «How it works», чеки за ошибки, 8 вопросов', async ({ page, db }) => {
     await fakeSupabase(page, db, { signedIn: false })
     await page.goto('')
     const ex = page.getByRole('region', { name: 'Works with' })
@@ -101,13 +101,15 @@ test.describe('главная на английском (как у нового 
     await expect(ex.locator('[data-vortex] [data-vortex-node]')).toHaveCount(7)
     await expect(ex.locator('[data-vortex]')).toContainText('trades in the journal: 1,24')
     await expect(page.getByText(/Coming via API/)).toHaveCount(0)
-    // шаг 3 — неделя: 7 дней, день сделки выделен, итог недели и подпись из данных демо
-    const path = page.locator('#features')
-    await path.scrollIntoViewIfNeeded()
-    await expect(path.locator('[data-day]')).toHaveCount(7)
-    await expect(path.locator('[data-day].ring-2')).toHaveCount(1)
-    await expect(path.getByText('Week total')).toBeVisible()
-    await expect(path.locator('[data-caption]')).toHaveText(/^[A-Z][a-z]{2} \d{1,2}: −\$61\.20, one trade without a stop$/)
+    // чеки: три ошибки, у каждой сделки и итог; напечатались и лежат целиком
+    const receipts = page.locator('#features')
+    await receipts.scrollIntoViewIfNeeded()
+    await expect(receipts.getByRole('heading', { name: 'A receipt for every mistake' })).toBeVisible()
+    await expect(receipts.locator('[data-receipt]')).toHaveCount(3)
+    await expect(receipts.locator('[data-receipts="print"]')).toHaveCount(1)
+    const noStop = receipts.locator('[data-receipt="nostop"]')
+    await expect(noStop.getByText('−$61.20', { exact: true })).toHaveCount(1)
+    await expect(noStop.locator('[data-receipt-total]')).toHaveText(/^−\$\d{3}\.\d{2}$/)
     await expect(page.locator('#faq details')).toHaveCount(8)
     await expect(page.getByText('Do I need a card for the trial?')).toBeVisible()
     if ((page.viewportSize()?.width ?? 0) >= 768) {

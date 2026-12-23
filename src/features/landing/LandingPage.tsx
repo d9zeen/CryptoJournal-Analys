@@ -1,11 +1,11 @@
 /**
- * Главная для тех, кто ещё не вошёл: что это, живой дашборд демо-счёта, биржи (по API / файлом), путь одной сделки, тарифы, вопросы.
+ * Главная для тех, кто ещё не вошёл: что это, живой дашборд демо-счёта, биржи (по API / файлом), чеки за ошибки, тарифы, вопросы.
  * Превью — настоящие виджеты дашборда на выдуманных сделках (demo.ts), а не картинка.
  */
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { useSpotlight, useTilt } from '@/lib/motion'
+import { useTilt } from '@/lib/motion'
 import { Link } from 'react-router'
-import { fmt, plural, useT } from '@/i18n'
+import { useT } from '@/i18n'
 import { Logo } from '@/components/Logo'
 import { EyeMark } from '@/components/EyeMark'
 import { ThemeToggle } from '@/components/ThemeToggle'
@@ -15,15 +15,11 @@ import { SUPPORT_EMAIL } from '@/lib/links'
 import { LangSwitch } from '@/components/LangSwitch'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { KpiRow } from '@/features/dashboard/Widgets'
-import { formatDayShort, formatPnl, pnlClass } from '@/lib/format'
 import { Reveal } from './Reveal'
-import { SideBadge } from '@/components/SideBadge'
 import { PlanCards } from './PlanCards'
 import { HeroCandles } from './HeroCandles'
-import { DEMO_FEATURED, demoAccount, demoMistakeRows, demoWeek } from './demo'
-import { compactPnl } from '@/lib/calc/calendar'
-import type { ClosedTrade } from '@/lib/calc/stats'
-
+import { demoAccount } from './demo'
+import { MistakeReceipts } from './MistakeReceipts'
 import { ExchangeVortex } from '@/components/fx/ExchangeVortex'
 
 import { LandingEquity } from './LandingEquity'
@@ -76,8 +72,6 @@ export function LandingPage() {
   const demo = useMemo(() => demoAccount(), [])
   const previewRef = useRef<HTMLDivElement>(null)
   useTilt(previewRef, 4)
-  const pathRef = useRef<HTMLOListElement>(null)
-  useSpotlight(pathRef)
   const { user: authUser, isGuest } = useAuth()
   // гость демо для главной — «не вошёл» (видит «Войти» / «Начать», а в демо возвращается через «Открыть демо»)
   const user = isGuest ? null : authUser
@@ -268,22 +262,11 @@ export function LandingPage() {
           </Reveal>
         </section>
 
-        {/* возможности: путь одной сделки — сделка → «Разбор» → календарь (на широком экране в один ряд) */}
-        <section id="features" className={`${wrap} scroll-mt-28 md:scroll-mt-20 ${section}`}>
-          <Reveal as="h2" className="text-3xl font-bold tracking-tight sm:text-4xl">
-            {l.path.title}
-          </Reveal>
-          <ol ref={pathRef} className="mt-7 grid gap-x-10 gap-y-8 rounded-xl border border-border bg-surface/40 p-4 sm:p-6 lg:grid-cols-3">
-            <PathStep n={1} text={l.path.trade.text}>
-              <TradeVisual />
-            </PathStep>
-            <PathStep n={2} text={l.path.analysis.text}>
-              <AnalysisVisual trades={demo.trades} featuredId={demo.featuredId} />
-            </PathStep>
-            <PathStep n={3} text={l.path.calendar.text}>
-              <WeekVisual trades={demo.trades} mark={demo.featuredId} />
-            </PathStep>
-          </ol>
+        {/* чеки за ошибки (22.12.2026, вместо «Пути одной сделки»); сюда ведёт «Как это работает» */}
+        <section id="features" className="scroll-mt-24 border-b border-border md:scroll-mt-14">
+          <div className={`${wrap} ${section}`}>
+            <MistakeReceipts trades={demo.trades} featuredId={demo.featuredId} />
+          </div>
         </section>
 
         {/* как выглядит дневник изнутри: вкладки над одним окном с живым примером (вариант А, 19.11.2026; живой — 01.12.2026) */}
@@ -351,137 +334,6 @@ export function LandingPage() {
           </div>
         </div>
       </footer>
-    </div>
-  )
-}
-
-function PathStep({ n, text, children }: { n: number; text: string; children: React.ReactNode }) {
-  return (
-    <Reveal as="li" delay={(n - 1) * 90} className="relative flex min-w-0 flex-col gap-3">
-      {/* на широком экране между шагами — тонкая стрелка → (посередине промежутка между колонками) */}
-      {n < 3 && (
-        <svg viewBox="0 0 16 16" className="absolute top-1/2 -right-7 hidden size-4 text-muted lg:block" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M2 8h12m-4-4l4 4-4 4" />
-        </svg>
-      )}
-      <p className="text-sm leading-snug">
-        <span className="num mr-2 text-muted">{n}.</span>
-        {text}
-      </p>
-      {/* №3: рамка и пятно подсветки под курсором (обёртка .spot-frame = рамка 1px) */}
-      <div data-spot className="spot-frame rounded-xl">
-        {children}
-      </div>
-    </Reveal>
-  )
-}
-
-/* ---------- маленькие «скриншоты» из интерфейса ---------- */
-
-function TradeVisual() {
-  const t = useT()
-  const p = t.landing.path.trade
-  return (
-    <div className="spot-card rounded-[calc(0.75rem-1px)] bg-surface p-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold">{DEMO_FEATURED.symbol}</span>
-          <SideBadge side={DEMO_FEATURED.side} />
-        </div>
-        <span className={`num font-semibold ${pnlClass(DEMO_FEATURED.pnl)}`}>{formatPnl(DEMO_FEATURED.pnl)}</span>
-      </div>
-      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 border-t border-border pt-3 text-sm">
-        <dt className="text-muted">{p.mistake}</dt>
-        <dd>{t.landing.path.analysis.rows[DEMO_FEATURED.mistake]}</dd>
-        <dt className="text-muted">{p.emotion}</dt>
-        <dd>{p.emotionValue}</dd>
-      </dl>
-    </div>
-  )
-}
-
-/** Месяц сделки из «пути» (UTC) — его же показывают «Разбор» и календарь */
-function featuredMonth(trades: ClosedTrade[], id: string): Date {
-  return new Date((trades.find((x) => x.id === id) ?? trades[trades.length - 1])?.exit_at ?? Date.now())
-}
-
-function AnalysisVisual({ trades, featuredId }: { trades: ClosedTrade[]; featuredId: string }) {
-  const t = useT()
-  const f = t.landing.path.analysis
-  // считается из тех же демо-сделок, что и календарь рядом: сумма «Вход без стопа» включает сделку из карточки
-  const at = featuredMonth(trades, featuredId)
-  const rows: [string, number, number, boolean][] = demoMistakeRows(trades, at.getUTCFullYear(), at.getUTCMonth()).map((r) => [
-    f.rows[r.key],
-    r.count,
-    r.pnl,
-    r.key === DEMO_FEATURED.mistake,
-  ])
-  return (
-    <div className="spot-card overflow-hidden rounded-[calc(0.75rem-1px)] bg-surface">
-      <table className="w-full text-sm">
-        <thead className="text-xs text-muted">
-          <tr>
-            <th className="px-3 py-2.5 text-left font-normal">{f.cols.name}</th>
-            <th className="px-3 py-2.5 text-right font-normal">{f.cols.trades}</th>
-            <th className="px-3 py-2.5 text-right font-normal">{f.cols.pnl}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([name, n, pnl, hit]) => (
-            <tr key={name} className={`border-t border-border ${hit ? 'bg-surface-2 font-semibold' : ''}`}>
-              <td className="px-3 py-2.5">{name}</td>
-              <td className="num px-3 py-2.5 text-right text-muted">{n}</td>
-              <td className={`num px-3 py-2.5 text-right ${pnlClass(pnl)}`}>{formatPnl(pnl)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
-/** Шаг 3: неделя с этой сделкой — одна строка из 7 дней (день сделки выделен), итог недели и подпись из данных демо */
-function WeekVisual({ trades, mark }: { trades: ClosedTrade[]; mark: string }) {
-  const t = useT()
-  const c = t.landing.path.calendar
-  const week = demoWeek(trades, mark)
-  const f = week.featured
-  return (
-    <div className="spot-card rounded-[calc(0.75rem-1px)] bg-surface p-3 sm:p-4">
-      <div className="mb-2 grid grid-cols-7 gap-1 text-center text-xs text-muted sm:gap-1.5">
-        {t.period.weekdaysShort.map((w) => (
-          <span key={w}>{w}</span>
-        ))}
-      </div>
-      <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
-        {week.days.map((d) => {
-          const tone = d.count === 0 ? 'border-border bg-surface-2/50' : d.pnl > 0 ? 'border-up/45 bg-up/18' : 'border-down/45 bg-down/18'
-          const ring = d.date === f.date ? 'ring-2 ring-primary' : ''
-          return (
-            <div
-              key={d.date}
-              data-day={d.date}
-              className={`relative flex min-h-12 flex-col items-center justify-center rounded-md border px-0.5 pt-3 pb-1 sm:min-h-14 ${tone} ${ring}`}
-              title={d.count ? `${formatPnl(d.pnl)} · ${plural(d.count, t.dashboard.calendar.tradesN)}` : undefined}
-            >
-              <span className="absolute top-0.5 right-1 text-xs text-muted">{d.day}</span>
-              {d.count > 0 && <span className={`num text-xs leading-tight font-semibold ${d.pnl > 0 ? 'text-up' : 'text-down'}`}>{compactPnl(d.pnl)}</span>}
-            </div>
-          )
-        })}
-      </div>
-      <div className="mt-3 flex items-baseline justify-between gap-3 border-t border-border pt-3 text-sm">
-        <span className="text-muted">{c.week}</span>
-        <span className="flex items-baseline gap-2">
-          <span className="text-xs text-muted">{plural(week.total.count, t.dashboard.calendar.tradesN)}</span>
-          <span data-week-total className={`num font-semibold ${pnlClass(week.total.pnl)}`}>
-            {formatPnl(week.total.pnl)}
-          </span>
-        </span>
-      </div>
-      <p data-caption className="mt-2 text-xs text-muted">
-        {fmt(c.caption, { date: formatDayShort(f.date), pnl: formatPnl(f.pnl), trades: plural(f.count, c.trades), mistake: c.mistake[f.mistake] })}
-      </p>
     </div>
   )
 }
