@@ -21,6 +21,7 @@ import { useCapitalProfile } from '@/features/settings/cashflowApi'
 import { defaultFeeRatePct, priceAtPct, riskPerTradeUsd } from '@/lib/calc/tradingSettings'
 import { parseDecimal, toInput } from '@/lib/parse'
 import { RuleBadge } from './RuleBadge'
+import { ReceiptDialog } from './ReceiptDialog'
 import type { Profile } from '@/types/db'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -146,6 +147,7 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
   // №15: кнопка «Сохранить» — круг с крутилкой → галочка цветом прибыли → назад; ошибка — обратно и форма «мотает головой»
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [formRef, shake] = useShake<HTMLFormElement>()
+  const [receipt, setReceipt] = useState(false)
 
   const save = useSaveTrade()
   const del = useDeleteTrade()
@@ -231,6 +233,7 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
   return (
     <form ref={formRef} onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
       {confirmDialog}
+      {receipt && existing && <ReceiptDialog trade={existing} onClose={() => setReceipt(false)} />}
       {/* на телефоне «Сохранить» — здесь, справа от заголовка (нижней полосы и нижнего меню на этой странице нет — они закрывали поля) */}
       <div className="flex items-center justify-between gap-2 md:gap-3">
         <div className="flex min-w-0 items-center gap-3">
@@ -255,8 +258,17 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
           </h1>
         </div>
         <div className="flex shrink-0 items-center gap-1 md:gap-3">
+          {/* чек — у закрытой сделки, по сохранённым данным. На телефоне — значком, на самом узком (до 390px) не помещается — нет */}
+          {existing?.exit_at && (
+            <Button type="button" variant="ghost" data-share-trade onClick={() => setReceipt(true)} aria-label={t.receipt.share} className="max-md:!px-2 max-[389px]:hidden">
+              <svg viewBox="0 0 24 24" className="size-4.5" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" />
+              </svg>
+              <span className="max-md:hidden">{t.receipt.share}</span>
+            </Button>
+          )}
           {!isNew && (
-            <Button type="button" variant="ghost" onClick={onDelete} loading={del.isPending} className="text-loss hover:text-loss">
+            <Button type="button" variant="ghost" onClick={onDelete} loading={del.isPending} className="text-loss hover:text-loss max-md:!px-2">
               {t.common.delete}
             </Button>
           )}
