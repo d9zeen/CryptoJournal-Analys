@@ -228,6 +228,63 @@ test.describe('итоги года на компьютере', () => {
   })
 })
 
+test.describe('печать месяца в PDF', () => {
+  test.skip(({ isMobile }) => isMobile, 'на телефоне итогов нет')
+  test.use({ reducedMotion: 'reduce' })
+
+  test('«PDF» — один белый лист А4: итог, кривая, календарь, сделки; даже в тёмной теме', async ({ page, db }) => {
+    await page.clock.setFixedTime(new Date('2026-12-12T10:00:00Z'))
+    await page.addInitScript(() => {
+      localStorage.setItem('cj-theme-v2', 'dark')
+      ;(window as unknown as { printed: number }).printed = 0
+      window.print = () => void (window as unknown as { printed: number }).printed++
+    })
+    db.usage.plan = 'pro'
+    db.listNames = ['Пробой уровня', 'Ранний вход']
+    // 40 сделок — все на лист не влезут
+    db.trades = [
+      ...novTrades(),
+      ...Array.from({ length: 40 }, (_, i) =>
+        makeTrade(10 + i, { entry_at: at(`2026-11-${String(6 + (i % 22)).padStart(2, '0')}`), exit_at: at(`2026-11-${String(6 + (i % 22)).padStart(2, '0')}`), pnl: i % 3 ? 40 + i : -25 - i, symbol: i % 2 ? 'BTCUSDT' : 'SOLUSDT' }),
+      ),
+    ]
+    await fakeSupabase(page, db)
+    await page.goto('dashboard')
+    await page.locator('[data-recap-button]').click()
+    const dialog = page.locator('dialog[data-recap]')
+    await dialog.getByRole('button', { name: 'Сохранить итоги месяца в PDF или распечатать' }).click()
+    const sheet = page.locator('[data-print-sheet]')
+    await expect(sheet).toHaveAttribute('data-fit', /\d+/)
+    await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1)
+    await expect(page).toHaveTitle('CryptoHex — Итоги ноября 2026')
+    // лист — отдельно от окна: при печати видно только его, белый
+    await page.emulateMedia({ media: 'print' })
+    await expect(dialog).toBeHidden()
+    await expect(sheet).toBeVisible()
+    expect(await sheet.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)')
+    await expect(sheet.locator('[data-sheet-total]')).toHaveText(/\+\d[\d\s]*,\d\d\s\$/)
+    await expect(sheet).toContainText('Календарь')
+    await expect(sheet.locator('[data-sheet-day]').first()).toBeVisible()
+    await expect(sheet).toContainText('Что сработало')
+    await expect(sheet).toContainText('Во что обошлось')
+    // сделок больше, чем влезает: часть на листе, остальное — «и ещё N»
+    const fit = Number(await sheet.getAttribute('data-fit'))
+    expect(fit).toBeGreaterThan(5)
+    expect(fit).toBeLessThan(43)
+    await expect(sheet.locator('[data-sheet-trade]')).toHaveCount(fit)
+    await expect(sheet.locator('[data-sheet-more]')).toHaveText(`и ещё ${43 - fit}, полный список — в дневнике`)
+    // ровно одна страница
+    const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true })
+    if (process.env.PDF_OUT) (await import('node:fs')).writeFileSync(process.env.PDF_OUT, pdf)
+    expect(pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g)).toHaveLength(1)
+    // печать закончилась — лист убран, заголовок вкладки прежний
+    await page.emulateMedia({ media: 'screen' })
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
+    await expect(sheet).toHaveCount(0)
+    await expect(page).not.toHaveTitle(/Итоги ноября/)
+  })
+})
+
 test('на телефоне итогов нет', async ({ page, db, isMobile }) => {
   test.skip(!isMobile, 'только телефон')
   await page.clock.setFixedTime(new Date('2026-12-02T10:00:00Z'))
