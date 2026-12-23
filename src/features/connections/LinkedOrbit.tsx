@@ -75,13 +75,35 @@ function shortLabel(symbol: string, title?: string | null): string {
 }
 
 
+const FRAME =
+  'grid items-center justify-items-center gap-4 rounded-xl border border-border bg-surface px-4 py-4 sm:px-8 lg:grid-cols-[auto_minmax(0,24rem)] lg:justify-center lg:justify-items-start lg:gap-8 xl:gap-12 xl:py-6'
+
+/** Высота сцены «Мозга» (ширина — ×1,3); на телефоне — по ширине экрана */
+function useBrainSize() {
+  const huge = useMediaQuery('(min-width: 1536px)')
+  const wide = useMediaQuery('(min-width: 1280px)')
+  const mid = useMediaQuery('(min-width: 768px)')
+  const phoneW = typeof window === 'undefined' ? 390 : window.innerWidth
+  return { size: huge ? 540 : wide ? 460 : mid ? 380 : Math.min(320, Math.floor((phoneW - 80) / 1.3)), wide, mid }
+}
+
+/** Пока грузится список подключений — рамка тех же размеров: иначе сетка бирж прыгает вниз на полэкрана прямо под мышью (аудит 23.12.2026) */
+export function LinkedOrbitPlaceholder() {
+  const t = useT()
+  const { size } = useBrainSize()
+  return (
+    <div className={FRAME} aria-busy>
+      <span className="sr-only">{t.common.loading}</span>
+      <BrainPlaceholder size={size} />
+      <div aria-hidden className="min-h-[26rem] w-full max-w-xl lg:min-h-0 lg:max-w-none" />
+    </div>
+  )
+}
+
 export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, mode = 'live', cta }: Props) {
   const t = useT()
   const c = t.connections
   const navigate = useNavigate()
-  const huge = useMediaQuery('(min-width: 1536px)')
-  const wide = useMediaQuery('(min-width: 1280px)')
-  const mid = useMediaQuery('(min-width: 768px)')
   const [noGl, setNoGl] = useState(false)
   const [focus, setFocus] = useState<string | null>(null)
 
@@ -192,9 +214,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
     })
   }, [ids, conns, c, kind])
 
-  // высота сцены (ширина — ×1,3); на телефоне — по ширине экрана
-  const phoneW = typeof window === 'undefined' ? 390 : window.innerWidth
-  const size = huge ? 540 : wide ? 460 : mid ? 380 : Math.min(320, Math.floor((phoneW - 80) / 1.3))
+  const { size, wide, mid } = useBrainSize()
   const flat = <Orbit size={wide ? 380 : mid ? 320 : 250} lit={lit} />
   // в примере сделок в базе нет — нейрон только показывает карточку
   const openTrade = useCallback((id: string) => (kind === 'sample' ? undefined : navigate(`/trades/${id}`)), [navigate, kind])
@@ -207,7 +227,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
     <div
       data-linked-orbit
       data-brain-mode={pending ? 'pending' : kind}
-      className="grid items-center justify-items-center gap-4 rounded-xl border border-border bg-surface px-4 py-4 sm:px-8 lg:grid-cols-[auto_minmax(0,24rem)] lg:justify-center lg:justify-items-start lg:gap-8 xl:gap-12 xl:py-6"
+      className={FRAME}
     >
       <div className="relative grid place-items-center" style={{ width: Math.round(size * 1.3), height: size, maxWidth: '100%' }}>
         {kind === 'sample' && (

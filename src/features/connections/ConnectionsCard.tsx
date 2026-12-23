@@ -29,7 +29,7 @@ import { PolymarketDemoDialog } from './PolymarketDemoDialog'
 import { PasswordInput } from '@/components/PasswordInput'
 import { CheckMark } from '@/components/CheckMark'
 import { ExchangeGrid, ExchangePanel } from './ExchangeGrid'
-import { LinkedOrbit } from './LinkedOrbit'
+import { LinkedOrbit, LinkedOrbitPlaceholder } from './LinkedOrbit'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { Shimmer } from '@/components/fx/Shimmer'
 import { pause } from '@/lib/motion'
@@ -188,7 +188,7 @@ export function ConnectionsCard({ onPickFile }: { onPickFile?: (exchange: string
       )}
 
       {isLoading ? (
-        <p className="text-sm text-muted">{t.common.loading}</p>
+        <LinkedOrbitPlaceholder />
       ) : connsQuery.isError && !connsQuery.data ? (
         // подключения не загрузились — не предлагаем «подключить биржу», будто их нет
         <LoadError queries={[connsQuery]} />

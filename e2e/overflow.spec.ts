@@ -214,3 +214,19 @@ test.describe('обрезки и наезды (аудит 04.12.2026, этап 2
     }
   })
 })
+
+// Аудит 23.12.2026: пока грузился список подключений, вместо «Мозга» была одна строка — потом сетка бирж уезжала вниз на полэкрана из-под мыши
+test('«Биржи»: при загрузке сетка бирж не прыгает', async ({ page, db }) => {
+  test.skip(test.info().project.name !== 'desktop', 'раскладка широкого экрана')
+  await page.addInitScript(() => {
+    const w = window as unknown as { shift: number }
+    w.shift = 0
+    new PerformanceObserver((l) => l.getEntries().forEach((e) => (w.shift += (e as unknown as { value: number }).value))).observe({ type: 'layout-shift', buffered: true })
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await fakeSupabase(page, db)
+  await page.goto('import')
+  await expect(page.locator('[data-linked-orbit]')).toBeVisible()
+  await expect(page.locator('[data-brain-ready]')).toBeAttached({ timeout: 15_000 })
+  expect(await page.evaluate(() => (window as unknown as { shift: number }).shift)).toBeLessThan(0.1)
+})
