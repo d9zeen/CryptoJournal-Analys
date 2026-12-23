@@ -4,7 +4,7 @@
  * Строки-вывода «Лучше всего работает… Дороже всего обходится…» нет (владелец 19.12.2026).
  * Тот же период и те же расчёты, что на дашборде.
  * Вкладки рынка — те же, что в «Сделках» (владелец 12.12.2026: «такую же плашку — фьючи, опционы, спот и все»), с 19.12.2026 — в шапке,
- * в одну строку слева от периода (тем же видом, MarketTabs header); уже 1280px — строкой под заголовком.
+ * период — словами в заголовке (PeriodTitle), под ним рынки с результатом и кривой (MarketStrip).
  * ?market=futures|option|spot|prediction, весь «Разбор» считается только по сделкам этого рынка; число — закрытые сделки за период.
  * Свои группы тегов (0041) — вкладками после черты (?tab=g:<id>): строка на тег группы + «Не отмечено»; группа без тегов не показывается.
  */
@@ -16,7 +16,6 @@ import { fmt, plural, useT } from '@/i18n'
 import { useTrades } from '@/features/trades/api'
 import { useList } from '@/features/settings/api'
 import { useTagGroups } from '@/features/settings/tagGroupsApi'
-import { PeriodFilter } from '@/components/PeriodFilter'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { SideBadge } from '@/components/SideBadge'
@@ -26,7 +25,8 @@ import { byEmotion, bySetup, bySide, bySymbol, closedTrades, groupBy, groupTotal
 import { GroupTable, type Row } from '@/features/dashboard/GroupTable'
 import { GroupTrades } from './GroupTrades'
 import { CoinChip } from '@/features/portfolio/CoinChip'
-import { MarketTabs } from '@/features/trades/MarketTabs'
+import { MarketStrip } from './MarketStrip'
+import { PeriodTitle } from './PeriodTitle'
 import { MARKET_TABS, marketTabOf, type MarketTab } from '@/features/trades/filters'
 
 /** Вкладки «Разбора» — капсулой по центру (как верхнее меню). «Время суток» и «Плечо» владелец убрал 15.11.2026; «Long / Short» — 01.12.2026 (была сводкой в шапке) */
@@ -107,13 +107,8 @@ export function AnalysisPage() {
     else p.delete('market')
     setParams(p, { replace: true })
   }
-  // сколько закрытых сделок у каждого рынка за период (числа на вкладках)
-  const marketCounts = useMemo(() => {
-    const c: Record<Exclude<MarketTab, ''>, number> = { futures: 0, option: 0, spot: 0, prediction: 0 }
-    for (const tr of periodTrades ?? []) if (tr.exit_at !== null && tr.pnl !== null) c[marketTabOf(tr.market_type)]++
-    return c
-  }, [periodTrades])
-  const closedCount = Object.values(marketCounts).reduce((a, b) => a + b, 0)
+  const periodStats = useMemo(() => (periodTrades ?? []).map((tr) => ({ ...tr, tagIds: [] })), [periodTrades])
+  const closedCount = useMemo(() => closedTrades(periodStats).length, [periodStats])
   const trades = useMemo(
     () => (market ? (periodTrades ?? []).filter((tr) => marketTabOf(tr.market_type) === market) : periodTrades),
     [periodTrades, market],
@@ -205,17 +200,12 @@ export function AnalysisPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* шапка: от 1280px заголовок слева, справа в одну строку рынок и период; уже — они строкой под заголовком (переносятся, без прокрутки страницы) */}
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-xl font-semibold">{t.analysis.title}</h1>
-          <p className="mt-1 text-sm text-muted">{t.analysis.hint}</p>
-        </div>
-        <div data-analysis-controls className="flex min-w-0 flex-wrap items-center gap-2 xl:shrink-0 xl:flex-nowrap">
-          {!isLoading && (closedCount > 0 || market) && <MarketTabs header value={market} counts={marketCounts} total={closedCount} onChange={setMarket} />}
-          <PeriodFilter preset={preset} custom={custom} onPreset={setPreset} onCustom={setCustom} />
-        </div>
+    // блоки стоят свободно (владелец 23.12.2026: «слишком друг на друге», «между ними пробел больше»): от 640px 40px, на телефоне плотнее
+    <div className="flex flex-col gap-5 sm:gap-10">
+      {/* шапка: заголовок с периодом, под ним — рынки с результатом и кривой (23.12.2026, вместо двух плашек) */}
+      <div className="flex flex-col gap-5 sm:gap-7">
+        <PeriodTitle title={t.analysis.title} preset={preset} custom={custom} onPreset={setPreset} onCustom={setCustom} />
+        {!isLoading && closedCount > 0 && <MarketStrip trades={periodStats} value={market} rollKey={rk} onChange={setMarket} />}
       </div>
 
       {error && periodTrades && <LoadError queries={[tradesQuery]} text={t.errors.stale} />}
@@ -279,7 +269,7 @@ export function AnalysisPage() {
         </div>
         <div role="tabpanel" aria-label={tableProps.title}>
           {/* сверху — лента сделок со скриншотами на всю ширину (листается вбок, клик → сделка), под ней — компактная таблица */}
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-4 sm:gap-8">
               <GroupTrades key={`${tab}|${selected ?? ''}`} name={selectedRow?.label ?? null} trades={groupTrades} canPick={!unmarked} onReset={() => setSelected(null)} />
               {unmarked ? (
                 // всё «Без сетапа» / «Не указана»: вместо таблицы из одной строки — что сделать
