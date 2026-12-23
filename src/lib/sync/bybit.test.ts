@@ -194,4 +194,25 @@ describe('bybitEntryTimes: время открытия позиции по ис�
     expect(trade.entry_at).toBe(new Date(close - 3_600_000).toISOString())
     expect(trade.exit_at).toBe(new Date(close).toISOString())
   })
+  it('видно только докупку: средняя цена не сходится с ценой Bybit — вход не ставим, а ищем раньше', async () => {
+    const close = 1730000000000
+    const H = 3_600_000
+    // купил 1 по 100, докупил 1 по 120 (средняя 110), закрыл половину — сами исполнения начинаются с докупки
+    const mk = () =>
+      bybitClosedToTrade(
+        { symbol: 'BTCUSDT', orderId: 'ord1', side: 'Sell', closedSize: '1', cumEntryValue: '110', avgEntryPrice: '110', cumExitValue: '130', avgExitPrice: '130', closedPnl: '20', leverage: '1', createdTime: String(close), updatedTime: String(close) },
+        'linear',
+      )!
+    const at = (t: number, side: 'Buy' | 'Sell', qty: string, price: string, closed: string, order: string) => ({ ...ex(t, side, qty, closed, order), execPrice: price })
+    const all = [at(close - 20 * 24 * H, 'Buy', '1', '100', '0', 'open1'), at(close - H, 'Buy', '1', '120', '0', 'dca'), at(close, 'Sell', '1', '130', '1', 'ord1')]
+    const call: BybitCall = async (path, q) => ({
+      retCode: 0, retMsg: 'OK',
+      result: { list: path === '/v5/execution/list' && q.category === 'linear' ? all.filter((e) => Number(e.execTime) >= Number(q.startTime) && Number(e.execTime) <= Number(q.endTime)).reverse() : [], nextPageCursor: '' },
+    })
+    const t = mk()
+    expect(await fillBybitEntryTimes(call, [t], close - 10 * H, close + 1000, true)).toBe(0)
+    expect(t.entry_at).toBe(t.exit_at)
+    const found = await findBybitEntryTimes(call, [t as never], close + 1000)
+    expect(found.get(t.external_id)).toBe(close - 20 * 24 * H)
+  })
 })

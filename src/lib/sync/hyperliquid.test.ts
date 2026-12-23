@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fetchHlFills, hlFillsToTrades, hlSymbol, type HlFill } from './hyperliquid'
+import { addHlFunding, fetchHlFills, hlFillsToTrades, hlSymbol, type HlFill } from './hyperliquid'
 
 const f = (p: Partial<HlFill>): HlFill => ({ coin: 'BTC', px: '60000', sz: '0.1', side: 'B', time: 1, dir: 'Open Long', fee: '1.2', feeToken: 'USDC', oid: 1, tid: 1, ...p })
 
@@ -50,18 +50,38 @@ describe('hyperliquid', () => {
     expect(cursor).toBeNull()
   })
 
-  it('загрузка страницами по 2000', async () => {
-    const bodies: { startTime: number }[] = []
+  it('загрузка страницами: неполная страница — не конец (биржа склеивает исполнения уже после отбора)', async () => {
+    const list = Array.from({ length: 4100 }, (_, i) => f({ time: 100 + i, tid: i }))
+    const starts: number[] = []
     const fake = (async (_url: string, init: RequestInit) => {
-      const body = JSON.parse(String(init.body))
-      bodies.push(body)
-      const n = bodies.length === 1 ? 2000 : 5
-      return new Response(JSON.stringify(Array.from({ length: n }, (_, i) => f({ time: body.startTime + i, tid: body.startTime + i }))))
+      const { startTime } = JSON.parse(String(init.body)) as { startTime: number }
+      starts.push(startTime)
+      return new Response(JSON.stringify(list.filter((x) => x.time >= startTime).slice(0, 1990)))
     }) as typeof fetch
-    const all = await fetchHlFills('0xabc', 100, fake)
-    // вторая страница начинается с последней миллисекунды первой (её остальные исполнения могли не влезть), повтор отсеян
-    expect(bodies[1].startTime).toBe(100 + 1999)
-    expect(all).toHaveLength(2004)
+    expect(await fetchHlFills('0xabc', 100, fake)).toHaveLength(4100)
+    // следующая страница — с последней миллисекунды прошлой (её остальные исполнения могли не влезть), повтор отсеян; последняя — без нового
+    expect(starts).toEqual([100, 2089, 4078, 4199])
+  })
+  it('слишком часто (429) — ждём и пробуем ещё; другая ошибка — сразу наружу', async () => {
+    let n = 0
+    const waits: number[] = []
+    const t = [{ symbol: 'BTCUSDC', entry_at: new Date(1000).toISOString(), exit_at: new Date(9000).toISOString(), funding: 0, pnl: 10 }] as never
+    const limited = (async () => (n++ < 2 ? new Response('', { status: 429 }) : new Response(n === 3 ? JSON.stringify([{ time: 5000, delta: { type: 'funding', coin: 'BTC', usdc: '-0.5' } }]) : '[]'))) as typeof fetch
+    await addHlFunding('0xabc', t, limited, async (ms) => void waits.push(ms))
+    expect(waits).toEqual([10_000, 30_000])
+    expect(t[0]).toMatchObject({ funding: -0.5, pnl: 9.5 })
+    await expect(fetchHlFills('0xabc', 0, (async () => new Response('', { status: 500 })) as typeof fetch)).rejects.toThrow('HL_HTTP_500')
+  })
+  it('фандинг — только пока позиция была открыта и только своей монеты', async () => {
+    const mk = (symbol: string, from: number, to: number) => ({ symbol, entry_at: new Date(from).toISOString(), exit_at: new Date(to).toISOString(), funding: 0, pnl: 10 })
+    const trades = [mk('BTCUSDC', 1000, 5000), mk('BTCUSDC', 6000, 9000), mk('ETHUSDC', 1000, 9000), mk('SOLUSDC', 1000, 9000)]
+    const rows = [[1000, 'BTC', '-9'], [2000, 'BTC', '-1'], [5000, 'BTC', '-2'], [5500, 'BTC', '-9'], [7000, 'BTC', '0.5'], [7000, 'ETH', '0.25']].map(([time, coin, usdc]) => ({ time: Number(time), delta: { type: 'funding', coin, usdc } }))
+    const fake = (async (_u: string, init: RequestInit) => {
+      const q = JSON.parse(String(init.body)) as { startTime: number; endTime: number }
+      return new Response(JSON.stringify(rows.filter((x) => x.time >= q.startTime && x.time <= q.endTime).slice(0, 2)))
+    }) as typeof fetch
+    await addHlFunding('0xabc', trades as never, fake)
+    expect(trades.map((t) => [t.funding, t.pnl])).toEqual([[-3, 7], [0.5, 10.5], [0.25, 10.25], [0, 10]])
   })
 
   it('принудительное закрытие (ADL) закрывает позицию, следующие сделки не склеиваются (21.12.2026)', () => {

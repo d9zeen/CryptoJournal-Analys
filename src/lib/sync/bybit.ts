@@ -7,7 +7,7 @@ import { grossPnl, round, type MarketType, type Side } from '@/lib/calc/trade'
 import { normalizeSymbol } from '@/lib/import/fields'
 import type { ImportedTrade } from '@/lib/import/types'
 import { uidOf } from './cex'
-import { bybitOptionsToTrades, type BybitDelivery, type BybitExecution } from './bybitOptions'
+import { collectOptions, type BybitDelivery, type BybitExecution } from './bybitOptions'
 
 export type BybitClosedPnl = {
   symbol: string
@@ -137,9 +137,12 @@ export async function fetchBybitTrades(call: BybitCall, from: number, to: number
  * позиция выросла с нуля — запомнили время, закрывающий ордер получает это время как вход.
  * Ответ: номер закрывающего ордера → время входа (мс). Позиция открылась раньше окна — номера в ответе нет (вход останется = выход):
  * и когда открытия не видно совсем, и когда видно только докупку (закрыли больше, чем набрали на наших глазах).
+ * Закрыли пока меньше докупленного — по объёму не отличить, поэтому рядом средняя цена входа по этим исполнениям:
+ * не совпала с ценой входа от Bybit — начало позиции раньше (поддельные биржи, 23.12.2026).
  */
-export function bybitEntryTimes(execs: BybitExecution[]): Map<string, number> {
-  const out = new Map<string, number>()
+type BybitEntry = { start: number; avg: number; harmonic: number }
+function bybitEntries(execs: BybitExecution[]): Map<string, BybitEntry> {
+  const out = new Map<string, BybitEntry>()
   const bySymbol = new Map<string, BybitExecution[]>()
   for (const e of execs) {
     // фандинг, расчёты, экспирации — не сделки
@@ -151,7 +154,8 @@ export function bybitEntryTimes(execs: BybitExecution[]): Map<string, number> {
   for (const list of bySymbol.values()) {
     list.sort((a, b) => Number(a.execTime) - Number(b.execTime) || a.execId.localeCompare(b.execId))
     // orders — ордера, которые закрывали нынешнюю позицию
-    const side = () => ({ size: 0, start: null as number | null, orders: [] as string[] })
+    // val — Σ объём × цена, inv — Σ объём / цена (у инверсных контрактов средняя — гармоническая)
+    const side = () => ({ size: 0, val: 0, inv: 0, start: null as number | null, orders: [] as string[] })
     const pos = { long: side(), short: side() }
     for (const e of list) {
       const qty = num(e.execQty) ?? 0
@@ -165,14 +169,17 @@ export function bybitEntryTimes(execs: BybitExecution[]): Map<string, number> {
       const eps = Math.max(qty, closing.size) * 1e-9
       if (closed > eps) {
         if (e.orderId && closing.start !== null && !out.has(e.orderId)) {
-          out.set(e.orderId, closing.start)
+          out.set(e.orderId, { start: closing.start, avg: closing.val / closing.size, harmonic: closing.size / closing.inv })
           closing.orders.push(e.orderId)
         }
+        const left = closing.size > 0 ? Math.max(0, 1 - closed / closing.size) : 0
+        closing.val *= left
+        closing.inv *= left
         closing.size -= closed
         // закрыли больше, чем набрали: позиция старше окна, найденное время — только докупка
         if (closing.size < -eps) for (const id of closing.orders) out.delete(id)
         if (closing.size <= eps) {
-          closing.size = 0
+          closing.size = closing.val = closing.inv = 0
           closing.start = null
           closing.orders = []
         }
@@ -180,21 +187,32 @@ export function bybitEntryTimes(execs: BybitExecution[]): Map<string, number> {
       const open = qty - closed
       if (open > qty * 1e-9) {
         if (opening.start === null) opening.start = t
+        const price = num(e.execPrice) ?? 0
         opening.size += open
+        opening.val += open * price
+        opening.inv += price > 0 ? open / price : 0
       }
     }
   }
   return out
 }
+export const bybitEntryTimes = (execs: BybitExecution[]): Map<string, number> => new Map([...bybitEntries(execs)].map(([id, e]) => [id, e.start]))
 
-/** Сделки closed-pnl (linear / inverse): вход = начало позиции по исполнениям с from − 7 дней по to; без ответа биржи — как было */
-export async function fillBybitEntryTimes(call: BybitCall, trades: ImportedTrade[], from: number, to: number): Promise<number> {
+/** Средняя по исполнениям — та же, что назвал Bybit: значит, видим позицию с самого начала. Цена неизвестна — верим */
+const sameEntry = (e: BybitEntry, price: number | undefined) => !price || [e.avg, e.harmonic].some((x) => Math.abs(x - price) <= price * 1e-4)
+
+/**
+ * Сделки closed-pnl (linear / inverse): вход = начало позиции по исполнениям с from − 7 дней по to; без ответа биржи — как было.
+ * strict — средняя цена не сошлась: не пишем (вход останется = выход), findBybitEntryTimes поищет дальше назад.
+ */
+export async function fillBybitEntryTimes(call: BybitCall, trades: ImportedTrade[], from: number, to: number, strict = false): Promise<number> {
   const cats = [...new Set(trades.filter((t) => t.external_id.startsWith('o:') && t.entry_at === t.exit_at).map((t) => t.market_type))].filter(
     (c): c is BybitCategory => c === 'linear' || c === 'inverse',
   )
   if (!cats.length) return 0
   const windows: [number, number][] = []
-  for (let s = from - WINDOW; s < to; s += WINDOW) windows.push([s, Math.min(s + WINDOW - 1, to)])
+  // Bybit хранит 2 года: при первой загрузке «ещё на неделю раньше» — уже за краем, и отказ оставил бы без входа все сделки
+  for (let s = Math.max(from - WINDOW, to - (BYBIT_HISTORY_DAYS - 1) * DAY); s < to; s += WINDOW) windows.push([s, Math.min(s + WINDOW - 1, to)])
   const execs: BybitExecution[] = []
   const jobs = cats.flatMap((category) => windows.map((w) => ({ category, w })))
   const PARALLEL = 4
@@ -206,13 +224,13 @@ export async function fillBybitEntryTimes(call: BybitCall, trades: ImportedTrade
   }
   // на стыке окон одно исполнение может прийти дважды
   const uniq = [...new Map(execs.map((e) => [e.execId, e])).values()]
-  const starts = bybitEntryTimes(uniq)
+  const entries = bybitEntries(uniq)
   let filled = 0
   for (const t of trades) {
     if (!t.external_id.startsWith('o:') || t.entry_at !== t.exit_at) continue
-    const start = starts.get(t.external_id.slice(2))
-    if (start !== undefined && start < Date.parse(t.exit_at)) {
-      t.entry_at = new Date(start).toISOString()
+    const e = entries.get(t.external_id.slice(2))
+    if (e && e.start < Date.parse(t.exit_at) && (!strict || sameEntry(e, t.entry_price))) {
+      t.entry_at = new Date(e.start).toISOString()
       filled++
     }
   }
@@ -224,11 +242,12 @@ export const ENTRY_SEARCH_DAYS = 180
 /** не больше стольких пар за один раз — чтобы синхронизация не затянулась */
 export const ENTRY_SEARCH_SYMBOLS = 10
 
-export type EntryQuery = { external_id: string; symbol: string; market_type: string; exit_at: string }
+export type EntryQuery = { external_id: string; symbol: string; market_type: string; exit_at: string; entry_price?: number }
 
 /**
  * Вход долгих позиций: по каждой паре листаем исполнения назад от закрытия окнами по 7 дней, пока не найдём открытие
- * (или не дойдём до ENTRY_SEARCH_DAYS). Ответ: external_id → время входа (мс); не нашли — в ответе нет.
+ * (или не дойдём до ENTRY_SEARCH_DAYS). Средняя цена не сошлась — видим только докупку, ищем дальше; так и не сошлась
+ * (биржа пересчитывала цену входа) — берём самое раннее, что нашли. Ответ: external_id → время входа (мс); не нашли — в ответе нет.
  */
 export async function findBybitEntryTimes(call: BybitCall, items: EntryQuery[], now: number): Promise<Map<string, number>> {
   const found = new Map<string, number>()
@@ -245,6 +264,7 @@ export async function findBybitEntryTimes(call: BybitCall, items: EntryQuery[], 
     // Bybit хранит 2 года — раньше не спрашиваем
     const floor = Math.max(now - (BYBIT_HISTORY_DAYS - 1) * DAY, Math.min(...group.map((x) => Date.parse(x.exit_at))) - ENTRY_SEARCH_DAYS * DAY)
     const execs = new Map<string, BybitExecution>()
+    const maybe = new Map<string, number>()
     let end = Math.min(now, last(group) + 60_000)
     try {
       while (end > floor && group.some((x) => !found.has(x.external_id))) {
@@ -254,12 +274,14 @@ export async function findBybitEntryTimes(call: BybitCall, items: EntryQuery[], 
           windows.map(([s, e]) => pagedList<BybitExecution>(call, '/v5/execution/list', { category, symbol, startTime: s, endTime: e, limit: 100 })),
         )
         for (const e of parts.flat()) execs.set(e.execId, e)
-        const starts = bybitEntryTimes([...execs.values()])
+        const entries = bybitEntries([...execs.values()])
         for (const x of group) {
-          const start = starts.get(x.external_id.slice(2))
-          if (start !== undefined && start < Date.parse(x.exit_at)) found.set(x.external_id, start)
+          const e = entries.get(x.external_id.slice(2))
+          maybe.delete(x.external_id)
+          if (e && e.start < Date.parse(x.exit_at)) (sameEntry(e, x.entry_price) ? found : maybe).set(x.external_id, e.start)
         }
       }
+      for (const [id, start] of maybe) if (!found.has(id)) found.set(id, start)
     } catch {
       /* биржа не ответила по этой паре — остальные всё равно ищем, эту в следующий раз */
     }
@@ -285,33 +307,38 @@ async function pagedList<T>(call: BybitCall, path: string, params: Record<string
   return out
 }
 
-/**
- * Опционы с from по to: исполнения окнами по 7 дней; если они есть — и экспирации за то же время.
- * Экспирации не ответили — опционы, закрытые сделкой, всё равно загрузятся, доживший до даты подождёт следующего раза.
- */
+/** Опционы с from по to: исполнения окнами по 7 дней, экспирации — по 30, открытые позиции — чтобы знать, с чего начинается список */
 export async function fetchBybitOptions(call: BybitCall, from: number, to: number, now = to): Promise<{ trades: ImportedTrade[]; openStarts: number[] }> {
-  const windows: [number, number][] = []
-  for (let s = from; s < to; s += WINDOW) windows.push([s, Math.min(s + WINDOW - 1, to)])
-  const execs: BybitExecution[] = []
-  const PARALLEL = 4
-  for (let i = 0; i < windows.length; i += PARALLEL) {
-    const parts = await Promise.all(
-      windows.slice(i, i + PARALLEL).map(([s, e]) => pagedList<BybitExecution>(call, '/v5/execution/list', { category: 'option', startTime: s, endTime: e, limit: 100 })),
-    )
-    for (const p of parts) execs.push(...p)
-  }
-  if (!execs.length) return { trades: [], openStarts: [] }
-  const deliveries: BybitDelivery[] = []
-  try {
-    for (const [s, e] of windows) {
-      deliveries.push(...(await pagedList<BybitDelivery>(call, '/v5/asset/delivery-record', { category: 'option', startTime: s, endTime: e, limit: 50 })))
-    }
-  } catch {
-    /* без экспираций */
-  }
-  // одно исполнение может попасть в два окна на стыке — по execId один раз
-  const uniq = [...new Map(execs.map((x) => [x.execId, x])).values()]
-  return bybitOptionsToTrades(uniq, deliveries, now)
+  return collectOptions(
+    {
+      exchange: 'bybit',
+      floor: to - (BYBIT_HISTORY_DAYS - 1) * DAY,
+      positions: async () => {
+        const list = await pagedList<{ symbol: string; side: string; size: string }>(call, '/v5/position/list', { category: 'option', limit: 200 })
+        return new Map(list.filter((p) => num(p.size)).map((p) => [p.symbol.toUpperCase(), num(p.size)! * (p.side === 'Sell' ? -1 : 1)]))
+      },
+      fills: async (s, e, symbol) => {
+        const spans: [number, number][] = []
+        for (let x = s; x < e; x += WINDOW) spans.push([x, Math.min(x + WINDOW - 1, e)])
+        const out: BybitExecution[] = []
+        for (let i = 0; i < spans.length; i += 4) {
+          const parts = await Promise.all(
+            spans.slice(i, i + 4).map(([startTime, endTime]) => pagedList<BybitExecution>(call, '/v5/execution/list', { category: 'option', ...(symbol ? { symbol } : {}), startTime, endTime, limit: 100 })),
+          )
+          out.push(...parts.flat())
+        }
+        return out
+      },
+      deliveries: async (s, e) => {
+        const out: BybitDelivery[] = []
+        for (let x = s; x < e; x += 30 * DAY) out.push(...(await pagedList<BybitDelivery>(call, '/v5/asset/delivery-record', { category: 'option', startTime: x, endTime: Math.min(x + 30 * DAY - 1, e), limit: 50 })))
+        return out
+      },
+    },
+    from,
+    to,
+    now,
+  )
 }
 
 /** Проверка ключа: только чтение. Возвращает дату окончания ключа (Bybit: без привязки к IP — 90 дней) */

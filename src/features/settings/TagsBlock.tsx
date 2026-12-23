@@ -5,6 +5,7 @@
  * «+ Своя группа» — последней строкой. Пока миграция не применена — своих групп не видно.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { LoadError } from '@/components/LoadError'
 import { useLocation } from 'react-router'
 import { fmt, useT } from '@/i18n'
 import { Alert } from '@/components/ui/Alert'
@@ -45,7 +46,8 @@ export function TagsBlock({ className }: { className?: string }) {
 function ListRow({ kind }: { kind: ListKind }) {
   const t = useT()
   const l = t.settings.lists
-  const { data: items = [], isLoading } = useList(kind)
+  const list = useList(kind)
+  const { data: items = [], isLoading } = list
   const { add, update, remove } = useListMutations(kind)
   return (
     <TagRow
@@ -54,6 +56,7 @@ function ListRow({ kind }: { kind: ListKind }) {
       heading={<h3 className="text-sm font-medium md:leading-8">{l[kind]}</h3>}
       items={items}
       isLoading={isLoading}
+      failed={!list.data && list.isError ? <LoadError queries={[list]} inline /> : undefined}
       onAdd={(name) => add.mutateAsync(name)}
       onUpdate={(patch) => update.mutateAsync(patch)}
       onRemove={(id) => remove.mutateAsync(id)}
@@ -70,13 +73,15 @@ type RowProps = {
   heading: ReactNode
   items: Tag[]
   isLoading: boolean
+  /** список не загрузился — вместо плашек (пустая строка выглядела бы как «тегов нет») */
+  failed?: ReactNode
   onAdd: (name: string) => Promise<unknown>
   onUpdate: (patch: { id: string; name?: string; archived?: boolean }) => Promise<unknown>
   onRemove: (id: string) => Promise<unknown>
   deleteText: (name: string) => string
 }
 
-function TagRow({ chips, label, heading, items, isLoading, onAdd, onUpdate, onRemove, deleteText }: RowProps) {
+function TagRow({ chips, label, heading, items, isLoading, failed, onAdd, onUpdate, onRemove, deleteText }: RowProps) {
   const t = useT()
   const l = t.settings.lists
   const [confirmDialog, ask] = useConfirm()
@@ -109,6 +114,8 @@ function TagRow({ chips, label, heading, items, isLoading, onAdd, onUpdate, onRe
       {heading}
       {isLoading ? (
         <p className="text-sm text-muted">{t.common.loading}</p>
+      ) : failed ? (
+        failed
       ) : (
         <div className="flex min-w-0 flex-col gap-3">
           <ul ref={list} data-tag-chips={chips} aria-label={label} className="flex flex-wrap gap-1.5">

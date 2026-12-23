@@ -7,7 +7,8 @@
  * «Сохранить» меняет сделку в примере. Всё в памяти страницы — без базы и сети; перезагрузка возвращает как было.
  * Вкладки переключаются только по нажатию (сами не листаются); стрелки ← → — по правилам ARIA (lib/radioKeys).
  */
-import { lazy, Suspense, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazyPart } from '@/components/lazyPart'
 import { Link } from 'react-router'
 import { useT } from '@/i18n'
 import { radioKeys } from '@/lib/radioKeys'
@@ -24,7 +25,7 @@ import { DiaryForm } from './diary/DiaryForm'
 import { DiaryAnalysis } from './diary/DiaryAnalysis'
 
 const loadChart = () => import('./diary/DiaryChart')
-const DiaryChart = lazy(loadChart)
+const DiaryChart = lazyPart(loadChart)
 
 const SCREENS = ['trade', 'list', 'analysis', 'chart'] as const
 

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Dict } from './ru'
+import { isOutdated, reloadIfOutdated } from '@/lib/freshness'
 import { getLang, setLang as storeLang, subscribeLang, type Lang } from '@/lib/locale'
 
 /**
@@ -27,7 +28,16 @@ export function registerDict(lang: Lang, dict: Dict) {
 
 /** Сменить язык: словарь догружается, потом всё приложение перерисовывается на новом языке */
 export async function setLang(lang: Lang): Promise<void> {
-  await loadLang(lang)
+  try {
+    await loadLang(lang)
+  } catch {
+    // словарь не загрузился: сайт обновили — вкладка перезагрузится уже на новом языке; нет связи — остаётся прежний язык
+    if (await isOutdated()) {
+      storeLang(lang)
+      void reloadIfOutdated()
+    }
+    return
+  }
   storeLang(lang)
 }
 

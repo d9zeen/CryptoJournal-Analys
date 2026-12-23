@@ -30,7 +30,7 @@ export { SyncError, errorCodeOf, shortKey, type SyncResult } from '@/lib/sync/ru
 async function fetchSameTimeTrades(exchange: string, sinceIso: string) {
   const { data, error } = await supabase
     .from('trades')
-    .select('external_id, symbol, market_type, entry_at, exit_at')
+    .select('external_id, symbol, market_type, entry_at, exit_at, entry_price')
     .eq('exchange', exchange)
     .in('market_type', ['linear', 'inverse'])
     .like('external_id', 'o:%')
@@ -55,7 +55,7 @@ async function fetchStoredTrades(exchange: string, ids: string[]): Promise<PmSto
   for (let i = 0; i < ids.length; i += 100) {
     const { data, error } = await supabase
       .from('trades')
-      .select('external_id, entry_price, exit_price, exit_at, size_usd, pnl, pnl_manual, stop_loss')
+      .select('external_id, entry_price, exit_price, exit_at, size_usd, fee, pnl, pnl_manual, stop_loss')
       .eq('exchange', exchange)
       .in('external_id', ids.slice(i, i + 100))
     if (error) throw error

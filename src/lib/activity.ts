@@ -54,6 +54,9 @@ export function clearFinished() {
   emit()
 }
 
+/** Сейчас что-то записывается (импорт, синхронизация) — вкладку сами не перезагружаем */
+export const activityRunning = () => items.some((a) => a.status === 'running')
+
 export function useActivities(): Activity[] {
   return useSyncExternalStore(subscribe, () => items)
 }

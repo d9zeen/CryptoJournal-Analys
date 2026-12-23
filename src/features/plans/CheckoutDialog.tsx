@@ -6,6 +6,7 @@
  * <dialog>, как ConfirmDialog: Esc и клик вне окна закрывают.
  */
 import { useEffect, useId, useRef, useState } from 'react'
+import { LoadError } from '@/components/LoadError'
 import { fmt, plural, useT } from '@/i18n'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { availableMethods, fetchOpenInvoice, useCreateInvoice, usePaySettings } from '@/features/pay/api'
@@ -35,7 +36,8 @@ export function CheckoutDialog({
   const p = t.plans
   const c = p.checkout
   const { isGuest } = useAuth()
-  const { data: settings } = usePaySettings()
+  const settingsQuery = usePaySettings()
+  const { data: settings } = settingsQuery
   const methods = isGuest ? [] : availableMethods(settings)
   const [method, setMethod] = useState(0)
   const [invoiceId, setInvoiceId] = useState<string | null>(null)
@@ -181,9 +183,10 @@ export function CheckoutDialog({
               <Button className="mt-5 w-full" disabled aria-describedby={`${titleId}-soon`}>
                 {c.pay}
               </Button>
-              <p id={`${titleId}-soon`} className="mt-2 text-center text-sm text-muted">
-                {isGuest ? t.pay.guest : c.soon}
-              </p>
+              <div id={`${titleId}-soon`} className="mt-2 flex justify-center text-center text-sm text-muted">
+                {/* способы оплаты не загрузились — это не «оплата скоро» */}
+                {isGuest ? t.pay.guest : settingsQuery.isError ? <LoadError queries={[settingsQuery]} inline /> : c.soon}
+              </div>
             </>
           )}
           <div className="mt-4 flex justify-end">

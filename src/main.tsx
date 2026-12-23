@@ -6,6 +6,7 @@ import { applyTheme, readTheme } from '@/lib/theme'
 import { applyPalette, readPalette } from '@/lib/palette'
 import { loadLang } from '@/i18n'
 import { getLang } from '@/lib/locale'
+import { reloadIfOutdated } from '@/lib/freshness'
 
 // тема и палитра — до первой отрисовки, чтобы цвета не мигали
 applyTheme(readTheme())
@@ -23,5 +24,6 @@ if (window.top !== window.self) {
         <App />
       </StrictMode>,
     )
-  loadLang(getLang()).then(render, render)
+  // словарь не загрузился, потому что сайт только что обновили, — вкладка один раз перезагружается сама
+  loadLang(getLang()).then(render, async () => (await reloadIfOutdated()) || render())
 }

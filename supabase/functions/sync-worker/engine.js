@@ -1,4 +1,40 @@
 // СГЕНЕРИРОВАНО `npm run build:functions` из src/lib/sync/server.ts — не править руками.
+// src/lib/calc/trade.ts
+/** рынки, где цена выхода может быть 0 (проигравший исход, опцион истёк «вне денег») */
+const exitZeroOk = (m) => m === "prediction" || m === "option";
+const dir = (side) => side === "long" ? 1 : -1;
+const valid = (n) => typeof n === "number" && Number.isFinite(n) && n > 0;
+/** PnL инверсного контракта в монете (например, в BTC для BTCUSD). */
+function inversePnlCoin(t) {
+	if (!valid(t.entryPrice) || !valid(t.exitPrice) || !valid(t.sizeUsd)) return null;
+	return dir(t.side) * t.sizeUsd * (1 / t.entryPrice - 1 / t.exitPrice);
+}
+/** Валовый PnL до комиссий и фандинга, USD. null — если сделка не закрыта или не хватает данных. */
+function grossPnl(t) {
+	const exit = t.exitPrice;
+	const exitOk = typeof exit === "number" && Number.isFinite(exit) && (exit > 0 || exitZeroOk(t.marketType) && exit === 0);
+	if (!valid(t.entryPrice) || !exitOk || !valid(t.sizeUsd)) return null;
+	if (t.marketType === "inverse") return inversePnlCoin(t) * exit;
+	const qty = t.sizeUsd / t.entryPrice;
+	return dir(t.side) * (exit - t.entryPrice) * qty;
+}
+/** Риск в USD до стопа: размер × |стоп − вход| / вход. */
+function riskUsd(t) {
+	if (!valid(t.entryPrice) || !valid(t.sizeUsd) || !valid(t.stopLoss)) return null;
+	const risk = t.sizeUsd * Math.abs(t.stopLoss - t.entryPrice) / t.entryPrice;
+	return risk > 0 ? risk : null;
+}
+/** R-multiple = PnL / риск. null, если нет стопа или PnL. */
+function rMultiple(pnl, risk) {
+	if (pnl === null || pnl === void 0 || !Number.isFinite(pnl) || !valid(risk)) return null;
+	return pnl / risk;
+}
+/** Округление для сохранения в базу. */
+function round(n, digits = 8) {
+	const f = 10 ** digits;
+	return Math.round(n * f) / f;
+}
+
 // src/lib/import/csv.ts
 const CANDIDATES = [
 	",",
@@ -853,42 +889,6 @@ function planImport(rows, existingIds, remaining) {
 	};
 }
 
-// src/lib/calc/trade.ts
-/** рынки, где цена выхода может быть 0 (проигравший исход, опцион истёк «вне денег») */
-const exitZeroOk = (m) => m === "prediction" || m === "option";
-const dir = (side) => side === "long" ? 1 : -1;
-const valid = (n) => typeof n === "number" && Number.isFinite(n) && n > 0;
-/** PnL инверсного контракта в монете (например, в BTC для BTCUSD). */
-function inversePnlCoin(t) {
-	if (!valid(t.entryPrice) || !valid(t.exitPrice) || !valid(t.sizeUsd)) return null;
-	return dir(t.side) * t.sizeUsd * (1 / t.entryPrice - 1 / t.exitPrice);
-}
-/** Валовый PnL до комиссий и фандинга, USD. null — если сделка не закрыта или не хватает данных. */
-function grossPnl(t) {
-	const exit = t.exitPrice;
-	const exitOk = typeof exit === "number" && Number.isFinite(exit) && (exit > 0 || exitZeroOk(t.marketType) && exit === 0);
-	if (!valid(t.entryPrice) || !exitOk || !valid(t.sizeUsd)) return null;
-	if (t.marketType === "inverse") return inversePnlCoin(t) * exit;
-	const qty = t.sizeUsd / t.entryPrice;
-	return dir(t.side) * (exit - t.entryPrice) * qty;
-}
-/** Риск в USD до стопа: размер × |стоп − вход| / вход. */
-function riskUsd(t) {
-	if (!valid(t.entryPrice) || !valid(t.sizeUsd) || !valid(t.stopLoss)) return null;
-	const risk = t.sizeUsd * Math.abs(t.stopLoss - t.entryPrice) / t.entryPrice;
-	return risk > 0 ? risk : null;
-}
-/** R-multiple = PnL / риск. null, если нет стопа или PnL. */
-function rMultiple(pnl, risk) {
-	if (pnl === null || pnl === void 0 || !Number.isFinite(pnl) || !valid(risk)) return null;
-	return pnl / risk;
-}
-/** Округление для сохранения в базу. */
-function round(n, digits = 8) {
-	const f = 10 ** digits;
-	return Math.round(n * f) / f;
-}
-
 // src/lib/sync/cex.ts
 var ExchangeError = class extends Error {
 	kind;
@@ -906,7 +906,7 @@ const uidOf = (v) => {
 	return s && s !== "0" && s.length <= 64 ? s : null;
 };
 /** Число из строки биржи; пусто / мусор — null */
-const num$3 = (v) => {
+const num$4 = (v) => {
 	if (v === void 0 || v === null || v === "") return null;
 	const n = Number(v);
 	return Number.isFinite(n) ? n : null;
@@ -933,6 +933,28 @@ function paced(call, perSecond, wait = sleep, now = Date.now) {
 				if (left > 0) await wait(left);
 			}
 			starts.push(now());
+		});
+		queue = turn;
+		return turn.then(() => call(path, params));
+	};
+}
+/** Не больше `perMinute` «веса» за любую минуту (Binance): лёгкая синхронизация идёт без пауз, тяжёлая — ждёт, пока освободится место */
+function weighted(call, perMinute, weightOf, wait = sleep, now = Date.now) {
+	const spent = [];
+	let queue = Promise.resolve();
+	return (path, params) => {
+		const w = weightOf(path);
+		const turn = queue.then(async () => {
+			for (;;) {
+				const t = now();
+				while (spent.length && spent[0].at <= t - 6e4) spent.shift();
+				if (!spent.length || spent.reduce((s, x) => s + x.w, 0) + w <= perMinute) break;
+				await wait(spent[0].at + 6e4 - t);
+			}
+			spent.push({
+				at: now(),
+				w
+			});
 		});
 		queue = turn;
 		return turn.then(() => call(path, params));
@@ -990,6 +1012,16 @@ const COIN_ALIAS = {
 	TON: "GRAM",
 	PUMPFUN: "PUMP"
 };
+/** Монета с биржи → наша: обёртки Hyperliquid (UBTC → BTC) и расхождения тикеров. Один список для балансов и для истории покупок */
+const ASSET_ALIAS = {
+	UBTC: "BTC",
+	UETH: "ETH",
+	USOL: "SOL",
+	USDT0: "USDT",
+	...COIN_ALIAS
+};
+/** Под какими тикерами монету торгуют на биржах: GRAM → GRAM и TON (историю сделок спрашиваем по паре — нужен тикер биржи) */
+const exchangeTickers = (coin) => [coin, ...Object.keys(COIN_ALIAS).filter((k) => COIN_ALIAS[k] === coin)];
 
 // src/lib/sync/bybitOptions.ts
 /**
@@ -1003,9 +1035,11 @@ const COIN_ALIAS = {
 * Цена в сделке — премия за 1 монету (в USDC / USDT), size_usd — премия входа (цена × количество), плечо 1.
 * PnL = ±(премия выхода − премия входа) × количество − комиссии.
 * Ещё открытая позиция держит курсор синхронизации на своём первом исполнении (как Binance / Hyperliquid).
+* С чего начинается список исполнений (позиция ноль или уже открыта раньше), говорит сама биржа: нынешняя позиция минус всё,
+* что было в списке. Раньше это угадывали, и доливка к давно открытой позиции записывалась новой сделкой (поддельные биржи, 23.12.2026).
 * Тот же разбор — для опционов Binance (binance.ts приводит их исполнения и экспирации к этому виду, exchange = 'binance').
 */
-const num$2 = (s) => {
+const num$3 = (s) => {
 	if (s === void 0 || s === null || s === "") return null;
 	const n = Number(s);
 	return Number.isFinite(n) ? n : null;
@@ -1042,127 +1076,168 @@ function deliveryPremium(symbol, price) {
 }
 const EPS$2 = 1e-9;
 const DELIVERY_TYPES = /* @__PURE__ */ new Set(["DELIVERY", "SETTLE"]);
+/** через столько после экспирации запись о расчёте уже точно есть */
+const SETTLED = 2592e5;
 /**
 * Исполнения и экспирации → закрытые позиции и время начала ещё открытых.
+* positions — что открыто сейчас: по ним позиция на начало списка известна точно. Нет ответа или опцион уже истёк — считаем, что с нуля,
+* пока биржа не покажет обратное (закрыто больше, чем набрали на наших глазах): тогда всё, что собрали по этому опциону, выбрасываем.
+* tails — опционы, где закрылась позиция, начала которой в списке нет: тикер → время закрытия (collectOptions дочитает историю назад).
 * now — чтобы опцион, истёкший давно, но без записи об экспирации, не держал курсор вечно.
 */
-function bybitOptionsToTrades(execs, deliveries = [], now = Date.now(), exchange = "bybit") {
-	const bySymbol = /* @__PURE__ */ new Map();
+function bybitOptionsToTrades(execs, deliveries = [], now = Date.now(), exchange = "bybit", positions = null) {
+	const delivered = /* @__PURE__ */ new Map();
+	for (const d of deliveries ?? []) if (d?.symbol && parseOption(d.symbol)) delivered.set(d.symbol.toUpperCase(), d);
+	const bySymbol = new Map([...delivered.keys()].map((k) => [k, []]));
 	for (const e of execs) {
 		if (!parseOption(e.symbol)) continue;
 		const k = e.symbol.toUpperCase();
-		bySymbol.set(k, [...bySymbol.get(k) ?? [], e]);
+		const list = bySymbol.get(k);
+		if (list) list.push(e);
+		else bySymbol.set(k, [e]);
 	}
-	const delivered = /* @__PURE__ */ new Map();
-	for (const d of deliveries) if (d?.symbol) delivered.set(d.symbol.toUpperCase(), d);
 	const trades = [];
 	const openStarts = [];
-	const finish = (p) => {
-		if (p.openQty <= EPS$2 || p.closeQty <= EPS$2) return;
-		const entry = p.openVal / p.openQty;
-		const exit = p.closeVal / p.closeQty;
-		if (!(entry > 0) || exit < 0) return;
-		const gross = (p.side === "long" ? 1 : -1) * (exit - entry) * p.closeQty;
-		trades.push({
-			exchange,
-			market_type: "option",
-			symbol: p.symbol,
-			side: p.side,
-			entry_at: new Date(p.start).toISOString(),
-			exit_at: new Date(p.end).toISOString(),
-			entry_price: round(entry, 10),
-			exit_price: round(exit, 10),
-			size_usd: round(p.openVal, 8),
-			leverage: 1,
-			fee: round(p.fee, 8),
-			funding: 0,
-			pnl: round(gross - p.fee, 8),
-			pnl_manual: false,
-			external_id: `opt:${p.symbol}:${p.firstId}`
-		});
-	};
-	for (const [symbol, list] of bySymbol) {
-		list.sort((a, b) => (num$2(a.execTime) ?? 0) - (num$2(b.execTime) ?? 0) || a.execId.localeCompare(b.execId));
-		let cur = null;
-		let started = false;
-		let lastDeliveryExec = null;
-		for (const e of list) {
-			const qty = num$2(e.execQty) ?? 0;
-			const price = num$2(e.execPrice);
-			const time = num$2(e.execTime) ?? 0;
+	const tails = /* @__PURE__ */ new Map();
+	const cut = /* @__PURE__ */ new Set();
+	for (const [symbol, all] of bySymbol) {
+		all.sort((a, b) => (num$3(a.execTime) ?? 0) - (num$3(b.execTime) ?? 0) || a.execId.localeCompare(b.execId));
+		let byExec = null;
+		const list = [];
+		for (const e of all) {
+			const qty = num$3(e.execQty) ?? 0;
+			const price = num$3(e.execPrice);
+			const time = num$3(e.execTime) ?? 0;
 			if (qty <= 0 || price === null || price < 0 || !time) continue;
-			const fee = Math.abs(num$2(e.execFee) ?? 0);
+			const fee = Math.abs(num$3(e.execFee) ?? 0);
 			if (DELIVERY_TYPES.has((e.execType ?? "").toUpperCase())) {
 				const prem = deliveryPremium(symbol, price);
-				const prevFee = lastDeliveryExec ? lastDeliveryExec.fee : 0;
-				if (prem !== null) lastDeliveryExec = {
+				const prevFee = byExec ? byExec.fee : 0;
+				if (prem !== null) byExec = {
 					price: prem,
 					time,
 					fee: prevFee + fee
 				};
 				continue;
 			}
-			const sign = e.side === "Buy" ? 1 : e.side === "Sell" ? -1 : 0;
-			if (!sign) continue;
+			if (e.side === "Buy" || e.side === "Sell") list.push({
+				e,
+				sign: e.side === "Buy" ? 1 : -1,
+				qty,
+				price,
+				time,
+				fee
+			});
+		}
+		const found = [];
+		const finish = (p) => {
+			if (p.openQty <= EPS$2 || p.closeQty <= EPS$2) return;
+			const entry = p.openVal / p.openQty;
+			const exit = p.closeVal / p.closeQty;
+			if (!(entry > 0) || exit < 0) return;
+			const gross = (p.side === "long" ? 1 : -1) * (exit - entry) * p.closeQty;
+			found.push({
+				exchange,
+				market_type: "option",
+				symbol: p.symbol,
+				side: p.side,
+				entry_at: new Date(p.start).toISOString(),
+				exit_at: new Date(p.end).toISOString(),
+				entry_price: round(entry, 10),
+				exit_price: round(exit, 10),
+				size_usd: round(p.openVal, 8),
+				leverage: 1,
+				fee: round(p.fee, 8),
+				funding: 0,
+				pnl: round(gross - p.fee, 8),
+				pnl_manual: false,
+				external_id: `opt:${p.symbol}:${p.firstId}`
+			});
+		};
+		const d = delivered.get(symbol);
+		const expiry = parseOption(symbol)?.expiry;
+		const total = list.reduce((s, x) => s + x.sign * x.qty, 0);
+		const flat = (x, scale) => Math.abs(x) <= EPS$2 * Math.max(1, scale);
+		const over = expiry && expiry <= now;
+		if (over && positions && deliveries && !d && !byExec && !flat(total, 1) && expiry + SETTLED > now) {
+			openStarts.push(list[0].time);
+			continue;
+		}
+		const held = d ? d.held : byExec || !positions || over && !deliveries ? void 0 : over ? 0 : positions.get(symbol) ?? 0;
+		const exact = held !== void 0;
+		let before = exact ? held - total : 0;
+		if (flat(before, 1)) before = 0;
+		if (before) cut.add(symbol);
+		let cur = null;
+		const open = (x, qty) => ({
+			symbol,
+			side: x.sign > 0 ? "long" : "short",
+			firstId: x.e.execId,
+			start: x.time,
+			end: x.time,
+			openQty: qty,
+			openVal: qty * x.price,
+			closeQty: 0,
+			closeVal: 0,
+			fee: x.fee * qty / x.qty,
+			pos: x.sign * qty
+		});
+		for (const x of list) {
+			const { sign, qty, price, time, fee } = x;
+			if (before) {
+				const closing = before * sign < 0 ? Math.min(qty, Math.abs(before)) : 0;
+				before += sign * (closing || qty);
+				if (!flat(before, qty)) continue;
+				before = 0;
+				tails.set(symbol, time);
+				if (qty - closing > EPS$2 * qty) cur = open(x, qty - closing);
+				continue;
+			}
+			const closing = cur && cur.pos * sign < 0 ? Math.min(qty, Math.abs(cur.pos)) : 0;
+			const closed = num$3(x.e.closedSize);
+			if (!exact && (closed !== null && closed > closing + EPS$2 * Math.max(1, qty) || x.e.closing && !closing)) {
+				found.length = 0;
+				tails.set(symbol, time);
+				const rest = closed !== null ? qty - closed : 0;
+				cur = rest > EPS$2 * qty ? open(x, rest) : null;
+				continue;
+			}
 			if (!cur) {
-				if (!started && (num$2(e.closedSize) ?? 0) > 0) continue;
-				started = true;
-				cur = {
-					symbol,
-					side: sign > 0 ? "long" : "short",
-					firstId: e.execId,
-					start: time,
-					end: time,
-					openQty: 0,
-					openVal: 0,
-					closeQty: 0,
-					closeVal: 0,
-					fee: 0,
-					pos: 0
-				};
+				cur = open(x, qty);
+				continue;
 			}
 			cur.end = time;
-			if (sign === (cur.side === "long" ? 1 : -1)) {
+			if (!closing) {
 				cur.openQty += qty;
 				cur.openVal += qty * price;
 				cur.fee += fee;
 				cur.pos += sign * qty;
 				continue;
 			}
-			const closing = Math.min(qty, Math.abs(cur.pos));
-			const share = closing / qty;
 			cur.closeQty += closing;
 			cur.closeVal += closing * price;
-			cur.fee += fee * share;
+			cur.fee += fee * closing / qty;
 			cur.pos += sign * closing;
-			if (Math.abs(cur.pos) <= EPS$2 * Math.max(1, cur.openQty)) {
+			if (flat(cur.pos, cur.openQty)) {
 				finish(cur);
-				const rest = qty - closing;
-				cur = null;
-				if (rest > EPS$2 * qty) cur = {
-					symbol,
-					side: sign > 0 ? "long" : "short",
-					firstId: e.execId,
-					start: time,
-					end: time,
-					openQty: rest,
-					openVal: rest * price,
-					closeQty: 0,
-					closeVal: 0,
-					fee: fee * (1 - share),
-					pos: sign * rest
-				};
+				cur = qty - closing > EPS$2 * qty ? open(x, qty - closing) : null;
 			}
 		}
-		if (!cur) continue;
-		const d = delivered.get(symbol);
-		const dPrice = d ? intrinsic(symbol, num$2(d.deliveryPrice) ?? 0) : null;
-		const dTime = d ? num$2(d.deliveryTime) : null;
+		const dPrice = d ? intrinsic(symbol, num$3(d.deliveryPrice) ?? 0) : null;
+		const dTime = d ? num$3(d.deliveryTime) : null;
 		const close = d && dPrice !== null && dTime ? {
 			price: dPrice,
-			time: Math.max(dTime, cur.end),
-			fee: Math.abs(num$2(d.fee) ?? 0)
-		} : lastDeliveryExec;
+			time: Math.max(dTime, cur?.end ?? 0),
+			fee: Math.abs(num$3(d.fee) ?? 0)
+		} : byExec;
+		const size = d ? num$3(d.position) : null;
+		if (close && size && !flat(Math.abs(cur?.pos ?? 0) - size, size)) {
+			found.length = 0;
+			tails.set(symbol, close.time);
+			continue;
+		}
+		trades.push(...found);
+		if (!cur) continue;
 		if (close) {
 			const q = Math.abs(cur.pos);
 			cur.closeQty += q;
@@ -1170,15 +1245,61 @@ function bybitOptionsToTrades(execs, deliveries = [], now = Date.now(), exchange
 			cur.fee += close.fee;
 			cur.end = Math.max(close.time, cur.end);
 			cur.pos = 0;
+			found.length = 0;
 			finish(cur);
+			trades.push(...found);
 			continue;
 		}
-		const exp = parseOption(symbol)?.expiry;
-		if (!exp || exp + 2592e5 > now) openStarts.push(cur.start);
+		if (!expiry || expiry + SETTLED > now) openStarts.push(cur.start);
 	}
 	return {
 		trades,
-		openStarts
+		openStarts,
+		tails,
+		cut
+	};
+}
+const STEP = 24192e5;
+/**
+* Опционы, закрытые с from по to. Закрылся опцион, начала которого в этом окне нет, — читаем его историю назад, пока не найдём.
+* Сделки, закрытые раньше from, уже записаны прошлыми синхронизациями.
+*/
+async function collectOptions(src, from, to, now = to) {
+	const positions = await src.positions().catch(() => null);
+	const execs = /* @__PURE__ */ new Map();
+	const add = (list) => list.forEach((e) => execs.set(`${e.symbol}|${e.execId}`, e));
+	add(await src.fills(from, to));
+	const deliveries = await src.deliveries(from, to).catch(() => null);
+	if (!execs.size && !deliveries?.length) return {
+		trades: [],
+		openStarts: []
+	};
+	const late = /* @__PURE__ */ new Set();
+	let seen = null;
+	let start = from;
+	const parse = () => bybitOptionsToTrades([...execs.values()].filter((e) => !late.has(e.symbol.toUpperCase())), deliveries && deliveries.filter((d) => !late.has(d.symbol.toUpperCase())), now, src.exchange, positions);
+	let res = parse();
+	if (res.cut.size) {
+		seen = new Set((await src.fills(to + 1, to + 36e5)).map((e) => e.symbol.toUpperCase()));
+		for (const s of res.cut) if (seen.has(s)) late.add(s);
+		if (late.size) res = parse();
+	}
+	const old = () => [...res.tails].filter(([, at]) => at >= from).map(([symbol]) => symbol);
+	for (let pairs = old(); pairs.length && start > src.floor; pairs = old()) {
+		const s = Math.max(src.floor, start - STEP);
+		for (const symbol of pairs) add(await src.fills(s, start - 1, symbol));
+		start = s;
+		res = parse();
+	}
+	const lost = new Set(old());
+	const guess = (deliveries ?? []).filter((d) => d.held === void 0 && d.position && lost.has(d.symbol.toUpperCase()));
+	if (guess.length) {
+		for (const d of guess) d.position = void 0;
+		res = parse();
+	}
+	return {
+		trades: res.trades.filter((t) => Date.parse(t.exit_at) >= from),
+		openStarts: [...res.openStarts, ...late.size ? [from] : []]
 	};
 }
 
@@ -1188,18 +1309,18 @@ function bybitOptionsToTrades(execs, deliveries = [], now = Date.now(), exchange
 * одна запись = одна закрытая позиция с ценами входа / выхода и PnL от биржи (уже за вычетом комиссий и фандинга).
 * Запросы подписывает серверная функция exchange-proxy (секрет в браузер не попадает).
 */
-const num$1 = (s) => s === void 0 || s === "" ? null : Number(s);
+const num$2 = (s) => s === void 0 || s === "" ? null : Number(s);
 /** Одна закрытая позиция Bybit → сделка для дневника (null — если данные неполные) */
 function bybitClosedToTrade(item, category) {
 	const symbol = normalizeSymbol(item.symbol);
-	const entry = num$1(item.avgEntryPrice);
-	const exit = num$1(item.avgExitPrice);
-	const pnlRaw = num$1(item.closedPnl);
-	const time = num$1(item.updatedTime) ?? num$1(item.createdTime);
+	const entry = num$2(item.avgEntryPrice);
+	const exit = num$2(item.avgExitPrice);
+	const pnlRaw = num$2(item.closedPnl);
+	const time = num$2(item.updatedTime) ?? num$2(item.createdTime);
 	if (!symbol || !entry || !exit || entry <= 0 || exit <= 0 || pnlRaw === null || !time) return null;
 	const side = item.side === "Sell" ? "long" : "short";
 	const market = category;
-	const size = market === "inverse" ? num$1(item.closedSize) : num$1(item.cumEntryValue);
+	const size = market === "inverse" ? num$2(item.closedSize) : num$2(item.cumEntryValue);
 	if (!size || size <= 0) return null;
 	const toUsd = (v) => market === "inverse" ? v * exit : v;
 	const pnl = round(toUsd(pnlRaw), 8);
@@ -1212,8 +1333,8 @@ function bybitClosedToTrade(item, category) {
 	}) ?? 0;
 	let fee;
 	let funding;
-	const openFee = num$1(item.openFee);
-	const closeFee = num$1(item.closeFee);
+	const openFee = num$2(item.openFee);
+	const closeFee = num$2(item.closeFee);
 	if (openFee !== null && closeFee !== null) {
 		fee = round(toUsd(Math.abs(openFee) + Math.abs(closeFee)), 8);
 		funding = round(pnl - (gross - fee), 8);
@@ -1223,7 +1344,7 @@ function bybitClosedToTrade(item, category) {
 		funding = diff > 0 ? 0 : -diff;
 	}
 	const at = new Date(time).toISOString();
-	const lev = num$1(item.leverage) ?? 1;
+	const lev = num$2(item.leverage) ?? 1;
 	return {
 		exchange: "bybit",
 		market_type: market,
@@ -1285,15 +1406,7 @@ async function fetchBybitTrades(call, from, to, onProgress) {
 	}));
 	return out;
 }
-/**
-* Время открытия позиции (владелец 20.12.2026: «не везде показывает, сколько в сделке»): closed-pnl его не отдаёт,
-* поэтому восстанавливаем из исполнений /v5/execution/list. У исполнения есть closedSize — сколько позиции оно закрыло,
-* остальное открывает. Лонг и шорт считаем отдельно (подходит и для одностороннего режима, и для хеджа):
-* позиция выросла с нуля — запомнили время, закрывающий ордер получает это время как вход.
-* Ответ: номер закрывающего ордера → время входа (мс). Позиция открылась раньше окна — номера в ответе нет (вход останется = выход):
-* и когда открытия не видно совсем, и когда видно только докупку (закрыли больше, чем набрали на наших глазах).
-*/
-function bybitEntryTimes(execs) {
+function bybitEntries(execs) {
 	const out = /* @__PURE__ */ new Map();
 	const bySymbol = /* @__PURE__ */ new Map();
 	for (const e of execs) {
@@ -1306,6 +1419,8 @@ function bybitEntryTimes(execs) {
 		list.sort((a, b) => Number(a.execTime) - Number(b.execTime) || a.execId.localeCompare(b.execId));
 		const side = () => ({
 			size: 0,
+			val: 0,
+			inv: 0,
 			start: null,
 			orders: []
 		});
@@ -1314,21 +1429,28 @@ function bybitEntryTimes(execs) {
 			short: side()
 		};
 		for (const e of list) {
-			const qty = num$1(e.execQty) ?? 0;
+			const qty = num$2(e.execQty) ?? 0;
 			const t = Number(e.execTime);
 			if (!(qty > 0) || !Number.isFinite(t)) continue;
-			const closed = e.execType === "BustTrade" || e.execType === "AdlTrade" ? qty : Math.min(qty, Math.max(0, num$1(e.closedSize) ?? 0));
+			const closed = e.execType === "BustTrade" || e.execType === "AdlTrade" ? qty : Math.min(qty, Math.max(0, num$2(e.closedSize) ?? 0));
 			const [closing, opening] = e.side === "Buy" ? [pos.short, pos.long] : [pos.long, pos.short];
 			const eps = Math.max(qty, closing.size) * 1e-9;
 			if (closed > eps) {
 				if (e.orderId && closing.start !== null && !out.has(e.orderId)) {
-					out.set(e.orderId, closing.start);
+					out.set(e.orderId, {
+						start: closing.start,
+						avg: closing.val / closing.size,
+						harmonic: closing.size / closing.inv
+					});
 					closing.orders.push(e.orderId);
 				}
+				const left = closing.size > 0 ? Math.max(0, 1 - closed / closing.size) : 0;
+				closing.val *= left;
+				closing.inv *= left;
 				closing.size -= closed;
 				if (closing.size < -eps) for (const id of closing.orders) out.delete(id);
 				if (closing.size <= eps) {
-					closing.size = 0;
+					closing.size = closing.val = closing.inv = 0;
 					closing.start = null;
 					closing.orders = [];
 				}
@@ -1336,18 +1458,26 @@ function bybitEntryTimes(execs) {
 			const open = qty - closed;
 			if (open > qty * 1e-9) {
 				if (opening.start === null) opening.start = t;
+				const price = num$2(e.execPrice) ?? 0;
 				opening.size += open;
+				opening.val += open * price;
+				opening.inv += price > 0 ? open / price : 0;
 			}
 		}
 	}
 	return out;
 }
-/** Сделки closed-pnl (linear / inverse): вход = начало позиции по исполнениям с from − 7 дней по to; без ответа биржи — как было */
-async function fillBybitEntryTimes(call, trades, from, to) {
+/** Средняя по исполнениям — та же, что назвал Bybit: значит, видим позицию с самого начала. Цена неизвестна — верим */
+const sameEntry = (e, price) => !price || [e.avg, e.harmonic].some((x) => Math.abs(x - price) <= price * 1e-4);
+/**
+* Сделки closed-pnl (linear / inverse): вход = начало позиции по исполнениям с from − 7 дней по to; без ответа биржи — как было.
+* strict — средняя цена не сошлась: не пишем (вход останется = выход), findBybitEntryTimes поищет дальше назад.
+*/
+async function fillBybitEntryTimes(call, trades, from, to, strict = false) {
 	const cats = [...new Set(trades.filter((t) => t.external_id.startsWith("o:") && t.entry_at === t.exit_at).map((t) => t.market_type))].filter((c) => c === "linear" || c === "inverse");
 	if (!cats.length) return 0;
 	const windows = [];
-	for (let s = from - WINDOW$1; s < to; s += WINDOW$1) windows.push([s, Math.min(s + WINDOW$1 - 1, to)]);
+	for (let s = Math.max(from - WINDOW$1, to - 729 * DAY); s < to; s += WINDOW$1) windows.push([s, Math.min(s + WINDOW$1 - 1, to)]);
 	const execs = [];
 	const jobs = cats.flatMap((category) => windows.map((w) => ({
 		category,
@@ -1363,13 +1493,13 @@ async function fillBybitEntryTimes(call, trades, from, to) {
 		})));
 		for (const p of parts) execs.push(...p);
 	}
-	const starts = bybitEntryTimes([...new Map(execs.map((e) => [e.execId, e])).values()]);
+	const entries = bybitEntries([...new Map(execs.map((e) => [e.execId, e])).values()]);
 	let filled = 0;
 	for (const t of trades) {
 		if (!t.external_id.startsWith("o:") || t.entry_at !== t.exit_at) continue;
-		const start = starts.get(t.external_id.slice(2));
-		if (start !== void 0 && start < Date.parse(t.exit_at)) {
-			t.entry_at = new Date(start).toISOString();
+		const e = entries.get(t.external_id.slice(2));
+		if (e && e.start < Date.parse(t.exit_at) && (!strict || sameEntry(e, t.entry_price))) {
+			t.entry_at = new Date(e.start).toISOString();
 			filled++;
 		}
 	}
@@ -1381,7 +1511,8 @@ const ENTRY_SEARCH_DAYS = 180;
 const ENTRY_SEARCH_SYMBOLS = 10;
 /**
 * Вход долгих позиций: по каждой паре листаем исполнения назад от закрытия окнами по 7 дней, пока не найдём открытие
-* (или не дойдём до ENTRY_SEARCH_DAYS). Ответ: external_id → время входа (мс); не нашли — в ответе нет.
+* (или не дойдём до ENTRY_SEARCH_DAYS). Средняя цена не сошлась — видим только докупку, ищем дальше; так и не сошлась
+* (биржа пересчитывала цену входа) — берём самое раннее, что нашли. Ответ: external_id → время входа (мс); не нашли — в ответе нет.
 */
 async function findBybitEntryTimes(call, items, now) {
 	const found = /* @__PURE__ */ new Map();
@@ -1397,6 +1528,7 @@ async function findBybitEntryTimes(call, items, now) {
 		const { symbol, market_type: category } = group[0];
 		const floor = Math.max(now - 729 * DAY, Math.min(...group.map((x) => Date.parse(x.exit_at))) - 180 * DAY);
 		const execs = /* @__PURE__ */ new Map();
+		const maybe = /* @__PURE__ */ new Map();
 		let end = Math.min(now, last(group) + 6e4);
 		try {
 			while (end > floor && group.some((x) => !found.has(x.external_id))) {
@@ -1410,12 +1542,14 @@ async function findBybitEntryTimes(call, items, now) {
 					limit: 100
 				})));
 				for (const e of parts.flat()) execs.set(e.execId, e);
-				const starts = bybitEntryTimes([...execs.values()]);
+				const entries = bybitEntries([...execs.values()]);
 				for (const x of group) {
-					const start = starts.get(x.external_id.slice(2));
-					if (start !== void 0 && start < Date.parse(x.exit_at)) found.set(x.external_id, start);
+					const e = entries.get(x.external_id.slice(2));
+					maybe.delete(x.external_id);
+					if (e && e.start < Date.parse(x.exit_at)) (sameEntry(e, x.entry_price) ? found : maybe).set(x.external_id, e.start);
 				}
 			}
+			for (const [id, start] of maybe) if (!found.has(id)) found.set(id, start);
 		} catch {}
 	}
 	return found;
@@ -1437,39 +1571,45 @@ async function pagedList(call, path, params) {
 	}
 	return out;
 }
-/**
-* Опционы с from по to: исполнения окнами по 7 дней; если они есть — и экспирации за то же время.
-* Экспирации не ответили — опционы, закрытые сделкой, всё равно загрузятся, доживший до даты подождёт следующего раза.
-*/
+/** Опционы с from по to: исполнения окнами по 7 дней, экспирации — по 30, открытые позиции — чтобы знать, с чего начинается список */
 async function fetchBybitOptions(call, from, to, now = to) {
-	const windows = [];
-	for (let s = from; s < to; s += WINDOW$1) windows.push([s, Math.min(s + WINDOW$1 - 1, to)]);
-	const execs = [];
-	const PARALLEL = 4;
-	for (let i = 0; i < windows.length; i += PARALLEL) {
-		const parts = await Promise.all(windows.slice(i, i + PARALLEL).map(([s, e]) => pagedList(call, "/v5/execution/list", {
-			category: "option",
-			startTime: s,
-			endTime: e,
-			limit: 100
-		})));
-		for (const p of parts) execs.push(...p);
-	}
-	if (!execs.length) return {
-		trades: [],
-		openStarts: []
-	};
-	const deliveries = [];
-	try {
-		for (const [s, e] of windows) deliveries.push(...await pagedList(call, "/v5/asset/delivery-record", {
-			category: "option",
-			startTime: s,
-			endTime: e,
-			limit: 50
-		}));
-	} catch {}
-	const uniq = [...new Map(execs.map((x) => [x.execId, x])).values()];
-	return bybitOptionsToTrades(uniq, deliveries, now);
+	return collectOptions({
+		exchange: "bybit",
+		floor: to - 729 * DAY,
+		positions: async () => {
+			const list = await pagedList(call, "/v5/position/list", {
+				category: "option",
+				limit: 200
+			});
+			return new Map(list.filter((p) => num$2(p.size)).map((p) => [p.symbol.toUpperCase(), num$2(p.size) * (p.side === "Sell" ? -1 : 1)]));
+		},
+		fills: async (s, e, symbol) => {
+			const spans = [];
+			for (let x = s; x < e; x += WINDOW$1) spans.push([x, Math.min(x + WINDOW$1 - 1, e)]);
+			const out = [];
+			for (let i = 0; i < spans.length; i += 4) {
+				const parts = await Promise.all(spans.slice(i, i + 4).map(([startTime, endTime]) => pagedList(call, "/v5/execution/list", {
+					category: "option",
+					...symbol ? { symbol } : {},
+					startTime,
+					endTime,
+					limit: 100
+				})));
+				out.push(...parts.flat());
+			}
+			return out;
+		},
+		deliveries: async (s, e) => {
+			const out = [];
+			for (let x = s; x < e; x += 30 * DAY) out.push(...await pagedList(call, "/v5/asset/delivery-record", {
+				category: "option",
+				startTime: x,
+				endTime: Math.min(x + 30 * DAY - 1, e),
+				limit: 50
+			}));
+			return out;
+		}
+	}, from, to, now);
 }
 /** Проверка ключа: только чтение. Возвращает дату окончания ключа (Bybit: без привязки к IP — 90 дней) */
 async function checkBybitKey(call) {
@@ -2358,23 +2498,38 @@ function makeParser(exchange, sideMeaning, extra = {}) {
 
 // src/lib/sync/hyperliquid.ts
 const HL_API = "https://api.hyperliquid.xyz/info";
-/** Все исполнения с startTime: страницы по 2000 (Hyperliquid хранит последние 10 000) */
+/** Слишком часто (429) — ждём и пробуем ещё: иначе длинная история упиралась бы в лимит каждый раз заново */
+const RETRY_MS = [1e4, 3e4];
+async function ask(query, fetchFn, wait = sleep) {
+	let res;
+	for (let i = 0;; i++) {
+		res = await fetchFn(HL_API, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(query)
+		});
+		if (res.status !== 429 || i >= RETRY_MS.length) break;
+		await wait(RETRY_MS[i]);
+	}
+	if (!res.ok) throw new Error(`HL_HTTP_${res.status}`);
+	const list = await res.json();
+	return Array.isArray(list) ? list : [];
+}
+/**
+* Все исполнения с startTime (Hyperliquid хранит последние 10 000), страницы — до 2000.
+* Неполная страница — ещё не конец: исполнения одного ордера биржа склеивает уже после отбора, и их выходит меньше.
+* Конец — когда ничего нового.
+*/
 async function fetchHlFills(address, startTime, fetchFn = fetch) {
 	const all = /* @__PURE__ */ new Map();
 	let from = startTime;
-	for (let page = 0; page < 10; page++) {
-		const res = await fetchFn(HL_API, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({
-				type: "userFillsByTime",
-				user: address,
-				startTime: from,
-				aggregateByTime: true
-			})
-		});
-		if (!res.ok) throw new Error(`HL_HTTP_${res.status}`);
-		const part = await res.json();
+	for (let page = 0; page < 200; page++) {
+		const part = await ask({
+			type: "userFillsByTime",
+			user: address,
+			startTime: from,
+			aggregateByTime: true
+		}, fetchFn);
 		const before = all.size;
 		for (const f of part) all.set([
 			f.coin,
@@ -2384,10 +2539,74 @@ async function fetchHlFills(address, startTime, fetchFn = fetch) {
 			f.sz,
 			f.px
 		].join("|"), f);
-		if (part.length < 2e3 || all.size === before) break;
+		if (all.size === before) break;
 		from = Math.max(...part.map((f) => f.time));
 	}
 	return [...all.values()];
+}
+/** Биржа считает «вес» запросов: 1200 в минуту на адрес, страница фандинга — до 45. Берём с запасом */
+const FUNDING_PER_MINUTE = 900;
+const FUNDING_WEIGHT = 45;
+/** Не больше страниц по 500 записей за одну загрузку: у старых сделок огромной истории фандинг останется нулём, как раньше */
+const FUNDING_PAGES = 60;
+const FUNDING_SPAN = 2592e6;
+/**
+* Дописать сделкам фандинг: сумма начислений по монете, пока позиция была открыта (у Hyperliquid по монете — одна позиция).
+* Идём от новых к старым кусками по 30 дней; сделке ставим сумму, только если её время прочитано целиком.
+*/
+async function addHlFunding(address, trades, fetchFn = fetch, wait) {
+	if (!trades.length) return;
+	const call = weighted((_path, p) => ask({
+		type: "userFunding",
+		user: address,
+		startTime: Number(p.startTime),
+		endTime: Number(p.endTime)
+	}, fetchFn, wait), FUNDING_PER_MINUTE, () => FUNDING_WEIGHT, wait);
+	const spans = trades.map((t) => ({
+		t,
+		from: Date.parse(t.entry_at),
+		to: Date.parse(t.exit_at)
+	}));
+	const first = Math.min(...spans.map((x) => x.from));
+	const rows = /* @__PURE__ */ new Map();
+	let covered = Math.max(...spans.map((x) => x.to)) + 1;
+	let pages = 0;
+	while (covered > first && pages < FUNDING_PAGES) {
+		const end = Math.min(covered - 1, Math.max(...spans.filter((x) => x.from < covered).map((x) => x.to)));
+		const start = Math.max(first, end - FUNDING_SPAN);
+		let from = start;
+		let done = false;
+		while (!done && pages < FUNDING_PAGES) {
+			pages++;
+			const part = await call("userFunding", {
+				startTime: from,
+				endTime: end
+			});
+			const before = rows.size;
+			for (const x of part) rows.set(`${x.time}|${x.delta?.coin}|${x.hash ?? ""}|${x.delta?.usdc}`, x);
+			done = rows.size === before;
+			if (!done) from = Math.max(...part.map((x) => x.time));
+		}
+		if (!done) break;
+		covered = start;
+	}
+	const bySymbol = /* @__PURE__ */ new Map();
+	for (const x of rows.values()) {
+		const usdc = Number(x.delta?.usdc);
+		if (!x.delta?.coin || !Number.isFinite(usdc)) continue;
+		const k = hlSymbol(x.delta.coin);
+		bySymbol.set(k, [...bySymbol.get(k) ?? [], {
+			time: x.time,
+			usdc
+		}]);
+	}
+	for (const { t, from, to } of spans) {
+		if (from < covered) continue;
+		const sum = round((bySymbol.get(t.symbol) ?? []).reduce((s, x) => x.time > from && x.time <= to ? s + x.usdc : s, 0), 8);
+		if (!sum) continue;
+		t.funding = sum;
+		t.pnl = round(t.pnl + sum, 8);
+	}
 }
 /**
 * Только бессрочные контракты — по монете, а не по направлению: спот — «@107» и «PURR/USDC», исходы событий — «#250».
@@ -2588,7 +2807,7 @@ const PM_API = "https://data-api.polymarket.com";
 const pick = (o, ...keys) => {
 	for (const k of keys) if (o[k] !== void 0 && o[k] !== null && o[k] !== "") return o[k];
 };
-const num = (o, ...keys) => {
+const num$1 = (o, ...keys) => {
 	const v = pick(o, ...keys);
 	const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
 	return Number.isFinite(n) ? n : null;
@@ -2600,7 +2819,7 @@ const str = (o, ...keys) => {
 const toIso = (ts) => ts !== null && ts > 0 ? new Date(ts < 0xe8d4a51000 ? ts * 1e3 : ts).toISOString() : null;
 /** Время закрытия: последнее событие позиции (секунды или мс), иначе дата окончания рынка */
 function closeTime(p) {
-	const iso = toIso(num(p, "last_event_at", "lastEventAt", "timestamp", "closedAt", "closed_at", "updatedAt", "updated_at"));
+	const iso = toIso(num$1(p, "last_event_at", "lastEventAt", "timestamp", "closedAt", "closed_at", "updatedAt", "updated_at"));
 	if (iso) return iso;
 	const d = str(p, "endDate", "end_date", "closedAt", "closed_at");
 	if (d && !Number.isNaN(Date.parse(d))) return new Date(Date.parse(d)).toISOString();
@@ -2609,15 +2828,15 @@ function closeTime(p) {
 /** Одна закрытая позиция → сделка (null — данных не хватает) */
 function pmPositionToTrade(p) {
 	const cond = str(p, "conditionId", "condition_id", "market");
-	const avg = num(p, "avgPrice", "avg_price");
-	const shares = num(p, "total_size", "totalSize", "totalBought", "total_bought", "size");
-	const pnl = num(p, "realizedPnl", "realized_pnl", "cashPnl", "cash_pnl");
+	const avg = num$1(p, "avgPrice", "avg_price");
+	const shares = num$1(p, "total_size", "totalSize", "totalBought", "total_bought", "size");
+	const pnl = num$1(p, "realizedPnl", "realized_pnl", "cashPnl", "cash_pnl");
 	const at = closeTime(p);
 	if (!cond || avg === null || avg <= 0 || !shares || shares <= 0 || pnl === null || !at) return null;
-	const outcome = str(p, "outcome") ?? `#${num(p, "outcomeIndex", "outcome_index") ?? 0}`;
+	const outcome = str(p, "outcome") ?? `#${num$1(p, "outcomeIndex", "outcome_index") ?? 0}`;
 	const title = str(p, "title", "question", "market_title") ?? cond;
 	const exit = Math.min(1, Math.max(0, avg + pnl / shares));
-	const opened = toIso(num(p, "first_entry_at", "firstEntryAt"));
+	const opened = toIso(num$1(p, "first_entry_at", "firstEntryAt"));
 	const entryAt = opened && opened <= at ? opened : at;
 	const code = outcome.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12) || "O";
 	return {
@@ -2722,7 +2941,9 @@ function pmDirectGet(fetchFn = fetch) {
 
 // src/lib/sync/bingx.ts
 /**
-* BingX (бессрочные USDT / USDC) → сделки. Источник — /openApi/swap/v2/trade/positionHistory (закрытые позиции).
+* BingX (бессрочные USDT / USDC) → сделки. Источник — /openApi/swap/v1/trade/positionHistory (закрытые позиции).
+* Пара, startTs и endTs обязательны, за раз — не больше 90 дней. До 23.12.2026 спрашивали v2 со startTime / endTime:
+* так в чужих рабочих программах и в CCXT не делают — на своём счёте не проверено (BingX никто ещё не подключал).
 * BingX отдаёт историю только по одной паре — список пар берём из движения средств (/openApi/swap/v2/user/income,
 * записи REALIZED_PNL: пара, в которой что-то закрывалось). Глубина — 90 дней.
 */
@@ -2751,16 +2972,16 @@ async function bingxGet(call, path, params) {
 */
 function bingxPositionToTrade(p) {
 	if (p.closeAllPositions === false) return null;
-	const entry = num$3(p.avgPrice);
-	const exit = num$3(p.avgClosePrice);
-	const gross = num$3(p.realisedProfit ?? p.realizedProfit);
-	const net = num$3(p.netProfit);
-	const opened = num$3(p.openTime);
-	const closed = num$3(p.updateTime);
+	const entry = num$4(p.avgPrice);
+	const exit = num$4(p.avgClosePrice);
+	const gross = num$4(p.realisedProfit ?? p.realizedProfit);
+	const net = num$4(p.netProfit);
+	const opened = num$4(p.openTime);
+	const closed = num$4(p.updateTime) || num$4(p.closeTime);
 	if (!entry || !exit || entry <= 0 || exit <= 0 || gross === null || net === null || !closed) return null;
 	const side = String(p.positionSide).toUpperCase() === "SHORT" ? "short" : "long";
 	const move = side === "long" ? exit - entry : entry - exit;
-	const qty = Math.abs(move) / entry > 1e-7 && gross !== 0 ? gross / move : num$3(p.closePositionAmt ?? p.positionAmt);
+	const qty = Math.abs(move) / entry > 1e-7 && gross !== 0 ? gross / move : num$4(p.closePositionAmt ?? p.positionAmt);
 	if (!qty || qty <= 0) return null;
 	return {
 		exchange: "bingx",
@@ -2772,9 +2993,9 @@ function bingxPositionToTrade(p) {
 		entry_price: entry,
 		exit_price: exit,
 		size_usd: round(qty * entry, 8),
-		leverage: clampLeverage(num$3(p.leverage)),
-		fee: round(Math.abs(num$3(p.positionCommission) ?? 0), 8),
-		funding: round(num$3(p.totalFunding) ?? 0, 8),
+		leverage: clampLeverage(num$4(p.leverage)),
+		fee: round(Math.abs(num$4(p.positionCommission) ?? 0), 8),
+		funding: round(num$4(p.totalFunding) ?? 0, 8),
 		pnl: round(net, 8),
 		pnl_manual: false,
 		external_id: `bx:${p.positionId}`
@@ -2786,7 +3007,7 @@ async function checkBingxKey(call) {
 	return { readOnly: perms.length > 0 && perms.every((p) => p === 2) };
 }
 const INCOME_WINDOW$1 = 7 * DAY$1;
-const HISTORY_WINDOW = 90 * DAY$1;
+const HISTORY_WINDOW = 89 * DAY$1;
 const PAGE$2 = 100;
 /** Пары, в которых с from по to что-то закрывалось (USDT- и USDC-контракты) */
 async function bingxSymbols(call, from, to) {
@@ -2831,13 +3052,16 @@ async function fetchBingxTrades(raw, from, to) {
 	})));
 	const loadPair = async ({ symbol, w }) => {
 		for (let pageIndex = 0; pageIndex < 50; pageIndex++) {
-			const d = await bingxGet(call, "/openApi/swap/v2/trade/positionHistory", {
+			const d = await bingxGet(call, "/openApi/swap/v1/trade/positionHistory", {
 				symbol,
 				currency: symbol.endsWith("-USDC") ? "USDC" : "USDT",
-				startTime: w[0],
-				endTime: w[1],
+				startTs: w[0],
+				endTs: w[1],
 				pageIndex,
 				pageSize: PAGE$2
+			}).catch((e) => {
+				if (pageIndex === 0 && e instanceof ExchangeError && /page/i.test(e.detail)) return [];
+				throw e;
 			});
 			const list = Array.isArray(d) ? d : d?.positionHistory ?? [];
 			let fresh = 0;
@@ -2848,7 +3072,7 @@ async function fetchBingxTrades(raw, from, to) {
 				const t = bingxPositionToTrade(p);
 				if (t) out.set(t.external_id, t);
 			}
-			if (list.length < PAGE$2 || fresh === 0) break;
+			if (pageIndex === 0 ? list.length > 0 && list.length < PAGE$2 : list.length < PAGE$2 || fresh === 0 && pageIndex > 1) break;
 		}
 	};
 	try {
@@ -2880,20 +3104,25 @@ const bingxModule = {
 * Размер — в контрактах: стоимость контракта (ctVal) берём из списка инструментов (/api/v5/public/instruments).
 * Бессрочные (SWAP) и срочные (FUTURES, BTC-USDT-261225) контракты. У истёкшего срочного контракта в списке инструментов уже нет —
 * стоимость контракта берём у бессрочного той же пары (BTC-USDT-SWAP: у OKX они одинаковые).
+* Контракт сняли с торгов — в списках его нет вовсе: тогда количество считаем по PnL и ценам (23.12.2026, раньше такая сделка терялась).
+* X-Perps (Европа, BTC-USD_UM_XPERP-310404) биржа числит срочными, но это обычный бессрочный за доллары — BTCUSD без даты.
 * Опционы OKX — расчёт в монете (BTC-USD), без цены монеты в долларах их не перевести — пока не берём.
 * Регион ключа (общий, Европа, США) подбирает подпись (callExchange).
 */
 /** Тикер сделки: BTC-USDT-SWAP → BTCUSDT, срочный BTC-USDT-261225 → BTCUSDT-261225 (дата остаётся — иначе не отличить от бессрочного) */
 function okxSymbol(instId) {
-	const m = /^(.+)-(\d{6})$/.exec(instId.toUpperCase());
-	return m ? `${plainSymbol(m[1])}-${m[2]}` : plainSymbol(instId);
+	const id = instId.toUpperCase().replace(/_UM_XPERP-\d{6}$/, "").replace(/_UM(?=-|$)/, "");
+	const m = /^(.+)-(\d{6})$/.exec(id);
+	return m ? `${plainSymbol(m[1])}-${m[2]}` : plainSymbol(id);
 }
-/** Инструмент позиции: свой; срочный истёкший — бессрочный той же пары (BTC-USDT-261225 → BTC-USDT-SWAP) */
+/** Инструмент позиции: свой; срочный истёкший — бессрочный той же пары (BTC-USDT-261225 → BTC-USDT-SWAP) или соседний срок */
 function okxInstrumentFor(instId, instruments) {
 	const own = instruments.get(instId);
 	if (own) return own;
 	const m = /^([A-Z0-9]+-[A-Z0-9_]+)-\d{6}$/.exec(instId);
-	return m ? instruments.get(`${m[1]}-SWAP`) : void 0;
+	if (!m) return void 0;
+	const family = `${m[1]}-`;
+	return instruments.get(`${family}SWAP`) ?? [...instruments.values()].find((i) => i.instId.startsWith(family) && /^\d{6}$/.test(i.instId.slice(family.length)));
 }
 function okxError(r) {
 	const code = String(r?.code ?? "");
@@ -2925,20 +3154,25 @@ const FULL = /* @__PURE__ */ new Set([
 	"3",
 	"6"
 ]);
-/** Одна закрытая позиция OKX → сделка (null — неполная запись или неизвестный инструмент) */
+/** Одна закрытая позиция OKX → сделка (null — неполная запись или размер никак не узнать) */
 function okxPositionToTrade(p, inst) {
-	if (!inst || !FULL.has(p.type)) return null;
-	const entry = num$3(p.openAvgPx);
-	const exit = num$3(p.closeAvgPx);
-	const contracts = num$3(p.closeTotalPos);
-	const ctVal = num$3(inst.ctVal);
-	const pnlRaw = num$3(p.realizedPnl);
-	const opened = num$3(p.cTime);
-	const closed = num$3(p.uTime);
-	if (!entry || !exit || entry <= 0 || exit <= 0 || !contracts || contracts <= 0 || !ctVal || pnlRaw === null || !closed) return null;
-	const market = inst.ctType === "inverse" ? "inverse" : "linear";
+	if (!FULL.has(p.type)) return null;
+	const entry = num$4(p.nonSettleAvgPx) || num$4(p.openAvgPx);
+	const exit = num$4(p.closeAvgPx);
+	const contracts = num$4(p.closeTotalPos);
+	const ctVal = num$4(inst?.ctVal);
+	const pnlRaw = num$4(p.realizedPnl);
+	const opened = num$4(p.cTime);
+	const closed = num$4(p.uTime);
+	if (!entry || !exit || entry <= 0 || exit <= 0 || !contracts || contracts <= 0 || pnlRaw === null || !closed) return null;
+	const market = (inst ? inst.ctType === "inverse" : /-USD-(SWAP|\d{6})$/.test(p.instId)) ? "inverse" : "linear";
 	const side = p.direction === "short" ? "short" : "long";
-	const size = market === "inverse" ? contracts * ctVal : contracts * ctVal * entry;
+	let size = market === "inverse" ? contracts * (ctVal ?? 0) : contracts * (ctVal ?? 0) * entry;
+	if (!ctVal) {
+		const move = (side === "long" ? 1 : -1) * (market === "inverse" ? 1 / entry - 1 / exit : exit / entry - 1);
+		size = ((num$4(p.pnl) ?? 0) + (num$4(p.settledPnl) ?? 0)) / move;
+		if (!(size > 0) || !Number.isFinite(size)) return null;
+	}
 	const toUsd = (v) => market === "inverse" ? v * exit : v;
 	return {
 		exchange: "okx",
@@ -2950,9 +3184,9 @@ function okxPositionToTrade(p, inst) {
 		entry_price: entry,
 		exit_price: exit,
 		size_usd: round(size, 8),
-		leverage: clampLeverage(num$3(p.lever)),
-		fee: round(toUsd(Math.abs(num$3(p.fee) ?? 0) + Math.abs(num$3(p.liqPenalty) ?? 0)), 8),
-		funding: round(toUsd(num$3(p.fundingFee) ?? 0), 8),
+		leverage: clampLeverage(num$4(p.lever)),
+		fee: round(toUsd(Math.abs(num$4(p.fee) ?? 0) + Math.abs(num$4(p.liqPenalty) ?? 0)), 8),
+		funding: round(toUsd(num$4(p.fundingFee) ?? 0), 8),
 		pnl: round(toUsd(pnlRaw), 8),
 		pnl_manual: false,
 		external_id: `okx:${p.posId}:${p.cTime}`
@@ -2989,10 +3223,10 @@ async function fetchOkxTrades(call, from, to) {
 				throw e;
 			}
 			for (const p of list) {
-				const t = (num$3(p.uTime) ?? 0) >= from ? okxPositionToTrade(p, okxInstrumentFor(p.instId, instruments)) : null;
+				const t = (num$4(p.uTime) ?? 0) >= from ? okxPositionToTrade(p, okxInstrumentFor(p.instId, instruments)) : null;
 				if (t) out.push(t);
 			}
-			const oldest = Math.min(...list.map((p) => num$3(p.uTime) ?? Infinity));
+			const oldest = Math.min(...list.map((p) => num$4(p.uTime) ?? Infinity));
 			if (list.length < PAGE$1 || !Number.isFinite(oldest) || oldest < from || String(oldest) === after) break;
 			after = String(oldest);
 		}
@@ -3045,17 +3279,17 @@ const PRODUCTS = [
 ];
 /** Одна закрытая позиция Bitget → сделка (null — неполная запись) */
 function bitgetPositionToTrade(p, product) {
-	const entry = num$3(p.openPriceAvg ?? p.openAvgPrice);
-	const exit = num$3(p.closePriceAvg ?? p.closeAvgPrice);
-	const qty = num$3(p.closeTotalPos);
-	const net = num$3(p.netProfit);
-	const opened = num$3(p.createdTime ?? p.ctime);
-	const closed = num$3(p.updatedTime ?? p.utime);
+	const entry = num$4(p.openPriceAvg ?? p.openAvgPrice);
+	const exit = num$4(p.closePriceAvg ?? p.closeAvgPrice);
+	const qty = num$4(p.closeTotalPos);
+	const net = num$4(p.netProfit);
+	const opened = num$4(p.createdTime ?? p.ctime);
+	const closed = num$4(p.updatedTime ?? p.utime);
 	if (!entry || !exit || entry <= 0 || exit <= 0 || !qty || qty <= 0 || net === null || !closed) return null;
 	const market = product === "COIN-FUTURES" ? "inverse" : "linear";
 	const side = (p.posSide ?? p.holdSide) === "short" ? "short" : "long";
 	const toUsd = (v) => market === "inverse" ? v * exit : v;
-	const fee = Math.abs(num$3(p.openFeeTotal ?? p.openFee) ?? 0) + Math.abs(num$3(p.closeFeeTotal ?? p.closeFee) ?? 0);
+	const fee = Math.abs(num$4(p.openFeeTotal ?? p.openFee) ?? 0) + Math.abs(num$4(p.closeFeeTotal ?? p.closeFee) ?? 0);
 	const at = opened ?? closed;
 	return {
 		exchange: "bitget",
@@ -3067,9 +3301,9 @@ function bitgetPositionToTrade(p, product) {
 		entry_price: entry,
 		exit_price: exit,
 		size_usd: round(qty * entry, 8),
-		leverage: clampLeverage(num$3(p.leverage)),
+		leverage: clampLeverage(num$4(p.leverage)),
 		fee: round(toUsd(fee), 8),
-		funding: round(toUsd(num$3(p.totalFunding) ?? 0), 8),
+		funding: round(toUsd(num$4(p.totalFunding) ?? 0), 8),
 		pnl: round(toUsd(net), 8),
 		pnl_manual: false,
 		external_id: `bg:${p.symbol}:${side}:${at}`
@@ -3156,846 +3390,6 @@ const bitgetModule = {
 		cursor: to
 	})
 };
-
-// src/lib/sync/binance.ts
-/**
-* Binance USDⓈ-M фьючерсы → сделки. Готовой истории закрытых позиций у Binance нет — собираем позиции из исполнений:
-*  1. движение средств /fapi/v1/income (90 дней): пары, где были комиссии / PnL, и фандинг по парам;
-*  2. исполнения /fapi/v1/userTrades по каждой паре — окнами по 7 дней (так требует Binance);
-*  3. исполнения → позиции: от нуля до нуля (в режиме хеджирования LONG и SHORT — отдельно, переворот в одном исполнении делится).
-* PnL = сумма realizedPnl биржи − комиссии + фандинг за время позиции. Комиссия в BNB в доллары не переводится (0).
-* Курсор — как у Hyperliquid: если позиция ещё открыта, в следующий раз грузим с её первого исполнения.
-*/
-function binanceError(r) {
-	const code = Number(r.code);
-	const detail = `${code}: ${r.msg ?? ""}`;
-	if ([
-		-2008,
-		-2014,
-		-2015,
-		-1022
-	].includes(code)) return new ExchangeError("KEY_INVALID", detail);
-	if (code === -1003 || code === -1015) return new ExchangeError("RATE_LIMIT", detail);
-	if (code === -2011 || code === -1002) return new ExchangeError("KEY_NO_PERMISSION", detail);
-	return new ExchangeError("EXCHANGE", detail);
-}
-async function binanceGet(call, path, params) {
-	const r = await call(path, params);
-	if (r && typeof r === "object" && !Array.isArray(r) && typeof r.code === "number" && r.code < 0) throw binanceError(r);
-	return r;
-}
-/** Ключ: включено только «Чтение» (торговля, вывод, переводы, маржа, опционы — выключены) */
-async function checkBinanceKey(call) {
-	const r = await binanceGet(call, "/sapi/v1/account/apiRestrictions", {});
-	if (!r || r.enableReading !== true) return { readOnly: false };
-	const rights = Object.entries(r).filter(([k]) => /^(enable|permits)/.test(k) && k !== "enableReading");
-	let uid = null;
-	try {
-		uid = uidOf((await binanceGet(call, "/api/v3/account", { omitZeroBalances: "true" }))?.uid);
-	} catch {}
-	return {
-		readOnly: rights.every(([, v]) => v === false),
-		uid
-	};
-}
-const EPS = 1e-9;
-/** Комиссия в долларах: USDT / USDC — как есть, BNB и прочее — 0 (курса нет) */
-const feeUsd = (f) => USD_COINS.has(f.commissionAsset?.toUpperCase()) ? Math.abs(num$3(f.commission) ?? 0) : 0;
-/**
-* Исполнения → закрытые позиции и время начала ещё открытых.
-* Исполнения, которые закрывают позицию, открытую до начала периода (realizedPnl ≠ 0 «с нуля»), пропускаем.
-*/
-function binanceFillsToTrades(fills, funding = []) {
-	const groups = /* @__PURE__ */ new Map();
-	for (const f of fills) {
-		const key = `${f.symbol}|${f.positionSide ?? "BOTH"}`;
-		groups.set(key, [...groups.get(key) ?? [], f]);
-	}
-	const trades = [];
-	const openStarts = [];
-	const tails = /* @__PURE__ */ new Set();
-	const finish = (o) => {
-		if (o.openQty <= EPS || o.closeQty <= EPS) return;
-		const entry = o.openVal / o.openQty;
-		const exit = o.closeVal / o.closeQty;
-		const fund = funding.filter((x) => x.symbol === o.symbol && x.incomeType === "FUNDING_FEE" && x.time >= o.start && x.time <= o.end).reduce((s, x) => s + (num$3(x.income) ?? 0), 0);
-		trades.push({
-			exchange: "binance",
-			market_type: "linear",
-			symbol: o.symbol,
-			side: o.side,
-			entry_at: new Date(o.start).toISOString(),
-			exit_at: new Date(o.end).toISOString(),
-			entry_price: round(entry, 10),
-			exit_price: round(exit, 10),
-			size_usd: round(o.openVal, 8),
-			leverage: 1,
-			fee: round(o.fee, 8),
-			funding: round(fund, 8),
-			pnl: round(o.realized - o.fee + fund, 8),
-			pnl_manual: false,
-			external_id: `bn:${o.key}:${o.firstId}`
-		});
-	};
-	for (const [key, list] of groups) {
-		list.sort((a, b) => a.time - b.time || a.id - b.id);
-		let cur = null;
-		let started = false;
-		const forced = key.endsWith("|LONG") ? 1 : key.endsWith("|SHORT") ? -1 : 0;
-		for (const f of list) {
-			const qty = num$3(f.qty) ?? 0;
-			const price = num$3(f.price) ?? 0;
-			if (qty <= 0 || price <= 0) continue;
-			const sign = f.side === "BUY" ? 1 : -1;
-			const fee = feeUsd(f);
-			const pnl = num$3(f.realizedPnl) ?? 0;
-			if (!cur) {
-				if (!started && pnl !== 0) {
-					tails.add(f.symbol);
-					continue;
-				}
-				if (forced && sign !== forced) continue;
-				started = true;
-				cur = {
-					key,
-					symbol: f.symbol,
-					side: sign > 0 ? "long" : "short",
-					firstId: f.id,
-					start: f.time,
-					end: f.time,
-					openQty: 0,
-					openVal: 0,
-					closeQty: 0,
-					closeVal: 0,
-					fee: 0,
-					realized: 0,
-					pos: 0,
-					from: f.time
-				};
-			}
-			cur.end = f.time;
-			if (sign === (cur.side === "long" ? 1 : -1)) {
-				cur.openQty += qty;
-				cur.openVal += qty * price;
-				cur.fee += fee;
-				cur.pos += sign * qty;
-				continue;
-			}
-			const closing = Math.min(qty, Math.abs(cur.pos));
-			const share = closing / qty;
-			cur.closeQty += closing;
-			cur.closeVal += closing * price;
-			cur.fee += fee * share;
-			cur.realized += pnl;
-			cur.pos += sign * closing;
-			if (Math.abs(cur.pos) <= EPS * Math.max(1, cur.openQty)) {
-				finish(cur);
-				const rest = qty - closing;
-				const from = cur.from;
-				cur = null;
-				if (rest > EPS * qty && key.endsWith("|BOTH")) cur = {
-					key,
-					symbol: f.symbol,
-					side: sign > 0 ? "long" : "short",
-					firstId: f.id,
-					start: f.time,
-					end: f.time,
-					openQty: rest,
-					openVal: rest * price,
-					closeQty: 0,
-					closeVal: 0,
-					fee: fee * (1 - share),
-					realized: 0,
-					pos: sign * rest,
-					from
-				};
-			}
-		}
-		if (cur) openStarts.push(cur.from);
-	}
-	return {
-		trades,
-		openStarts,
-		tails: [...tails]
-	};
-}
-const TRADES_WINDOW = 7 * DAY$1;
-const INCOME_WINDOW = 7 * DAY$1;
-/** Движение средств с from по to: окна по 7 дней, по 1000 записей (полная страница — продолжаем с её последнего времени) */
-async function fetchBinanceIncome(call, from, to) {
-	const out = /* @__PURE__ */ new Map();
-	await inBatches(windows(from, to, INCOME_WINDOW), 3, async ([s, e]) => {
-		let start = s;
-		for (let page = 0; page < 20; page++) {
-			const rows = await binanceGet(call, "/fapi/v1/income", {
-				startTime: start,
-				endTime: e,
-				limit: 1e3
-			});
-			const list = Array.isArray(rows) ? rows : [];
-			for (const r of list) out.set(`${r.incomeType}:${r.tranId ?? ""}:${r.symbol ?? ""}:${r.time}:${r.income}`, r);
-			if (list.length < 1e3) break;
-			const last = Math.max(...list.map((r) => r.time));
-			if (last <= start) break;
-			start = last;
-		}
-	});
-	return [...out.values()];
-}
-/** Исполнения пары с from по to: окна по 7 дней; полная страница — дальше по fromId */
-async function fetchBinanceFills(call, symbol, from, to) {
-	const out = /* @__PURE__ */ new Map();
-	for (const [s, e] of windows(from, to, TRADES_WINDOW)) {
-		let list = await binanceGet(call, "/fapi/v1/userTrades", {
-			symbol,
-			startTime: s,
-			endTime: e,
-			limit: 1e3
-		});
-		for (let page = 0; page < 20 && Array.isArray(list); page++) {
-			for (const f of list) if (f.time <= e) out.set(f.id, f);
-			if (list.length < 1e3 || list.some((f) => f.time > e)) break;
-			list = await binanceGet(call, "/fapi/v1/userTrades", {
-				symbol,
-				fromId: Math.max(...list.map((f) => f.id)) + 1,
-				limit: 1e3
-			});
-		}
-	}
-	return [...out.values()];
-}
-/** Опционы Binance → вид исполнений Bybit, дальше общий разбор (позиции от нуля до нуля, экспирация по цене монеты) */
-function binanceOptionsToTrades(fills, exercises, now = Date.now()) {
-	const execs = fills.map((f) => {
-		const qty = Math.abs(num$3(f.quantity) ?? 0);
-		return {
-			symbol: f.symbol,
-			side: f.side === "BUY" ? "Buy" : f.side === "SELL" ? "Sell" : "",
-			execPrice: f.price,
-			execQty: String(qty),
-			execFee: f.fee ?? "0",
-			execType: "Trade",
-			execTime: String(f.time),
-			execId: String(f.tradeId),
-			closedSize: (num$3(f.realizedProfit) ?? 0) !== 0 ? String(qty) : void 0
-		};
-	});
-	const deliveries = exercises.map((x) => ({
-		symbol: x.symbol,
-		deliveryTime: x.createDate,
-		deliveryPrice: x.markPrice,
-		fee: x.fee
-	}));
-	return bybitOptionsToTrades(execs, deliveries, now, "binance");
-}
-/** Сколько дней назад смотрим опционы при каждой синхронизации: открытая позиция могла начаться до курсора */
-const BINANCE_OPTION_LOOKBACK_DAYS = 30;
-/**
-* Опционы с from по to: исполнения окнами по 7 дней (по 1000; полная страница — дальше с её последнего времени), экспирации — за то же время.
-* Нет опционного счёта / права — пусто: опционы не должны ронять фьючерсы.
-*/
-async function fetchBinanceOptions(call, from, to, now = to) {
-	try {
-		const fills = /* @__PURE__ */ new Map();
-		await inBatches(windows(from, to, TRADES_WINDOW), 3, async ([s, e]) => {
-			let start = s;
-			for (let page = 0; page < 20; page++) {
-				const rows = await binanceGet(call, "/eapi/v1/userTrades", {
-					startTime: start,
-					endTime: e,
-					limit: 1e3
-				});
-				const list = Array.isArray(rows) ? rows : [];
-				for (const f of list) fills.set(`${f.symbol}:${f.tradeId}`, f);
-				if (list.length < 1e3) break;
-				const last = Math.max(...list.map((f) => f.time));
-				if (last <= start) break;
-				start = last;
-			}
-		});
-		if (!fills.size) return {
-			trades: [],
-			openStarts: []
-		};
-		const exercises = [];
-		try {
-			for (const [s, e] of windows(from, to, TRADES_WINDOW)) {
-				const rows = await binanceGet(call, "/eapi/v1/exerciseRecord", {
-					startTime: s,
-					endTime: e,
-					limit: 1e3
-				});
-				if (Array.isArray(rows)) exercises.push(...rows);
-			}
-		} catch {}
-		return binanceOptionsToTrades([...fills.values()], exercises, now);
-	} catch {
-		return {
-			trades: [],
-			openStarts: []
-		};
-	}
-}
-/**
-* Пары, где позиция открыта прямо сейчас. Вход с нулевой комиссией (мейкер на парах USDC) в движении средств не виден:
-* курсор уходил вперёд, а закрытие потом выглядело хвостом старой позиции — сделка пропадала (проверка 21.12.2026).
-* Биржа не ответила — не беда: хвост всё равно дочитаем назад.
-*/
-async function openSymbols(call) {
-	try {
-		const rows = await binanceGet(call, "/fapi/v3/positionRisk", {});
-		return (Array.isArray(rows) ? rows : []).filter((r) => r.symbol && num$3(r.positionAmt)).map((r) => r.symbol);
-	} catch {
-		return [];
-	}
-}
-async function fetchBinanceTrades(call, from, to) {
-	const income = await fetchBinanceIncome(call, from, to);
-	const known = income.filter((r) => r.symbol && [
-		"COMMISSION",
-		"REALIZED_PNL",
-		"FUNDING_FEE"
-	].includes(r.incomeType)).map((r) => r.symbol);
-	const symbols = [.../* @__PURE__ */ new Set([...known, ...await openSymbols(call)])].sort();
-	const fills = [];
-	await inBatches(symbols, 3, async (symbol) => {
-		fills.push(...await fetchBinanceFills(call, symbol, from, to));
-	});
-	let { trades, openStarts, tails } = binanceFillsToTrades(fills, income);
-	const floor = to - binanceModule.historyDays * DAY$1;
-	if (tails.length && from > floor) {
-		const older = await fetchBinanceIncome(call, floor, from - 1);
-		await inBatches(tails, 3, async (symbol) => {
-			fills.push(...await fetchBinanceFills(call, symbol, floor, from - 1));
-		});
-		const full = binanceFillsToTrades(fills, [...older, ...income]);
-		trades = full.trades.filter((t) => Date.parse(t.exit_at) >= from);
-		openStarts = full.openStarts;
-	}
-	const lastFill = fills.length ? Math.max(...fills.map((f) => f.time)) + 1 : to;
-	const cursor = openStarts.length ? Math.min(...openStarts) : Math.min(lastFill, to);
-	const opt = await fetchBinanceOptions(call, Math.max(0, to - binanceModule.historyDays * DAY$1, Math.min(from, to - 30 * DAY$1)), to, to);
-	return {
-		trades: [...trades, ...opt.trades],
-		cursor: Math.min(cursor, ...opt.openStarts)
-	};
-}
-const binanceModule = {
-	historyDays: 90,
-	overlapMs: 0,
-	check: checkBinanceKey,
-	fetch: fetchBinanceTrades
-};
-
-// src/lib/sync/run.ts
-/** Биржи с ключом API, кроме Bybit (у него свой путь — с датой окончания ключа) */
-const CEX_MODULES = {
-	bingx: bingxModule,
-	okx: okxModule,
-	bitget: bitgetModule,
-	binance: binanceModule
-};
-/** Закрытым не раньше скольких дней назад сделкам Bybit дописывать время входа */
-const ENTRY_FIX_DAYS = 365;
-/** Lighter: сколько подряд грузим длинную историю за одну синхронизацию (у серверной функции время ограничено) */
-const HISTORY_BUDGET_MS = 6e4;
-/** Ошибка подключения / синхронизации — код для текста в i18n (connections.errors) */
-var SyncError = class extends Error {
-	code;
-	detail;
-	constructor(code, detail = "") {
-		super(code);
-		this.code = code;
-		this.detail = detail;
-	}
-};
-/** Ошибки Bybit, понятные человеку */
-function bybitErrorCode(e) {
-	if ([
-		10003,
-		10004,
-		33004
-	].includes(e.code)) return "KEY_INVALID";
-	if (e.code === 10005) return "KEY_NO_PERMISSION";
-	if (e.code === 10010) return "KEY_IP";
-	if (e.code === 10006 || e.code === 10018) return "RATE_LIMIT";
-	return "EXCHANGE";
-}
-function toSyncError(e) {
-	if (e instanceof SyncError) return e;
-	if (e instanceof BybitError) return new SyncError(bybitErrorCode(e), `${e.code}: ${e.message}`);
-	if (e instanceof ExchangeError) return new SyncError(e.kind, e.detail);
-	const msg = e && typeof e === "object" && "message" in e ? String(e.message) : String(e);
-	if (msg.includes("FREE_LIMIT_REACHED")) return new SyncError("FREE_LIMIT");
-	if (/HL_HTTP|PM_HTTP|fetch|network/i.test(msg)) return new SyncError("EXCHANGE_DOWN", msg);
-	return new SyncError("UNKNOWN", msg);
-}
-/** 0x1234…abcd / ключ: первые и последние символы */
-const shortKey = (key) => key.length > 12 ? `${key.slice(0, 6)}…${key.slice(-4)}` : key;
-/** Bybit: уже записанные сделки без времени входа — ищем вход раз в сутки (не нашли — не гоняем биржу при каждом обновлении). Сбой не страшен */
-async function fixOldEntries(conn, deps, now) {
-	const day = (ms) => Math.floor(ms / DAY);
-	if (!deps.sameTimeTrades || !deps.fixEntryTimes || !conn.last_sync_at || day(Date.parse(conn.last_sync_at)) === day(now)) return;
-	try {
-		const old = await deps.sameTimeTrades(conn.exchange, (/* @__PURE__ */ new Date(now - 365 * DAY)).toISOString());
-		const starts = await findBybitEntryTimes(deps.cexCall, old, now);
-		const fixes = old.flatMap((x) => starts.has(x.external_id) ? [{
-			external_id: x.external_id,
-			entry_at: new Date(starts.get(x.external_id)).toISOString(),
-			was: x.exit_at
-		}] : []);
-		if (fixes.length) await deps.fixEntryTimes(conn.exchange, fixes);
-	} catch {}
-}
-/** Записать новые из этих сделок: дубли, двойники и лимит тарифа — как при импорте файла */
-async function save(conn, deps, found, now) {
-	const byId = new Map(found.map((t) => [t.external_id, t]));
-	const trades = [...byId.values()];
-	const existing = await deps.existingIds(conn.exchange, trades.map((t) => t.external_id));
-	if (deps.deletedIds) {
-		for (const [id, at] of await deps.deletedIds(conn.exchange, trades.map((t) => t.external_id))) if (Date.parse(byId.get(id)?.exit_at ?? "") <= Date.parse(at)) existing.add(id);
-	}
-	if (deps.twins) for (const id of await deps.twins(conn.exchange, trades.filter((t) => !existing.has(t.external_id)))) existing.add(id);
-	const rows = trades.map((trade, i) => ({
-		line: i + 2,
-		trade,
-		error: null,
-		warnings: []
-	}));
-	const plan = planImport(rows, existing, await deps.remaining());
-	if (conn.exchange === "bybit" && conn.cursor_at) {
-		const long = plan.toInsert.filter((t) => t.entry_at === t.exit_at);
-		const starts = await findBybitEntryTimes(deps.cexCall, long, now);
-		for (const t of long) if (starts.has(t.external_id)) t.entry_at = new Date(starts.get(t.external_id)).toISOString();
-	}
-	let inserted = 0;
-	if (plan.toInsert.length) {
-		const res = await deps.insert({
-			exchange: conn.exchange,
-			filename: `API · ${conn.label ?? shortKey(conn.api_key)}`,
-			trades: plan.toInsert
-		});
-		inserted = res.inserted;
-		if (res.error) throw res.error;
-	}
-	return {
-		found: trades.length,
-		inserted,
-		overLimit: plan.counts.overLimit
-	};
-}
-/** Polymarket: исходы, которые открыли и закрыли ещё раз (pmReentries). Смотрим закрытые после прошлой синхронизации, при новом подключении — все */
-async function findReentries(conn, deps, trades) {
-	if (!deps.storedTrades || !deps.updateTrades) return {
-		trades,
-		changes: []
-	};
-	const since = conn.cursor_at ? Date.parse(conn.cursor_at) - 2 * DAY : 0;
-	const ids = trades.filter((t) => Date.parse(t.exit_at) >= since).map((t) => t.external_id);
-	return ids.length ? pmReentries(trades, await deps.storedTrades(conn.exchange, ids)) : {
-		trades,
-		changes: []
-	};
-}
-/**
-* Lighter: длинная история — отрезками от старых сделок к новым. Каждый отрезок сразу записан и двигает курсор,
-* поэтому закрытый сайт или отказ биржи посередине ничего не теряют. Не успели за HISTORY_BUDGET_MS — until: до какого времени загружено.
-*/
-async function syncLighter(conn, deps, now, noted) {
-	const started = Date.now();
-	const total = {
-		found: 0,
-		inserted: 0,
-		overLimit: 0
-	};
-	const skipped = /* @__PURE__ */ new Set();
-	let cursor = conn.cursor_at ? Date.parse(conn.cursor_at) : null;
-	let hint;
-	for (;;) {
-		const part = await fetchLighterTrades(deps.cexCall, conn.api_key, cursor === null ? 0 : cursor - 6e4, now, hint);
-		const res = await save(conn, deps, part.trades, now);
-		total.found += res.found;
-		total.inserted += res.inserted;
-		total.overLimit += res.overLimit;
-		for (const s of part.skipped) {
-			skipped.add(s);
-			noted.add(s);
-		}
-		const full = res.overLimit > 0;
-		await deps.touch(full ? null : new Date(part.cursor).toISOString(), partialNote(noted));
-		if (skipped.size) total.skipped = [...skipped];
-		if (full || part.done) return total;
-		cursor = part.cursor;
-		hint = part.next;
-		if (Date.now() - started >= (deps.budgetMs ?? 6e4)) return {
-			...total,
-			until: cursor
-		};
-	}
-}
-const PARTIAL = "PARTIAL | ";
-const partialNote = (pairs) => pairs.size ? `${PARTIAL}${[...pairs].join(", ")}`.slice(0, 500) : null;
-/** Скачать новые сделки подключения и записать их (дубли и лимит — как при импорте файла) */
-async function runSync(conn, deps) {
-	const now = (deps.now ?? Date.now)();
-	const noted = new Set(conn.last_error?.startsWith(PARTIAL) ? conn.last_error.slice(10).split(", ") : []);
-	try {
-		if (conn.exchange === "lighter") return await syncLighter(conn, deps, now, noted);
-		let trades;
-		let nextCursor;
-		let stopped;
-		let changes = [];
-		if (conn.exchange === "bybit") {
-			const call = deps.cexCall;
-			const info = await checkBybitKey(call);
-			if (!info.readOnly) throw new SyncError("KEY_NOT_READONLY");
-			await deps.setKeyExpiry?.(info.expiresAt);
-			if (info.uid) await deps.setAccountUid?.(info.uid).catch(() => void 0);
-			const cursorFrom = conn.cursor_at ? Date.parse(conn.cursor_at) - 2 * DAY : now - 730 * DAY;
-			const from = Math.max(now - 730 * DAY, cursorFrom);
-			trades = await fetchBybitTrades(call, from, now);
-			nextCursor = now;
-			try {
-				await fillBybitEntryTimes(call, trades, from, now);
-			} catch {}
-			try {
-				const optFrom = Math.max(now - 730 * DAY, Math.min(from, now - 30 * DAY));
-				const opt = await fetchBybitOptions(call, optFrom, now, now);
-				trades = [...trades, ...opt.trades];
-				if (opt.openStarts.length) nextCursor = Math.min(now, ...opt.openStarts);
-			} catch {}
-		} else if (CEX_MODULES[conn.exchange]) {
-			const m = CEX_MODULES[conn.exchange];
-			const info = await m.check(deps.cexCall);
-			if (!info.readOnly) throw new SyncError("KEY_NOT_READONLY");
-			if (info.expiresAt !== void 0) await deps.setKeyExpiry?.(info.expiresAt);
-			if (info.uid) await deps.setAccountUid?.(info.uid).catch(() => void 0);
-			const from = conn.cursor_at ? Date.parse(conn.cursor_at) - m.overlapMs : now - m.historyDays * DAY;
-			const res = await m.fetch(deps.cexCall, Math.max(from, now - m.historyDays * DAY), now);
-			trades = res.trades;
-			nextCursor = res.cursor;
-			stopped = res.error;
-		} else if (conn.exchange === "hyperliquid") {
-			const from = conn.cursor_at ? Date.parse(conn.cursor_at) : 0;
-			const res = hlFillsToTrades(await fetchHlFills(conn.api_key, from, deps.fetchFn));
-			trades = res.trades;
-			nextCursor = res.cursor;
-		} else if (conn.exchange === "evm" || conn.exchange === "solana") {
-			trades = [];
-			nextCursor = now;
-		} else if (conn.exchange === "polymarket") {
-			trades = (await fetchPmClosed(deps.polymarketGet ?? pmDirectGet(deps.fetchFn), conn.api_key)).flatMap((p) => {
-				const t = pmPositionToTrade(p);
-				return t ? [t] : [];
-			});
-			({trades, changes} = await findReentries(conn, deps, pmDistinct(trades)));
-			nextCursor = now;
-		} else throw new SyncError("UNSUPPORTED");
-		const res = await save(conn, deps, trades, now);
-		if (conn.exchange === "bybit") await fixOldEntries(conn, deps, now);
-		if (changes.length) await deps.updateTrades?.(conn.exchange, changes);
-		if (stopped) throw stopped;
-		await deps.touch(res.overLimit > 0 || nextCursor === null ? null : new Date(nextCursor).toISOString(), null);
-		return changes.length ? {
-			...res,
-			updated: changes.length
-		} : res;
-	} catch (e) {
-		const err = toSyncError(e);
-		const note = err.code === "RATE_LIMIT" || err.code === "EXCHANGE_DOWN" ? partialNote(noted) : null;
-		await deps.touch(null, note ?? `${err.code}${err.detail ? ` | ${err.detail}` : ""}`.slice(0, 500));
-		throw err;
-	}
-}
-
-// supabase/functions/exchange-proxy/sign.ts
-const CEX_IDS = [
-	"bybit",
-	"bingx",
-	"okx",
-	"bitget",
-	"binance"
-];
-const isCex = (exchange) => CEX_IDS.includes(exchange);
-/** Адреса, к которым пускаем: история сделок и права ключа. Ни торговли, ни вывода, ни переводов */
-const READ_PATHS = {
-	bybit: /* @__PURE__ */ new Set([
-		"/v5/position/closed-pnl",
-		"/v5/user/query-api",
-		"/v5/execution/list",
-		"/v5/account/wallet-balance",
-		"/v5/asset/transfer/query-account-coins-balance",
-		"/v5/earn/position",
-		"/v5/asset/exchange/query-convert-history",
-		"/v5/asset/exchange/order-record",
-		"/v5/asset/delivery-record"
-	]),
-	bingx: /* @__PURE__ */ new Set([
-		"/openApi/swap/v2/trade/positionHistory",
-		"/openApi/swap/v2/user/income",
-		"/openApi/v1/account/apiPermissions",
-		"/openApi/spot/v1/account/balance",
-		"/openApi/swap/v2/user/balance",
-		"/openApi/spot/v1/trade/myTrades"
-	]),
-	okx: /* @__PURE__ */ new Set([
-		"/api/v5/account/positions-history",
-		"/api/v5/account/config",
-		"/api/v5/public/instruments",
-		"/api/v5/account/balance",
-		"/api/v5/asset/balances",
-		"/api/v5/finance/savings/balance",
-		"/api/v5/trade/fills-history"
-	]),
-	bitget: /* @__PURE__ */ new Set([
-		"/api/v2/mix/position/history-position",
-		"/api/v3/position/history-position",
-		"/api/v3/account/settings",
-		"/api/v3/account/info",
-		"/api/v2/spot/account/info",
-		"/api/v3/account/assets",
-		"/api/v2/spot/account/assets",
-		"/api/v2/mix/account/accounts",
-		"/api/v3/trade/fills",
-		"/api/v2/spot/trade/fills"
-	]),
-	binance: /* @__PURE__ */ new Set([
-		"/fapi/v1/income",
-		"/fapi/v1/userTrades",
-		"/sapi/v1/account/apiRestrictions",
-		"/fapi/v3/positionRisk",
-		"/api/v3/account",
-		"/sapi/v1/asset/get-funding-asset",
-		"/fapi/v2/balance",
-		"/sapi/v1/simple-earn/flexible/position",
-		"/sapi/v1/simple-earn/locked/position",
-		"/api/v3/myTrades",
-		"/eapi/v1/userTrades",
-		"/eapi/v1/exerciseRecord"
-	])
-};
-/**
-* Единственное исключение из «только GET»: баланс фандинга Binance отдаётся только на POST (это чтение, USER_DATA).
-* Подпись и параметры — в адресе, тело пустое, как у GET.
-*/
-const POST_PATHS = /* @__PURE__ */ new Set(["/sapi/v1/asset/get-funding-asset"]);
-/** Какие параметры можно передать бирже (всё остальное отбрасываем) */
-const PARAMS = {
-	bybit: /* @__PURE__ */ new Set([
-		"category",
-		"symbol",
-		"startTime",
-		"endTime",
-		"limit",
-		"cursor",
-		"accountType",
-		"coin",
-		"index"
-	]),
-	bingx: /* @__PURE__ */ new Set([
-		"symbol",
-		"currency",
-		"incomeType",
-		"startTime",
-		"endTime",
-		"limit",
-		"pageIndex",
-		"pageSize"
-	]),
-	okx: /* @__PURE__ */ new Set([
-		"instType",
-		"instId",
-		"after",
-		"before",
-		"limit"
-	]),
-	bitget: /* @__PURE__ */ new Set([
-		"productType",
-		"category",
-		"symbol",
-		"startTime",
-		"endTime",
-		"limit",
-		"idLessThan",
-		"cursor"
-	]),
-	binance: /* @__PURE__ */ new Set([
-		"symbol",
-		"incomeType",
-		"startTime",
-		"endTime",
-		"limit",
-		"fromId",
-		"omitZeroBalances",
-		"size",
-		"current"
-	])
-};
-/** Значения параметров (кроме курсора Bybit) — только безопасные символы: подпись совпадает с адресом без кодирования */
-const SAFE_VALUE = /^[A-Za-z0-9_.-]{1,64}$/;
-/** Где биржа: у Binance фьючерсы и права ключа — на разных адресах; OKX — три региона (общий, Европа, США) */
-function hostsFor(exchange, path) {
-	switch (exchange) {
-		case "bybit": return ["https://api.bybit.com"];
-		case "bingx": return ["https://open-api.bingx.com"];
-		case "okx": return [
-			"https://www.okx.com",
-			"https://eea.okx.com",
-			"https://us.okx.com"
-		];
-		case "bitget": return ["https://api.bitget.com"];
-		case "binance":
-			if (path.startsWith("/eapi/")) return ["https://eapi.binance.com"];
-			return [path.startsWith("/sapi/") || path.startsWith("/api/") ? "https://api.binance.com" : "https://fapi.binance.com"];
-	}
-}
-/** Параметры → строка запроса Bybit (в том же порядке, в котором её подписываем) */
-function buildQuery(params) {
-	return Object.entries(params).filter(([k, v]) => PARAMS.bybit.has(k) && (typeof v === "string" || typeof v === "number") && String(v) !== "").map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join("&");
-}
-/** Разрешённые параметры биржи → пары [ключ, значение] (по алфавиту, если бирже нужен порядок) */
-function pickParams(exchange, params, sorted = false) {
-	const out = Object.entries(params ?? {}).filter(([k, v]) => PARAMS[exchange].has(k) && (typeof v === "string" || typeof v === "number") && SAFE_VALUE.test(String(v))).map(([k, v]) => [k, String(v)]);
-	return sorted ? out.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0) : out;
-}
-const joinParams = (pairs) => pairs.map(([k, v]) => `${k}=${v}`).join("&");
-async function hmac(secret, payload) {
-	const enc = new TextEncoder();
-	const key = await crypto.subtle.importKey("raw", enc.encode(secret), {
-		name: "HMAC",
-		hash: "SHA-256"
-	}, false, ["sign"]);
-	return new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(payload)));
-}
-const hmacHex = async (secret, payload) => Array.from(await hmac(secret, payload), (b) => b.toString(16).padStart(2, "0")).join("");
-const hmacBase64 = async (secret, payload) => btoa(String.fromCharCode(...await hmac(secret, payload)));
-/** Подпись Bybit: HMAC-SHA256(секрет, timestamp + apiKey + recvWindow + queryString) в hex */
-const bybitSignature = hmacHex;
-/** Адреса Bybit, к которым функция пускает (оставлено для совместимости) */
-const BYBIT_READ_PATHS = READ_PATHS.bybit;
-/**
-* Секрет из Vault → секрет и кодовая фраза.
-* Ключи с кодовой фразой (OKX, Bitget) хранятся одной строкой JSON {"s": секрет, "p": фраза} (0018), остальные — как есть.
-*/
-function parseSecret(stored) {
-	if (stored.startsWith("{")) try {
-		const o = JSON.parse(stored);
-		if (typeof o.s === "string") return {
-			secret: o.s,
-			passphrase: typeof o.p === "string" ? o.p : null
-		};
-	} catch {}
-	return {
-		secret: stored,
-		passphrase: null
-	};
-}
-const RECV_WINDOW = "10000";
-/** Подписанный GET-запрос к бирже: адрес и заголовки. host — один из hostsFor() */
-async function signRequest(exchange, cred, path, params, host = hostsFor(exchange, path)[0], now = Date.now()) {
-	if (!READ_PATHS[exchange].has(path)) throw new Error("NOT_ALLOWED");
-	const ts = String(now);
-	switch (exchange) {
-		case "bybit": {
-			const query = buildQuery(params);
-			const sign = await hmacHex(cred.secret, ts + cred.apiKey + RECV_WINDOW + query);
-			return {
-				url: `${host}${path}${query ? `?${query}` : ""}`,
-				headers: {
-					"X-BAPI-API-KEY": cred.apiKey,
-					"X-BAPI-TIMESTAMP": ts,
-					"X-BAPI-RECV-WINDOW": RECV_WINDOW,
-					"X-BAPI-SIGN": sign
-				}
-			};
-		}
-		case "bingx": {
-			const query = joinParams([...pickParams("bingx", params, true), ["timestamp", ts]]);
-			return {
-				url: `${host}${path}?${query}&signature=${await hmacHex(cred.secret, query)}`,
-				headers: { "X-BX-APIKEY": cred.apiKey }
-			};
-		}
-		case "binance": {
-			const query = joinParams([
-				...pickParams("binance", params),
-				["recvWindow", RECV_WINDOW],
-				["timestamp", ts]
-			]);
-			return {
-				url: `${host}${path}?${query}&signature=${await hmacHex(cred.secret, query)}`,
-				headers: { "X-MBX-APIKEY": cred.apiKey }
-			};
-		}
-		case "okx": {
-			const query = joinParams(pickParams("okx", params));
-			const requestPath = `${path}${query ? `?${query}` : ""}`;
-			const iso = new Date(now).toISOString();
-			const sign = await hmacBase64(cred.secret, iso + "GET" + requestPath);
-			return {
-				url: `${host}${requestPath}`,
-				headers: {
-					"OK-ACCESS-KEY": cred.apiKey,
-					"OK-ACCESS-SIGN": sign,
-					"OK-ACCESS-TIMESTAMP": iso,
-					"OK-ACCESS-PASSPHRASE": cred.passphrase ?? ""
-				}
-			};
-		}
-		case "bitget": {
-			const query = joinParams(pickParams("bitget", params, true));
-			const requestPath = `${path}${query ? `?${query}` : ""}`;
-			const sign = await hmacBase64(cred.secret, ts + "GET" + requestPath);
-			return {
-				url: `${host}${requestPath}`,
-				headers: {
-					"ACCESS-KEY": cred.apiKey,
-					"ACCESS-SIGN": sign,
-					"ACCESS-TIMESTAMP": ts,
-					"ACCESS-PASSPHRASE": cred.passphrase ?? "",
-					locale: "en-US",
-					"Content-Type": "application/json"
-				}
-			};
-		}
-	}
-}
-/** OKX: «такого ключа нет» — ключ создан в другом регионе (my.okx.com → eea.okx.com, app.okx.com → us.okx.com) */
-const okxWrongRegion = (r) => r.json?.code === "50119";
-/** На каком адресе OKX нашёлся ключ (на время жизни функции — чтобы не перебирать регионы на каждой странице) */
-const okxHost = /* @__PURE__ */ new Map();
-/**
-* Запрос к бирже с подписью. Для OKX — сам находит регион ключа.
-* Ошибки сети пробрасываются; ответ с ошибкой биржи (4xx с JSON) возвращается как есть — его разбирает модуль биржи.
-*/
-async function callExchange(exchange, cred, path, params, fetchFn = fetch) {
-	const all = hostsFor(exchange, path);
-	const known = exchange === "okx" ? okxHost.get(cred.apiKey) : void 0;
-	const hosts = known ? [known, ...all.filter((h) => h !== known)] : all;
-	let reply = null;
-	for (const host of hosts) {
-		const { url, headers } = await signRequest(exchange, cred, path, params, host);
-		const res = await fetchFn(url, {
-			method: POST_PATHS.has(path) ? "POST" : "GET",
-			headers
-		});
-		const text = await res.text();
-		let json = null;
-		try {
-			json = JSON.parse(text);
-		} catch {}
-		reply = {
-			status: res.status,
-			json,
-			text
-		};
-		if (exchange !== "okx" || !okxWrongRegion(reply)) {
-			if (exchange === "okx") okxHost.set(cred.apiKey, host);
-			return reply;
-		}
-	}
-	return reply;
-}
 
 // src/lib/portfolio/wallets.ts
 const EVM_CHAINS = [
@@ -4208,21 +3602,13 @@ const n$1 = (v) => {
 };
 const arr = (v) => Array.isArray(v) ? v : [];
 /**
-* Обёртки Hyperliquid (UBTC, UETH…) — это те же монеты; плюс тикеры бирж, которые у CoinGecko другие (TON → GRAM, PUMPFUN → PUMP — lib/coin.ts):
-* иначе у монеты на балансе нет цены и она выпадает из суммы портфеля
+* Символ биржи → наш (BTC); мусор — null. Обёртки Hyperliquid (UBTC, UETH…) — это те же монеты; плюс тикеры бирж, которые у CoinGecko
+* другие (TON → GRAM, PUMPFUN → PUMP — ASSET_ALIAS в lib/coin.ts): иначе у монеты на балансе нет цены и она выпадает из суммы портфеля
 */
-const ALIASES = {
-	UBTC: "BTC",
-	UETH: "ETH",
-	USOL: "SOL",
-	USDT0: "USDT",
-	...COIN_ALIAS
-};
-/** Символ биржи → наш (BTC); мусор — null */
 function cleanSymbol(raw) {
 	if (typeof raw !== "string") return null;
 	const s = raw.trim().toUpperCase();
-	const out = ALIASES[s] ?? s;
+	const out = ASSET_ALIAS[s] ?? s;
 	return /^[A-Z0-9._-]{1,24}$/.test(out) ? out : null;
 }
 /** Одинаковые (счёт, монета) — в одну строку; нули и заём — прочь */
@@ -4446,10 +3832,12 @@ async function fetchBalances(conn, deps) {
 *  - Bybit: /v5/execution/list?category=spot — окна по 7 дней, первый раз за 2 года; плюс «Конвертация» (владелец 19.11.2026: тоже спот) —
 *    /v5/asset/exchange/query-convert-history (новая, с 10.09.2025 и с сайта) и /v5/asset/exchange/order-record (старый «Обмен монет»):
 *    USDT → монета = покупка по курсу обмена, монета → USDT = продажа; монета ↔ монета и стейбл ↔ стейбл — без долларовой цены, мимо;
-*  - Binance: /api/v3/myTrades — по парам монет, которые сейчас на балансе (к USDT / USDC / FDUSD), с первой сделки по номерам;
+*  - Binance: /api/v3/myTrades — по парам монет (к USDT / USDC / FDUSD), с первой сделки по номерам. Монеты — те, что на балансе, и те,
+*    что по нашей истории ещё не проданы (opts.known): иначе монету продали целиком — на балансе её нет, и последняя продажа не загружалась
+*    (аудит 22.12.2026: средняя цена и «зафиксировано» врали). Монеты, купленной и проданной целиком до подключения, не увидим — списка у Binance нет;
 *  - OKX: /api/v5/trade/fills-history?instType=SPOT — последние 3 месяца (больше OKX не хранит);
 *  - Bitget: единый аккаунт — /api/v3/trade/fills?category=SPOT (окна по 30 дней), классический — /api/v2/spot/trade/fills; 90 дней;
-*  - BingX: /openApi/spot/v1/trade/myTrades — по парам монет с баланса, только последние 7 дней (дальше копится с каждой загрузкой);
+*  - BingX: /openApi/spot/v1/trade/myTrades — по парам тех же монет, только последние 7 дней (дальше копится с каждой загрузкой);
 *  - Hyperliquid: userFillsByTime по адресу (спот — монеты «@N» и «PURR/USDC», названия из spotMeta), последние 10 000 исполнений.
 * Повторы безопасны: в базе unique (подключение, external_id), поэтому следующая загрузка берёт с запасом в сутки.
 */
@@ -4625,11 +4013,12 @@ const BINANCE_QUOTES = [
 	"FDUSD"
 ];
 /**
-* assets — монеты на балансе (у Binance история сделок — только по конкретной паре, поэтому собираем пары к USDT / USDC / FDUSD).
+* assets — тикеры монет (у Binance история сделок — только по конкретной паре, поэтому собираем пары к USDT / USDC / FDUSD).
 * from = null — вся история (по номерам сделок с нуля); иначе — последние 1000 сделок пары, а если и они все новее from —
 * всё равно вся история (у Binance «с такого-то времени» ограничено сутками).
+* isNew — монета, истории которой ещё нет: берём всю, даже если остальные — с прошлого раза.
 */
-async function binanceSpotFills(call, assets, from) {
+async function binanceSpotFills(call, assets, from, isNew = () => false) {
 	const out = [];
 	const symbols = [...new Set(assets.map(clean))].filter((a) => okSym(a) && !USD_QUOTES.has(a)).flatMap((a) => BINANCE_QUOTES.map((q) => ({
 		symbol: a + q,
@@ -4655,7 +4044,7 @@ async function binanceSpotFills(call, assets, from) {
 		for (const x of rows) out.push(...only([fill(`bn:${symbol}:${x.id}`, pair, x.isBuyer ? "buy" : "sell", x.qty, x.price, x.commission, x.commissionAsset, x.time)]));
 	};
 	await inBatches(symbols, 3, async ({ symbol, pair }) => {
-		if (from !== null) {
+		if (from !== null && !isNew(pair.asset)) {
 			const latest = await get(symbol, {});
 			if (latest === null) return;
 			if (latest.length < 1e3 || Math.min(...latest.map((x) => n(x.time))) <= from) {
@@ -4756,8 +4145,8 @@ async function bitgetSpotFills(call, from, to) {
 }
 const BINGX_DAYS = 7;
 const BINGX_QUOTES = ["USDT", "USDC"];
-/** История BingX — только по паре (BTC-USDT) и только за 7 дней; пары — из монет на балансе */
-async function bingxSpotFills(call, assets, from, to) {
+/** История BingX — только по паре (BTC-USDT) и только за 7 дней; isNew — истории монеты ещё нет: берём все 7 дней */
+async function bingxSpotFills(call, assets, from, to, isNew = () => false) {
 	const out = [];
 	const symbols = [...new Set(assets.map(clean))].filter((a) => okSym(a) && !USD_QUOTES.has(a)).flatMap((a) => BINGX_QUOTES.map((q) => ({
 		asset: a,
@@ -4765,7 +4154,7 @@ async function bingxSpotFills(call, assets, from, to) {
 	})));
 	await inBatches(symbols, 3, async (pair) => {
 		const symbol = `${pair.asset}-${pair.quote}`;
-		let start = from;
+		let start = isNew(pair.asset) ? Math.min(from, to - BINGX_DAYS * DAY$1) : from;
 		for (let page = 0; page < 20; page++) {
 			let rows;
 			try {
@@ -4818,22 +4207,28 @@ async function hyperliquidSpotFills(address, from, fetchFn = fetch) {
 	const fills = await fetchHlFills(address, from, fetchFn);
 	return only(fills.filter((f) => f.coin.startsWith("@") || f.coin.includes("/")).map((f) => fill(`hl:${f.tid}`, pairs.get(f.coin) ?? null, f.side === "B" ? "buy" : "sell", f.sz, f.px, f.fee, cleanSymbol(f.feeToken ?? "USDC"), f.time)));
 }
+/** История — только по конкретной паре: нужно знать, какие монеты спрашивать (KnownAsset) */
+const HISTORY_BY_PAIR = /* @__PURE__ */ new Set(["binance", "bingx"]);
 /**
 * Новые исполнения подключения с прошлого раза (cursor — ISO или null: первый раз — вся доступная история).
 * Возвращает исполнения и новый курсор (сейчас) или null, если биржа историю спота не отдаёт.
 * call — запросы к бирже с ключом (exchange-proxy / sync-worker); Hyperliquid — по адресу (api_key), напрямую через fetchFn.
+* assets — монеты на балансе, known — тикеры, по которым история уже записана (spot_assets, 0046; только для HISTORY_BY_PAIR,
+* функции в базе нет — undefined, как раньше).
 */
 async function fetchSpotFills(conn, call, opts) {
 	const now = opts.now ?? Date.now();
 	const since = opts.cursor ? Date.parse(opts.cursor) - DAY$1 : null;
 	const back = (days) => Math.max(since ?? 0, now - days * DAY$1);
+	const tickers = () => [.../* @__PURE__ */ new Set([...opts.assets.flatMap(exchangeTickers), ...(opts.known ?? []).filter((k) => k.still_open).map((k) => k.asset)])];
+	const isNew = (asset) => opts.known !== void 0 && !opts.known.some((k) => k.asset === asset);
 	let fills;
 	switch (conn.exchange) {
 		case "bybit":
 			fills = [...await bybitSpotFills(call, back(730), now), ...await bybitConvertFills(call)];
 			break;
 		case "binance":
-			fills = await binanceSpotFills(call, opts.assets, since);
+			fills = await binanceSpotFills(call, tickers(), since, isNew);
 			break;
 		case "okx":
 			fills = await okxSpotFills(call, back(90));
@@ -4842,7 +4237,7 @@ async function fetchSpotFills(conn, call, opts) {
 			fills = await bitgetSpotFills(call, back(BITGET_DAYS), now);
 			break;
 		case "bingx":
-			fills = await bingxSpotFills(call, opts.assets, back(BINGX_DAYS), now);
+			fills = await bingxSpotFills(call, tickers(), back(BINGX_DAYS), now, isNew);
 			break;
 		case "hyperliquid":
 			if (!conn.api_key) return null;
@@ -4854,6 +4249,1171 @@ async function fetchSpotFills(conn, call, opts) {
 		fills: [...new Map(fills.map((f) => [f.external_id, f])).values()],
 		cursor: new Date(now).toISOString()
 	};
+}
+
+// src/lib/candles.ts
+/**
+* Свечи для графика сделки (17.11.2026, «Повтор сделки на графике», план — п. 6).
+*
+* Откуда: публичные API бирж, без ключа, прямо из браузера (CORS у них открыт; адреса — в CSP vite.config.ts):
+*  - сделка Bybit / Binance / OKX / Hyperliquid — свечи той же биржи;
+*  - Bitget, BingX, MEXC, файл и ручные — сначала Binance, потом Bybit, потом OKX (цены крупных бирж почти совпадают;
+*    под графиком честно написано, чьи свечи). BingX из Европы отвечает 403 — поэтому не берём.
+*  - Polymarket (рынок prediction) и опционы (option) — графика нет.
+* Нет свечей у первой (монеты нет на бирже, старше хранимой истории) — пробуем следующую.
+*/
+const MIN = 6e4;
+const INTERVAL_MS = {
+	"1m": MIN,
+	"5m": 5 * MIN,
+	"15m": 15 * MIN,
+	"1h": 60 * MIN,
+	"4h": 240 * MIN,
+	"1d": 1440 * MIN,
+	"1w": 10080 * MIN
+};
+const INTERVALS = Object.keys(INTERVAL_MS);
+const num = (v) => typeof v === "number" ? v : typeof v === "string" && v !== "" ? Number(v) : NaN;
+function candle(t, o, h, l, c) {
+	const x = {
+		t: num(t),
+		o: num(o),
+		h: num(h),
+		l: num(l),
+		c: num(c)
+	};
+	return Object.values(x).every((v) => Number.isFinite(v)) && x.h >= x.l && x.l > 0 ? x : null;
+}
+const sorted = (list, from, to) => {
+	const seen = /* @__PURE__ */ new Set();
+	return list.filter((x) => x !== null && x.t >= from && x.t < to && !seen.has(x.t) && (seen.add(x.t), true)).sort((a, b) => a.t - b.t);
+};
+async function getJson(url, fetchFn, init) {
+	const res = await fetchFn(url, init);
+	if (!res.ok) throw new Error(`HTTP ${res.status}`);
+	return res.json();
+}
+const BYBIT_IV = {
+	"1m": "1",
+	"5m": "5",
+	"15m": "15",
+	"1h": "60",
+	"4h": "240",
+	"1d": "D",
+	"1w": "W"
+};
+const OKX_IV = {
+	"1m": "1m",
+	"5m": "5m",
+	"15m": "15m",
+	"1h": "1H",
+	"4h": "4H",
+	"1d": "1Dutc",
+	"1w": "1Wutc"
+};
+/** BTCUSDT → BTC-USDT-SWAP (фьючерс) / BTC-USDT (спот) / BTC-USD-SWAP (инверсный) */
+function okxInstId(symbol, market) {
+	const p = splitPair(symbol);
+	if (!p) return null;
+	return market === "spot" ? `${p.asset}-${p.quote}` : `${p.asset}-${p.quote}-SWAP`;
+}
+async function fetchCandles(source, symbol, market, iv, from, to, fetchFn = fetch) {
+	const limit = Math.min(1e3, Math.ceil((to - from) / INTERVAL_MS[iv]) + 1);
+	if (source === "bybit") {
+		const r = await getJson(`https://api.bybit.com/v5/market/kline?${new URLSearchParams({
+			category: market === "spot" ? "spot" : market === "inverse" ? "inverse" : "linear",
+			symbol,
+			interval: BYBIT_IV[iv],
+			start: String(from),
+			end: String(to),
+			limit: String(limit)
+		})}`, fetchFn);
+		if (r.retCode !== 0) throw new Error(`bybit ${r.retCode}`);
+		return sorted((r.result?.list ?? []).map((k) => candle(k[0], k[1], k[2], k[3], k[4])), from, to);
+	}
+	if (source === "binance") {
+		const r = await getJson(`${market === "spot" ? "https://api.binance.com/api/v3/klines" : "https://fapi.binance.com/fapi/v1/klines"}?${new URLSearchParams({
+			symbol,
+			interval: iv,
+			startTime: String(from),
+			endTime: String(to - 1),
+			limit: String(limit)
+		})}`, fetchFn);
+		if (!Array.isArray(r)) throw new Error("binance");
+		return sorted(r.map((k) => candle(k[0], k[1], k[2], k[3], k[4])), from, to);
+	}
+	if (source === "okx") {
+		const inst = okxInstId(symbol, market);
+		if (!inst) return [];
+		const out = [];
+		let after = to;
+		for (let page = 0; page < 4 && after > from; page++) {
+			const r = await getJson(`https://www.okx.com/api/v5/market/history-candles?${new URLSearchParams({
+				instId: inst,
+				bar: OKX_IV[iv],
+				after: String(after),
+				limit: "100"
+			})}`, fetchFn);
+			if (r.code !== "0") throw new Error(`okx ${r.code}`);
+			const rows = r.data ?? [];
+			if (!rows.length) break;
+			out.push(...rows.map((k) => candle(k[0], k[1], k[2], k[3], k[4])));
+			const oldest = Math.min(...rows.map((k) => num(k[0])));
+			if (!Number.isFinite(oldest) || oldest >= after) break;
+			after = oldest;
+		}
+		return sorted(out, from, to);
+	}
+	const r = await getJson("https://api.hyperliquid.xyz/info", fetchFn, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({
+			type: "candleSnapshot",
+			req: {
+				coin: symbol,
+				interval: iv,
+				startTime: from,
+				endTime: to
+			}
+		})
+	});
+	if (!Array.isArray(r)) throw new Error("hyperliquid");
+	return sorted(r.map((k) => candle(k.t, k.o, k.h, k.l, k.c)), from, to);
+}
+
+// src/lib/sync/binance.ts
+/**
+* Binance USDⓈ-M фьючерсы → сделки. Готовой истории закрытых позиций у Binance нет — собираем позиции из исполнений:
+*  1. движение средств /fapi/v1/income (90 дней): пары, где были комиссии / PnL, и фандинг по парам;
+*  2. исполнения /fapi/v1/userTrades по каждой паре — окнами по 7 дней (так требует Binance);
+*  3. исполнения → позиции: от нуля до нуля (в режиме хеджирования LONG и SHORT — отдельно, переворот в одном исполнении делится).
+* PnL = сумма realizedPnl биржи − комиссии + фандинг за время позиции. Комиссия в BNB — по цене BNB в час сделки (candles.ts).
+* Курсор — как у Hyperliquid: если позиция ещё открыта, в следующий раз грузим с её первого исполнения.
+*
+* С какой позиции начинается период (проверка 23.12.2026): курсор общий на все пары, поэтому другую пару он режет посередине позиции,
+* и доливка выглядела новым входом — в дневнике появлялась лишняя сделка, а следующие по паре портились. Теперь начало известно точно:
+* позиция сейчас (/fapi/v3/positionRisk) минус все исполнения периода. Не ноль — ждём, пока она закроется, а начало дочитываем назад.
+*/
+function binanceError(r) {
+	const code = Number(r.code);
+	const detail = `${code}: ${r.msg ?? ""}`;
+	if ([
+		-2008,
+		-2014,
+		-2015,
+		-1022
+	].includes(code)) return new ExchangeError("KEY_INVALID", detail);
+	if (code === -1003 || code === -1015) return new ExchangeError("RATE_LIMIT", detail);
+	if (code === -2011 || code === -1002) return new ExchangeError("KEY_NO_PERMISSION", detail);
+	return new ExchangeError("EXCHANGE", detail);
+}
+async function binanceGet(call, path, params) {
+	const r = await call(path, params);
+	if (r && typeof r === "object" && !Array.isArray(r) && typeof r.code === "number" && r.code < 0) throw binanceError(r);
+	return r;
+}
+/** Ключ: включено только «Чтение» (торговля, вывод, переводы, маржа, опционы — выключены) */
+async function checkBinanceKey(call) {
+	const r = await binanceGet(call, "/sapi/v1/account/apiRestrictions", {});
+	if (!r || r.enableReading !== true) return { readOnly: false };
+	const rights = Object.entries(r).filter(([k]) => /^(enable|permits)/.test(k) && k !== "enableReading");
+	let uid = null;
+	try {
+		uid = uidOf((await binanceGet(call, "/api/v3/account", { omitZeroBalances: "true" }))?.uid);
+	} catch {}
+	return {
+		readOnly: rights.every(([, v]) => v === false),
+		uid
+	};
+}
+const EPS = 1e-9;
+/** Доллары Binance: стейблкоины и расчётные «кредиты» фьючерсов в Европе (BNFCR), залоговые BFUSD / LDUSDT */
+const isUsd = (asset) => USD_COINS.has(asset?.toUpperCase() ?? "") || /^(BNFCR|BFUSD|LDUSDT|USD1)$/i.test(asset ?? "");
+const isBnb = (f) => f.commissionAsset?.toUpperCase() === "BNB" && (num$4(f.commission) ?? 0) !== 0;
+/**
+* Комиссия в долларах: USDT / USDC — как есть; BNB — по цене BNB, а цены нет — по обычной ставке со скидкой за BNB
+* (мейкер 0,018 %, тейкер 0,045 %): чуть неточно, но не ноль. Прочие монеты — 0 (курса нет).
+*/
+function feeUsd(f, bnbAt = () => null) {
+	const fee = Math.abs(num$4(f.commission) ?? 0);
+	if (isUsd(f.commissionAsset)) return fee;
+	if (!isBnb(f)) return 0;
+	const price = bnbAt(f.time);
+	return price ? fee * price : (num$4(f.qty) ?? 0) * (num$4(f.price) ?? 0) * (f.maker ? 18e-5 : 45e-5);
+}
+const HOUR = 36e5;
+/** Цена BNB в час исполнения: открытые свечи (Binance, не ответила — Bybit, OKX). Комиссий в BNB нет — никого не спрашиваем */
+async function bnbPrices(fills, fetchFn = fetch) {
+	const hours = [...new Set(fills.filter(isBnb).map((f) => Math.floor(f.time / HOUR) * HOUR))].sort((a, b) => a - b);
+	const price = /* @__PURE__ */ new Map();
+	const load = async (source, size) => {
+		let left = hours.filter((h) => !price.has(h));
+		while (left.length) {
+			const [from] = left;
+			for (const c of await fetchCandles(source, "BNBUSDT", "linear", "1h", from, from + size * HOUR, fetchFn)) price.set(c.t, c.o);
+			left = left.filter((h) => h >= from + size * HOUR);
+		}
+	};
+	for (const [source, size] of [
+		["binance", 900],
+		["bybit", 900],
+		["okx", 300]
+	]) {
+		if (hours.every((h) => price.has(h))) break;
+		await load(source, size).catch(() => void 0);
+	}
+	return (time) => price.get(Math.floor(time / HOUR) * HOUR) ?? null;
+}
+const signOf = (f) => f.side === "BUY" ? 1 : -1;
+const qtyOf = (f) => num$4(f.qty) ?? 0;
+/** Сколько исполнений спорят с биржей, если период начался с позиции start: закрытие без PnL или открытие с PnL */
+function clashes(list, start, tol) {
+	let pos = start;
+	let n = 0;
+	for (const f of list) {
+		if (pos * signOf(f) < 0 !== ((num$4(f.realizedPnl) ?? 0) !== 0)) n++;
+		pos += signOf(f) * qtyOf(f);
+		if (Math.abs(pos) <= tol) pos = 0;
+	}
+	return n;
+}
+/**
+* Хедж: фандинг приходит по паре без стороны, и раньше обе позиции получали обе суммы — двойной счёт (проверка 23.12.2026).
+* Одна сторона открыта — всё ей. Обе: сумм две — большая у большей позиции; сумма одна (уже за вычетом) — делим по размеру.
+* Размеры равны — суммы гасят друг друга, чья где — не узнать: обеим 0.
+*/
+function hedgeFunding(groups, funding, positions) {
+	const out = /* @__PURE__ */ new Map();
+	const symbols = new Set([...groups.keys()].filter((k) => !k.endsWith("|BOTH")).map((k) => k.split("|")[0]));
+	for (const symbol of symbols) {
+		const keys = [`${symbol}|LONG`, `${symbol}|SHORT`];
+		const at = keys.map((key) => {
+			const list = groups.get(key) ?? [];
+			const total = list.reduce((s, f) => s + signOf(f) * qtyOf(f), 0);
+			const now = positions ? positions.get(key) ?? 0 : total;
+			return (time) => Math.abs(now - list.reduce((s, f) => f.time >= time ? s + signOf(f) * qtyOf(f) : s, 0));
+		});
+		const byTime = /* @__PURE__ */ new Map();
+		for (const x of funding) if (x.symbol === symbol && x.incomeType === "FUNDING_FEE") byTime.set(x.time, [...byTime.get(x.time) ?? [], x]);
+		const mine = [[], []];
+		for (const [time, rows] of byTime) {
+			const size = at.map((f) => f(time));
+			const [big, small] = size[0] >= size[1] ? [0, 1] : [1, 0];
+			if (size[small] <= EPS) mine[big].push(...rows);
+			else if (size[big] - size[small] <= size[big] * 1e-6) continue;
+			else if (rows.length > 1) {
+				const sorted = [...rows].sort((a, b) => Math.abs(num$4(b.income) ?? 0) - Math.abs(num$4(a.income) ?? 0));
+				mine[big].push(sorted[0]);
+				mine[small].push(...sorted.slice(1));
+			} else {
+				const net = (num$4(rows[0].income) ?? 0) / (size[big] - size[small]);
+				mine[big].push({
+					...rows[0],
+					income: String(net * size[big])
+				});
+				mine[small].push({
+					...rows[0],
+					income: String(-net * size[small])
+				});
+			}
+		}
+		keys.forEach((key, i) => out.set(key, mine[i]));
+	}
+	return out;
+}
+/**
+* Исполнения → закрытые позиции и время начала ещё открытых.
+* positions — что открыто сейчас: по ним точно известно, с какой позиции начался период. Биржа их не отдала (null) — по старинке:
+* исполнение с PnL «с нуля» — хвост прошлой позиции.
+* tails — пары, где закрылась позиция, открытая до начала периода, и когда; unsure — пары, у которых период начался не с нуля.
+*/
+function binanceFillsToTrades(fills, funding = [], positions = null, bnbAt) {
+	const groups = /* @__PURE__ */ new Map();
+	for (const f of fills) {
+		if (qtyOf(f) <= 0 || (num$4(f.price) ?? 0) <= 0) continue;
+		const key = `${f.symbol}|${f.positionSide ?? "BOTH"}`;
+		const group = groups.get(key);
+		if (group) group.push(f);
+		else groups.set(key, [f]);
+	}
+	const trades = [];
+	const openStarts = [];
+	const tails = /* @__PURE__ */ new Map();
+	const unsure = /* @__PURE__ */ new Set();
+	const shares = hedgeFunding(groups, funding, positions);
+	const finish = (o) => {
+		if (o.openQty <= EPS || o.closeQty <= EPS) return;
+		const entry = o.openVal / o.openQty;
+		const exit = o.closeVal / o.closeQty;
+		const sum = (type, till, list = funding) => list.filter((x) => x.symbol === o.symbol && x.incomeType === type && x.time >= o.start && x.time <= till).reduce((s, x) => s + (num$4(x.income) ?? 0), 0);
+		const fund = sum("FUNDING_FEE", o.end, shares.get(o.key) ?? funding);
+		const fee = o.fee - Math.min(0, sum("INSURANCE_CLEAR", o.end + 6e4));
+		trades.push({
+			exchange: "binance",
+			market_type: "linear",
+			symbol: o.symbol,
+			side: o.side,
+			entry_at: new Date(o.start).toISOString(),
+			exit_at: new Date(o.end).toISOString(),
+			entry_price: round(entry, 10),
+			exit_price: round(exit, 10),
+			size_usd: round(o.openVal, 8),
+			leverage: 1,
+			fee: round(fee, 8),
+			funding: round(fund, 8),
+			pnl: round(o.realized - fee + fund, 8),
+			pnl_manual: false,
+			external_id: `bn:${o.key}:${o.firstId}`
+		});
+	};
+	for (const [key, list] of groups) {
+		list.sort((a, b) => a.time - b.time || a.id - b.id);
+		const symbol = list[0].symbol;
+		const oneWay = key.endsWith("|BOTH");
+		const forced = key.endsWith("|LONG") ? 1 : key.endsWith("|SHORT") ? -1 : 0;
+		let before = 0;
+		let settled = false;
+		if (positions) {
+			const tol = Math.max(1e-7, list.reduce((s, f) => s + qtyOf(f), 0) * 1e-10);
+			const now = positions.get(key) ?? 0;
+			const start = now - list.reduce((s, f) => s + signOf(f) * qtyOf(f), 0);
+			if (Math.abs(start) > tol) {
+				unsure.add(symbol);
+				if (clashes(list, start, tol) > clashes(list, 0, tol)) settled = now === 0;
+				else before = start;
+			}
+		}
+		let cur = null;
+		let started = false;
+		const open = (f, sign, qty, share, from) => ({
+			key,
+			symbol,
+			side: sign > 0 ? "long" : "short",
+			firstId: f.id,
+			start: f.time,
+			end: f.time,
+			openQty: qty,
+			openVal: qty * num$4(f.price),
+			closeQty: 0,
+			closeVal: 0,
+			fee: feeUsd(f, bnbAt) * share,
+			realized: 0,
+			pos: sign * qty,
+			from
+		});
+		for (const f of list) {
+			const qty = qtyOf(f);
+			const price = num$4(f.price);
+			const sign = signOf(f);
+			const pnl = num$4(f.realizedPnl) ?? 0;
+			if (before) {
+				const next = before + sign * qty;
+				const gone = Math.abs(next) <= EPS * Math.max(1, Math.abs(before));
+				if (gone || next * before < 0) {
+					before = 0;
+					started = true;
+					tails.set(symbol, f.time);
+					if (!gone && oneWay) cur = open(f, sign, Math.abs(next), Math.abs(next) / qty, f.time);
+				} else before = next;
+				continue;
+			}
+			if (!cur) {
+				if (!positions && !started && pnl !== 0) {
+					tails.set(symbol, f.time);
+					continue;
+				}
+				if (forced && sign !== forced) continue;
+				started = true;
+				cur = open(f, sign, qty, 1, f.time);
+				continue;
+			}
+			cur.end = f.time;
+			const dirSign = cur.side === "long" ? 1 : -1;
+			const fee = feeUsd(f, bnbAt);
+			if (sign === dirSign) {
+				cur.openQty += qty;
+				cur.openVal += qty * price;
+				cur.fee += fee;
+				cur.pos += sign * qty;
+				continue;
+			}
+			const closing = Math.min(qty, Math.abs(cur.pos));
+			const share = closing / qty;
+			cur.closeQty += closing;
+			cur.closeVal += closing * price;
+			cur.fee += fee * share;
+			cur.realized += pnl;
+			cur.pos += sign * closing;
+			if (Math.abs(cur.pos) <= EPS * Math.max(1, cur.openQty)) {
+				finish(cur);
+				const rest = qty - closing;
+				const from = cur.from;
+				cur = rest > EPS * qty && oneWay ? open(f, sign, rest, 1 - share, from) : null;
+			}
+		}
+		if (cur && !settled) openStarts.push(cur.from);
+	}
+	return {
+		trades,
+		openStarts,
+		tails,
+		unsure: [...unsure]
+	};
+}
+const TRADES_WINDOW = 7 * DAY$1;
+const INCOME_WINDOW = 7 * DAY$1;
+/** Движение средств с from по to: окна по 7 дней, по 1000 записей (полная страница — продолжаем с её последнего времени) */
+async function fetchBinanceIncome(call, from, to) {
+	const out = /* @__PURE__ */ new Map();
+	await inBatches(windows(from, to, INCOME_WINDOW), 3, async ([s, e]) => {
+		let start = s;
+		for (let page = 0; page < 20; page++) {
+			const rows = await binanceGet(call, "/fapi/v1/income", {
+				startTime: start,
+				endTime: e,
+				limit: 1e3
+			});
+			const list = Array.isArray(rows) ? rows : [];
+			for (const r of list) out.set(`${r.incomeType}:${r.tranId ?? ""}:${r.symbol ?? ""}:${r.time}:${r.income}`, r);
+			if (list.length < 1e3) break;
+			const last = Math.max(...list.map((r) => r.time));
+			if (last <= start) break;
+			start = last;
+		}
+	});
+	return [...out.values()];
+}
+/** Исполнения пары за эти окна (не длиннее 7 дней); полная страница — дальше по fromId */
+async function fetchBinanceFills(call, symbol, spans) {
+	const out = /* @__PURE__ */ new Map();
+	for (const [s, e] of spans) {
+		let list = await binanceGet(call, "/fapi/v1/userTrades", {
+			symbol,
+			startTime: s,
+			endTime: e,
+			limit: 1e3
+		});
+		for (let page = 0; page < 20 && Array.isArray(list); page++) {
+			for (const f of list) if (f.time <= e) out.set(f.id, f);
+			if (list.length < 1e3 || list.some((f) => f.time > e)) break;
+			list = await binanceGet(call, "/fapi/v1/userTrades", {
+				symbol,
+				fromId: Math.max(...list.map((f) => f.id)) + 1,
+				limit: 1e3
+			});
+		}
+	}
+	return [...out.values()];
+}
+/** Опционы Binance → вид исполнений Bybit, дальше общий разбор (позиции от нуля до нуля, экспирация по цене монеты) */
+const optionExec = (f) => ({
+	symbol: f.symbol,
+	side: f.side === "BUY" ? "Buy" : f.side === "SELL" ? "Sell" : "",
+	execPrice: f.price,
+	execQty: String(Math.abs(num$4(f.quantity) ?? 0)),
+	execFee: f.fee ?? "0",
+	execType: "Trade",
+	execTime: String(f.time),
+	execId: String(f.tradeId),
+	closing: (num$4(f.realizedProfit) ?? 0) !== 0
+});
+const optionDelivery = (x) => {
+	const q = Math.abs(num$4(x.quantity) ?? 0);
+	const held = q && x.positionSide ? x.positionSide === "SHORT" ? -q : q : void 0;
+	return {
+		symbol: x.symbol,
+		deliveryTime: x.createDate,
+		deliveryPrice: x.markPrice,
+		fee: x.fee,
+		position: x.quantity,
+		held
+	};
+};
+/** Сколько дней назад смотрим опционы при каждой синхронизации: открытая позиция могла начаться до курсора */
+const BINANCE_OPTION_LOOKBACK_DAYS = 30;
+/**
+* Опционы с from по to: исполнения окнами по 7 дней (по 1000; полная страница — дальше с её последнего времени), экспирации — за то же время.
+* Нет опционного счёта / права — пусто: опционы не должны ронять фьючерсы.
+*/
+async function fetchBinanceOptions(call, from, to, now = to) {
+	try {
+		return await collectOptions({
+			exchange: "binance",
+			floor: to - binanceModule.historyDays * DAY$1,
+			positions: async () => {
+				const rows = await binanceGet(call, "/eapi/v1/position", {});
+				return new Map(rows.filter((p) => num$4(p.quantity)).map((p) => [p.symbol.toUpperCase(), Math.abs(num$4(p.quantity)) * (p.side === "SHORT" ? -1 : 1)]));
+			},
+			fills: async (a, b, symbol) => {
+				const out = [];
+				await inBatches(windows(a, b, TRADES_WINDOW), 3, async ([s, e]) => {
+					let start = s;
+					for (let page = 0; page < 20; page++) {
+						const rows = await binanceGet(call, "/eapi/v1/userTrades", {
+							...symbol ? { symbol } : {},
+							startTime: start,
+							endTime: e,
+							limit: 1e3
+						});
+						const list = Array.isArray(rows) ? rows : [];
+						out.push(...list);
+						if (list.length < 1e3) break;
+						const last = Math.max(...list.map((f) => f.time));
+						if (last <= start) break;
+						start = last;
+					}
+				});
+				return out.map(optionExec);
+			},
+			deliveries: async (a, b) => {
+				const out = [];
+				for (const [s, e] of windows(a, b, TRADES_WINDOW)) {
+					const rows = await binanceGet(call, "/eapi/v1/exerciseRecord", {
+						startTime: s,
+						endTime: e,
+						limit: 1e3
+					});
+					if (Array.isArray(rows)) out.push(...rows);
+				}
+				return out.map(optionDelivery);
+			}
+		}, from, to, now);
+	} catch {
+		return {
+			trades: [],
+			openStarts: []
+		};
+	}
+}
+/** Позиции прямо сейчас (null — биржа не ответила: начало периода определим по PnL исполнений) */
+async function openPositions(call) {
+	try {
+		const rows = await binanceGet(call, "/fapi/v3/positionRisk", {});
+		if (!Array.isArray(rows)) return null;
+		return new Map(rows.filter((r) => r.symbol && num$4(r.positionAmt)).map((r) => [`${r.symbol}|${r.positionSide ?? "BOTH"}`, num$4(r.positionAmt)]));
+	} catch {
+		return null;
+	}
+}
+/**
+* Binance считает не запросы, а их вес: 2400 в минуту на адрес, за превышение — отказ. Движение средств — 30, исполнения и позиции — 5.
+* Держимся ниже: первая загрузка с десятками пар подождёт несколько секунд, а не упадёт на середине (и так каждый раз).
+*/
+const WEIGHT_PER_MINUTE = 1800;
+const weightOf = (path) => path === "/fapi/v1/income" ? 30 : 5;
+async function fetchBinanceTrades(raw, from, to, fetchFn) {
+	const call = weighted(raw, WEIGHT_PER_MINUTE, weightOf);
+	const positions = await openPositions(call);
+	const income = await fetchBinanceIncome(call, from, to);
+	const active = /* @__PURE__ */ new Map();
+	for (const r of income) {
+		if (!r.symbol || ![
+			"COMMISSION",
+			"REALIZED_PNL",
+			"FUNDING_FEE"
+		].includes(r.incomeType)) continue;
+		const times = active.get(r.symbol) ?? [];
+		if (r.incomeType !== "FUNDING_FEE") times.push(r.time);
+		active.set(r.symbol, times);
+	}
+	for (const key of positions?.keys() ?? []) {
+		const symbol = key.split("|")[0];
+		if (!active.has(symbol)) active.set(symbol, []);
+	}
+	const all = windows(from, to, TRADES_WINDOW);
+	const fills = [];
+	const load = (symbols, spans) => inBatches(symbols, 3, async (symbol) => {
+		fills.push(...await fetchBinanceFills(call, symbol, spans(symbol)));
+	});
+	const busy = ([s, e], symbol) => active.get(symbol).some((t) => t >= s && t <= e);
+	const seen = (w, symbol) => !positions || busy(w, symbol);
+	await load([...active.keys()].sort(), (symbol) => all.filter((w) => seen(w, symbol)));
+	const late = /* @__PURE__ */ new Set();
+	const doubtful = positions ? /* @__PURE__ */ new Set([...binanceFillsToTrades(fills, [], positions).unsure, ...[...positions.keys()].map((k) => k.split("|")[0]).filter((s) => !active.get(s).length)]) : /* @__PURE__ */ new Set();
+	if (doubtful.size) {
+		await load([...doubtful], (symbol) => all.filter((w) => !seen(w, symbol)));
+		await inBatches([...doubtful], 3, async (symbol) => {
+			const rows = await binanceGet(call, "/fapi/v1/userTrades", {
+				symbol,
+				startTime: to + 1,
+				limit: 1e3
+			});
+			if (Array.isArray(rows) && rows.length) late.add(symbol);
+		});
+	}
+	const known = () => fills.filter((f) => !late.has(f.symbol));
+	const floor = to - binanceModule.historyDays * DAY$1;
+	const cut = () => [...binanceFillsToTrades(known(), [], positions).tails].filter(([, at]) => at >= from).map(([symbol]) => symbol);
+	let start = from;
+	for (let pairs = cut(); pairs.length && start > floor; pairs = cut()) {
+		const s = positions ? Math.max(floor, start - TRADES_WINDOW) : floor;
+		const spans = windows(s, start - 1, TRADES_WINDOW);
+		await load(pairs, () => spans);
+		start = s;
+	}
+	const older = start < from ? await fetchBinanceIncome(call, start, from - 1) : [];
+	const { trades, openStarts } = binanceFillsToTrades(known(), [...older, ...income], positions, await bnbPrices(fills, fetchFn));
+	const lastFill = fills.length ? Math.max(...fills.map((f) => f.time)) + 1 : to;
+	const cursor = Math.min(lastFill, to, ...openStarts, ...late.size ? [from] : []);
+	const opt = await fetchBinanceOptions(call, Math.max(0, to - binanceModule.historyDays * DAY$1, Math.min(from, to - 30 * DAY$1)), to, to);
+	return {
+		trades: [...trades.filter((t) => Date.parse(t.exit_at) >= from), ...opt.trades],
+		cursor: Math.min(cursor, ...opt.openStarts)
+	};
+}
+const binanceModule = {
+	historyDays: 90,
+	overlapMs: 0,
+	check: checkBinanceKey,
+	fetch: fetchBinanceTrades
+};
+
+// src/lib/sync/run.ts
+/** Биржи с ключом API, кроме Bybit (у него свой путь — с датой окончания ключа) */
+const CEX_MODULES = {
+	bingx: bingxModule,
+	okx: okxModule,
+	bitget: bitgetModule,
+	binance: binanceModule
+};
+/** Закрытым не раньше скольких дней назад сделкам Bybit дописывать время входа */
+const ENTRY_FIX_DAYS = 365;
+/** Lighter: сколько подряд грузим длинную историю за одну синхронизацию (у серверной функции время ограничено) */
+const HISTORY_BUDGET_MS = 6e4;
+/** Ошибка подключения / синхронизации — код для текста в i18n (connections.errors) */
+var SyncError = class extends Error {
+	code;
+	detail;
+	constructor(code, detail = "") {
+		super(code);
+		this.code = code;
+		this.detail = detail;
+	}
+};
+/** Ошибки Bybit, понятные человеку */
+function bybitErrorCode(e) {
+	if ([
+		10003,
+		10004,
+		33004
+	].includes(e.code)) return "KEY_INVALID";
+	if (e.code === 10005) return "KEY_NO_PERMISSION";
+	if (e.code === 10010) return "KEY_IP";
+	if (e.code === 10006 || e.code === 10018) return "RATE_LIMIT";
+	return "EXCHANGE";
+}
+function toSyncError(e) {
+	if (e instanceof SyncError) return e;
+	if (e instanceof BybitError) return new SyncError(bybitErrorCode(e), `${e.code}: ${e.message}`);
+	if (e instanceof ExchangeError) return new SyncError(e.kind, e.detail);
+	const msg = e && typeof e === "object" && "message" in e ? String(e.message) : String(e);
+	if (msg.includes("FREE_LIMIT_REACHED")) return new SyncError("FREE_LIMIT");
+	if (/HL_HTTP|PM_HTTP|fetch|network/i.test(msg)) return new SyncError("EXCHANGE_DOWN", msg);
+	return new SyncError("UNKNOWN", msg);
+}
+/** 0x1234…abcd / ключ: первые и последние символы */
+const shortKey = (key) => key.length > 12 ? `${key.slice(0, 6)}…${key.slice(-4)}` : key;
+/** Bybit: уже записанные сделки без времени входа — ищем вход раз в сутки (не нашли — не гоняем биржу при каждом обновлении). Сбой не страшен */
+async function fixOldEntries(conn, deps, now) {
+	const day = (ms) => Math.floor(ms / DAY);
+	if (!deps.sameTimeTrades || !deps.fixEntryTimes || !conn.last_sync_at || day(Date.parse(conn.last_sync_at)) === day(now)) return;
+	try {
+		const old = await deps.sameTimeTrades(conn.exchange, (/* @__PURE__ */ new Date(now - 365 * DAY)).toISOString());
+		const starts = await findBybitEntryTimes(deps.cexCall, old, now);
+		const fixes = old.flatMap((x) => starts.has(x.external_id) ? [{
+			external_id: x.external_id,
+			entry_at: new Date(starts.get(x.external_id)).toISOString(),
+			was: x.exit_at
+		}] : []);
+		if (fixes.length) await deps.fixEntryTimes(conn.exchange, fixes);
+	} catch {}
+}
+/** Записать новые из этих сделок: дубли, двойники и лимит тарифа — как при импорте файла */
+async function save(conn, deps, found, now) {
+	const byId = new Map(found.map((t) => [t.external_id, t]));
+	const trades = [...byId.values()];
+	const existing = await deps.existingIds(conn.exchange, trades.map((t) => t.external_id));
+	if (deps.deletedIds) {
+		for (const [id, at] of await deps.deletedIds(conn.exchange, trades.map((t) => t.external_id))) if (Date.parse(byId.get(id)?.exit_at ?? "") <= Date.parse(at)) existing.add(id);
+	}
+	if (deps.twins) for (const id of await deps.twins(conn.exchange, trades.filter((t) => !existing.has(t.external_id)))) existing.add(id);
+	const rows = trades.map((trade, i) => ({
+		line: i + 2,
+		trade,
+		error: null,
+		warnings: []
+	}));
+	const plan = planImport(rows, existing, await deps.remaining());
+	if (conn.exchange === "bybit" && conn.cursor_at) {
+		const long = plan.toInsert.filter((t) => t.entry_at === t.exit_at);
+		const starts = await findBybitEntryTimes(deps.cexCall, long, now);
+		for (const t of long) if (starts.has(t.external_id)) t.entry_at = new Date(starts.get(t.external_id)).toISOString();
+	}
+	let inserted = 0;
+	if (plan.toInsert.length) {
+		const res = await deps.insert({
+			exchange: conn.exchange,
+			filename: `API · ${conn.label ?? shortKey(conn.api_key)}`,
+			trades: plan.toInsert
+		});
+		inserted = res.inserted;
+		if (res.error) throw res.error;
+	}
+	return {
+		found: trades.length,
+		inserted,
+		overLimit: plan.counts.overLimit
+	};
+}
+/** Polymarket: исходы, которые открыли и закрыли ещё раз (pmReentries). Смотрим закрытые после прошлой синхронизации, при новом подключении — все */
+async function findReentries(conn, deps, trades) {
+	if (!deps.storedTrades || !deps.updateTrades) return {
+		trades,
+		changes: []
+	};
+	const since = conn.cursor_at ? Date.parse(conn.cursor_at) - 2 * DAY : 0;
+	const ids = trades.filter((t) => Date.parse(t.exit_at) >= since).map((t) => t.external_id);
+	return ids.length ? pmReentries(trades, await deps.storedTrades(conn.exchange, ids)) : {
+		trades,
+		changes: []
+	};
+}
+/**
+* Binance: сделки, записанные до 23.12.2026, — комиссия, списанная в BNB, считалась нулём, и PnL был завышен.
+* Перечитали историю заново (курсора нет — его один раз сбрасывает миграция 0047) — дописываем недостающую комиссию.
+* Только если сделка та же самая и отличается ровно комиссией: правку руками не трогаем.
+*/
+async function findFeeFixes(conn, deps, trades) {
+	if (conn.exchange !== "binance" || conn.cursor_at || !deps.storedTrades || !deps.updateTrades || !trades.length) return [];
+	const byId = new Map(trades.map((t) => [t.external_id, t]));
+	const near = (a, b, tol) => a !== null && Math.abs(Number(a) - b) <= tol;
+	return (await deps.storedTrades(conn.exchange, [...byId.keys()])).flatMap((s) => {
+		const t = byId.get(s.external_id);
+		if (!t || !s.exit_at || s.pnl_manual || s.pnl === null || s.fee === void 0) return [];
+		const missing = t.fee - Number(s.fee);
+		if (!(Date.parse(s.exit_at) === Date.parse(t.exit_at) && near(s.entry_price, t.entry_price, t.entry_price * 1e-8) && near(s.exit_price, t.exit_price, t.exit_price * 1e-8) && near(s.size_usd, t.size_usd, .01)) || missing < 1e-6 || !near(s.pnl, t.pnl + missing, 1e-6)) return [];
+		const r = rMultiple(t.pnl, riskUsd({
+			entryPrice: t.entry_price,
+			sizeUsd: t.size_usd,
+			stopLoss: s.stop_loss === null ? null : Number(s.stop_loss)
+		}));
+		return [{
+			external_id: t.external_id,
+			was: s.exit_at,
+			set: {
+				fee: t.fee,
+				pnl: t.pnl,
+				r_multiple: r === null ? null : round(r, 4)
+			}
+		}];
+	});
+}
+/**
+* Lighter: длинная история — отрезками от старых сделок к новым. Каждый отрезок сразу записан и двигает курсор,
+* поэтому закрытый сайт или отказ биржи посередине ничего не теряют. Не успели за HISTORY_BUDGET_MS — until: до какого времени загружено.
+*/
+async function syncLighter(conn, deps, now, noted) {
+	const started = Date.now();
+	const total = {
+		found: 0,
+		inserted: 0,
+		overLimit: 0
+	};
+	const skipped = /* @__PURE__ */ new Set();
+	let cursor = conn.cursor_at ? Date.parse(conn.cursor_at) : null;
+	let hint;
+	for (;;) {
+		const part = await fetchLighterTrades(deps.cexCall, conn.api_key, cursor === null ? 0 : cursor - 6e4, now, hint);
+		const res = await save(conn, deps, part.trades, now);
+		total.found += res.found;
+		total.inserted += res.inserted;
+		total.overLimit += res.overLimit;
+		for (const s of part.skipped) {
+			skipped.add(s);
+			noted.add(s);
+		}
+		const full = res.overLimit > 0;
+		await deps.touch(full ? null : new Date(part.cursor).toISOString(), partialNote(noted));
+		if (skipped.size) total.skipped = [...skipped];
+		if (full || part.done) return total;
+		cursor = part.cursor;
+		hint = part.next;
+		if (Date.now() - started >= (deps.budgetMs ?? 6e4)) return {
+			...total,
+			until: cursor
+		};
+	}
+}
+const PARTIAL = "PARTIAL | ";
+const partialNote = (pairs) => pairs.size ? `${PARTIAL}${[...pairs].join(", ")}`.slice(0, 500) : null;
+/** Скачать новые сделки подключения и записать их (дубли и лимит — как при импорте файла) */
+async function runSync(conn, deps) {
+	const now = (deps.now ?? Date.now)();
+	const noted = new Set(conn.last_error?.startsWith(PARTIAL) ? conn.last_error.slice(10).split(", ") : []);
+	try {
+		if (conn.exchange === "lighter") return await syncLighter(conn, deps, now, noted);
+		let trades;
+		let nextCursor;
+		let stopped;
+		let changes = [];
+		if (conn.exchange === "bybit") {
+			const call = deps.cexCall;
+			const info = await checkBybitKey(call);
+			if (!info.readOnly) throw new SyncError("KEY_NOT_READONLY");
+			await deps.setKeyExpiry?.(info.expiresAt);
+			if (info.uid) await deps.setAccountUid?.(info.uid).catch(() => void 0);
+			const cursorFrom = conn.cursor_at ? Date.parse(conn.cursor_at) - 2 * DAY : now - 730 * DAY;
+			const from = Math.max(now - 730 * DAY, cursorFrom);
+			trades = await fetchBybitTrades(call, from, now);
+			nextCursor = now;
+			try {
+				await fillBybitEntryTimes(call, trades, from, now, Boolean(conn.cursor_at));
+			} catch {}
+			try {
+				const optFrom = Math.max(now - 730 * DAY, Math.min(from, now - 30 * DAY));
+				const opt = await fetchBybitOptions(call, optFrom, now, now);
+				trades = [...trades, ...opt.trades];
+				if (opt.openStarts.length) nextCursor = Math.min(now, ...opt.openStarts);
+			} catch {}
+		} else if (CEX_MODULES[conn.exchange]) {
+			const m = CEX_MODULES[conn.exchange];
+			const info = await m.check(deps.cexCall);
+			if (!info.readOnly) throw new SyncError("KEY_NOT_READONLY");
+			if (info.expiresAt !== void 0) await deps.setKeyExpiry?.(info.expiresAt);
+			if (info.uid) await deps.setAccountUid?.(info.uid).catch(() => void 0);
+			const from = conn.cursor_at ? Date.parse(conn.cursor_at) - m.overlapMs : now - m.historyDays * DAY;
+			const res = await m.fetch(deps.cexCall, Math.max(from, now - m.historyDays * DAY), now, deps.fetchFn);
+			trades = res.trades;
+			nextCursor = res.cursor;
+			stopped = res.error;
+			changes = await findFeeFixes(conn, deps, trades);
+		} else if (conn.exchange === "hyperliquid") {
+			const from = conn.cursor_at ? Date.parse(conn.cursor_at) : 0;
+			const res = hlFillsToTrades(await fetchHlFills(conn.api_key, from, deps.fetchFn));
+			trades = res.trades;
+			const known = await deps.existingIds(conn.exchange, trades.map((t) => t.external_id));
+			await addHlFunding(conn.api_key, trades.filter((t) => !known.has(t.external_id)), deps.fetchFn);
+			nextCursor = res.cursor;
+		} else if (conn.exchange === "evm" || conn.exchange === "solana") {
+			trades = [];
+			nextCursor = now;
+		} else if (conn.exchange === "polymarket") {
+			trades = (await fetchPmClosed(deps.polymarketGet ?? pmDirectGet(deps.fetchFn), conn.api_key)).flatMap((p) => {
+				const t = pmPositionToTrade(p);
+				return t ? [t] : [];
+			});
+			({trades, changes} = await findReentries(conn, deps, pmDistinct(trades)));
+			nextCursor = now;
+		} else throw new SyncError("UNSUPPORTED");
+		const res = await save(conn, deps, trades, now);
+		if (conn.exchange === "bybit") await fixOldEntries(conn, deps, now);
+		if (changes.length) await deps.updateTrades?.(conn.exchange, changes);
+		if (stopped) throw stopped;
+		await deps.touch(res.overLimit > 0 || nextCursor === null ? null : new Date(nextCursor).toISOString(), null);
+		return changes.length ? {
+			...res,
+			updated: changes.length
+		} : res;
+	} catch (e) {
+		const err = toSyncError(e);
+		const note = err.code === "RATE_LIMIT" || err.code === "EXCHANGE_DOWN" ? partialNote(noted) : null;
+		await deps.touch(null, note ?? `${err.code}${err.detail ? ` | ${err.detail}` : ""}`.slice(0, 500));
+		throw err;
+	}
+}
+
+// supabase/functions/exchange-proxy/sign.ts
+const CEX_IDS = [
+	"bybit",
+	"bingx",
+	"okx",
+	"bitget",
+	"binance"
+];
+const isCex = (exchange) => CEX_IDS.includes(exchange);
+/** Адреса, к которым пускаем: история сделок и права ключа. Ни торговли, ни вывода, ни переводов */
+const READ_PATHS = {
+	bybit: /* @__PURE__ */ new Set([
+		"/v5/position/closed-pnl",
+		"/v5/user/query-api",
+		"/v5/execution/list",
+		"/v5/account/wallet-balance",
+		"/v5/asset/transfer/query-account-coins-balance",
+		"/v5/earn/position",
+		"/v5/asset/exchange/query-convert-history",
+		"/v5/asset/exchange/order-record",
+		"/v5/asset/delivery-record",
+		"/v5/position/list"
+	]),
+	bingx: /* @__PURE__ */ new Set([
+		"/openApi/swap/v1/trade/positionHistory",
+		"/openApi/swap/v2/trade/positionHistory",
+		"/openApi/swap/v2/user/income",
+		"/openApi/v1/account/apiPermissions",
+		"/openApi/spot/v1/account/balance",
+		"/openApi/swap/v2/user/balance",
+		"/openApi/spot/v1/trade/myTrades"
+	]),
+	okx: /* @__PURE__ */ new Set([
+		"/api/v5/account/positions-history",
+		"/api/v5/account/config",
+		"/api/v5/public/instruments",
+		"/api/v5/account/balance",
+		"/api/v5/asset/balances",
+		"/api/v5/finance/savings/balance",
+		"/api/v5/trade/fills-history"
+	]),
+	bitget: /* @__PURE__ */ new Set([
+		"/api/v2/mix/position/history-position",
+		"/api/v3/position/history-position",
+		"/api/v3/account/settings",
+		"/api/v3/account/info",
+		"/api/v2/spot/account/info",
+		"/api/v3/account/assets",
+		"/api/v2/spot/account/assets",
+		"/api/v2/mix/account/accounts",
+		"/api/v3/trade/fills",
+		"/api/v2/spot/trade/fills"
+	]),
+	binance: /* @__PURE__ */ new Set([
+		"/fapi/v1/income",
+		"/fapi/v1/userTrades",
+		"/sapi/v1/account/apiRestrictions",
+		"/fapi/v3/positionRisk",
+		"/api/v3/account",
+		"/sapi/v1/asset/get-funding-asset",
+		"/fapi/v2/balance",
+		"/sapi/v1/simple-earn/flexible/position",
+		"/sapi/v1/simple-earn/locked/position",
+		"/api/v3/myTrades",
+		"/eapi/v1/userTrades",
+		"/eapi/v1/exerciseRecord",
+		"/eapi/v1/position"
+	])
+};
+/**
+* Единственное исключение из «только GET»: баланс фандинга Binance отдаётся только на POST (это чтение, USER_DATA).
+* Подпись и параметры — в адресе, тело пустое, как у GET.
+*/
+const POST_PATHS = /* @__PURE__ */ new Set(["/sapi/v1/asset/get-funding-asset"]);
+/** Какие параметры можно передать бирже (всё остальное отбрасываем) */
+const PARAMS = {
+	bybit: /* @__PURE__ */ new Set([
+		"category",
+		"symbol",
+		"startTime",
+		"endTime",
+		"limit",
+		"cursor",
+		"accountType",
+		"coin",
+		"index"
+	]),
+	bingx: /* @__PURE__ */ new Set([
+		"symbol",
+		"currency",
+		"incomeType",
+		"startTime",
+		"endTime",
+		"startTs",
+		"endTs",
+		"limit",
+		"pageIndex",
+		"pageSize"
+	]),
+	okx: /* @__PURE__ */ new Set([
+		"instType",
+		"instId",
+		"after",
+		"before",
+		"limit"
+	]),
+	bitget: /* @__PURE__ */ new Set([
+		"productType",
+		"category",
+		"symbol",
+		"startTime",
+		"endTime",
+		"limit",
+		"idLessThan",
+		"cursor"
+	]),
+	binance: /* @__PURE__ */ new Set([
+		"symbol",
+		"incomeType",
+		"startTime",
+		"endTime",
+		"limit",
+		"fromId",
+		"omitZeroBalances",
+		"size",
+		"current"
+	])
+};
+/** Значения параметров (кроме курсора Bybit) — только безопасные символы: подпись совпадает с адресом без кодирования */
+const SAFE_VALUE = /^[A-Za-z0-9_.-]{1,64}$/;
+/** Где биржа: у Binance фьючерсы и права ключа — на разных адресах; OKX — три региона (общий, Европа, США) */
+function hostsFor(exchange, path) {
+	switch (exchange) {
+		case "bybit": return ["https://api.bybit.com"];
+		case "bingx": return ["https://open-api.bingx.com"];
+		case "okx": return [
+			"https://www.okx.com",
+			"https://eea.okx.com",
+			"https://us.okx.com"
+		];
+		case "bitget": return ["https://api.bitget.com"];
+		case "binance":
+			if (path.startsWith("/eapi/")) return ["https://eapi.binance.com"];
+			return [path.startsWith("/sapi/") || path.startsWith("/api/") ? "https://api.binance.com" : "https://fapi.binance.com"];
+	}
+}
+/** Параметры → строка запроса Bybit (в том же порядке, в котором её подписываем) */
+function buildQuery(params) {
+	return Object.entries(params).filter(([k, v]) => PARAMS.bybit.has(k) && (typeof v === "string" || typeof v === "number") && String(v) !== "").map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join("&");
+}
+/** Разрешённые параметры биржи → пары [ключ, значение] (по алфавиту, если бирже нужен порядок) */
+function pickParams(exchange, params, sorted = false) {
+	const out = Object.entries(params ?? {}).filter(([k, v]) => PARAMS[exchange].has(k) && (typeof v === "string" || typeof v === "number") && SAFE_VALUE.test(String(v))).map(([k, v]) => [k, String(v)]);
+	return sorted ? out.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0) : out;
+}
+const joinParams = (pairs) => pairs.map(([k, v]) => `${k}=${v}`).join("&");
+async function hmac(secret, payload) {
+	const enc = new TextEncoder();
+	const key = await crypto.subtle.importKey("raw", enc.encode(secret), {
+		name: "HMAC",
+		hash: "SHA-256"
+	}, false, ["sign"]);
+	return new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(payload)));
+}
+const hmacHex = async (secret, payload) => Array.from(await hmac(secret, payload), (b) => b.toString(16).padStart(2, "0")).join("");
+const hmacBase64 = async (secret, payload) => btoa(String.fromCharCode(...await hmac(secret, payload)));
+/** Подпись Bybit: HMAC-SHA256(секрет, timestamp + apiKey + recvWindow + queryString) в hex */
+const bybitSignature = hmacHex;
+/** Адреса Bybit, к которым функция пускает (оставлено для совместимости) */
+const BYBIT_READ_PATHS = READ_PATHS.bybit;
+/**
+* Секрет из Vault → секрет и кодовая фраза.
+* Ключи с кодовой фразой (OKX, Bitget) хранятся одной строкой JSON {"s": секрет, "p": фраза} (0018), остальные — как есть.
+*/
+function parseSecret(stored) {
+	if (stored.startsWith("{")) try {
+		const o = JSON.parse(stored);
+		if (typeof o.s === "string") return {
+			secret: o.s,
+			passphrase: typeof o.p === "string" ? o.p : null
+		};
+	} catch {}
+	return {
+		secret: stored,
+		passphrase: null
+	};
+}
+const RECV_WINDOW = "10000";
+/** Подписанный GET-запрос к бирже: адрес и заголовки. host — один из hostsFor() */
+async function signRequest(exchange, cred, path, params, host = hostsFor(exchange, path)[0], now = Date.now()) {
+	if (!READ_PATHS[exchange].has(path)) throw new Error("NOT_ALLOWED");
+	const ts = String(now);
+	switch (exchange) {
+		case "bybit": {
+			const query = buildQuery(params);
+			const sign = await hmacHex(cred.secret, ts + cred.apiKey + RECV_WINDOW + query);
+			return {
+				url: `${host}${path}${query ? `?${query}` : ""}`,
+				headers: {
+					"X-BAPI-API-KEY": cred.apiKey,
+					"X-BAPI-TIMESTAMP": ts,
+					"X-BAPI-RECV-WINDOW": RECV_WINDOW,
+					"X-BAPI-SIGN": sign
+				}
+			};
+		}
+		case "bingx": {
+			const query = joinParams([...pickParams("bingx", params, true), ["timestamp", ts]]);
+			return {
+				url: `${host}${path}?${query}&signature=${await hmacHex(cred.secret, query)}`,
+				headers: { "X-BX-APIKEY": cred.apiKey }
+			};
+		}
+		case "binance": {
+			const query = joinParams([
+				...pickParams("binance", params),
+				["recvWindow", RECV_WINDOW],
+				["timestamp", ts]
+			]);
+			return {
+				url: `${host}${path}?${query}&signature=${await hmacHex(cred.secret, query)}`,
+				headers: { "X-MBX-APIKEY": cred.apiKey }
+			};
+		}
+		case "okx": {
+			const query = joinParams(pickParams("okx", params));
+			const requestPath = `${path}${query ? `?${query}` : ""}`;
+			const iso = new Date(now).toISOString();
+			const sign = await hmacBase64(cred.secret, iso + "GET" + requestPath);
+			return {
+				url: `${host}${requestPath}`,
+				headers: {
+					"OK-ACCESS-KEY": cred.apiKey,
+					"OK-ACCESS-SIGN": sign,
+					"OK-ACCESS-TIMESTAMP": iso,
+					"OK-ACCESS-PASSPHRASE": cred.passphrase ?? ""
+				}
+			};
+		}
+		case "bitget": {
+			const query = joinParams(pickParams("bitget", params, true));
+			const requestPath = `${path}${query ? `?${query}` : ""}`;
+			const sign = await hmacBase64(cred.secret, ts + "GET" + requestPath);
+			return {
+				url: `${host}${requestPath}`,
+				headers: {
+					"ACCESS-KEY": cred.apiKey,
+					"ACCESS-SIGN": sign,
+					"ACCESS-TIMESTAMP": ts,
+					"ACCESS-PASSPHRASE": cred.passphrase ?? "",
+					locale: "en-US",
+					"Content-Type": "application/json"
+				}
+			};
+		}
+	}
+}
+/** OKX: «такого ключа нет» — ключ создан в другом регионе (my.okx.com → eea.okx.com, app.okx.com → us.okx.com) */
+const okxWrongRegion = (r) => r.json?.code === "50119";
+/** На каком адресе OKX нашёлся ключ (на время жизни функции — чтобы не перебирать регионы на каждой странице) */
+const okxHost = /* @__PURE__ */ new Map();
+/**
+* Запрос к бирже с подписью. Для OKX — сам находит регион ключа.
+* Ошибки сети пробрасываются; ответ с ошибкой биржи (4xx с JSON) возвращается как есть — его разбирает модуль биржи.
+*/
+async function callExchange(exchange, cred, path, params, fetchFn = fetch) {
+	const all = hostsFor(exchange, path);
+	const known = exchange === "okx" ? okxHost.get(cred.apiKey) : void 0;
+	const hosts = known ? [known, ...all.filter((h) => h !== known)] : all;
+	let reply = null;
+	for (const host of hosts) {
+		const { url, headers } = await signRequest(exchange, cred, path, params, host);
+		const res = await fetchFn(url, {
+			method: POST_PATHS.has(path) ? "POST" : "GET",
+			headers
+		});
+		const text = await res.text();
+		let json = null;
+		try {
+			json = JSON.parse(text);
+		} catch {}
+		reply = {
+			status: res.status,
+			json,
+			text
+		};
+		if (exchange !== "okx" || !okxWrongRegion(reply)) {
+			if (exchange === "okx") okxHost.set(cred.apiKey, host);
+			return reply;
+		}
+	}
+	return reply;
 }
 
 // src/lib/import/twins.ts
@@ -4967,4 +5527,4 @@ function twinRange(trades) {
 	};
 }
 
-export { READ_PATHS, SyncError, buildQuery, bybitSignature, callExchange, fetchBalances, fetchSpotFills, findTwins, isCex, parseSecret, runSync, toSyncError, twinRange };
+export { HISTORY_BY_PAIR, READ_PATHS, SyncError, buildQuery, bybitSignature, callExchange, fetchBalances, fetchSpotFills, findTwins, isCex, parseSecret, runSync, toSyncError, twinRange };

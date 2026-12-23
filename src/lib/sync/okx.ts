@@ -4,6 +4,8 @@
  * Размер — в контрактах: стоимость контракта (ctVal) берём из списка инструментов (/api/v5/public/instruments).
  * Бессрочные (SWAP) и срочные (FUTURES, BTC-USDT-261225) контракты. У истёкшего срочного контракта в списке инструментов уже нет —
  * стоимость контракта берём у бессрочного той же пары (BTC-USDT-SWAP: у OKX они одинаковые).
+ * Контракт сняли с торгов — в списках его нет вовсе: тогда количество считаем по PnL и ценам (23.12.2026, раньше такая сделка терялась).
+ * X-Perps (Европа, BTC-USD_UM_XPERP-310404) биржа числит срочными, но это обычный бессрочный за доллары — BTCUSD без даты.
  * Опционы OKX — расчёт в монете (BTC-USD), без цены монеты в долларах их не перевести — пока не берём.
  * Регион ключа (общий, Европа, США) подбирает подпись (callExchange).
  */
@@ -20,7 +22,12 @@ export type OkxPosition = {
   openAvgPx: string
   closeAvgPx: string
   closeTotalPos: string // в контрактах
-  realizedPnl: string // = pnl + fee + fundingFee + liqPenalty
+  realizedPnl: string // = pnl + fee + fundingFee + liqPenalty + settledPnl
+  /** валовый PnL закрытия */
+  pnl?: string
+  /** срочные на общей марже: openAvgPx после ежедневного расчёта — уже не цена входа; настоящая — здесь, рассчитанное — в settledPnl */
+  nonSettleAvgPx?: string
+  settledPnl?: string
   fee: string // отрицательная — заплачено
   fundingFee: string
   liqPenalty?: string
@@ -33,16 +40,19 @@ export type OkxInstrument = { instId: string; ctVal: string; ctType: string }
 
 /** Тикер сделки: BTC-USDT-SWAP → BTCUSDT, срочный BTC-USDT-261225 → BTCUSDT-261225 (дата остаётся — иначе не отличить от бессрочного) */
 export function okxSymbol(instId: string): string {
-  const m = /^(.+)-(\d{6})$/.exec(instId.toUpperCase())
-  return m ? `${plainSymbol(m[1])}-${m[2]}` : plainSymbol(instId)
+  const id = instId.toUpperCase().replace(/_UM_XPERP-\d{6}$/, '').replace(/_UM(?=-|$)/, '')
+  const m = /^(.+)-(\d{6})$/.exec(id)
+  return m ? `${plainSymbol(m[1])}-${m[2]}` : plainSymbol(id)
 }
 
-/** Инструмент позиции: свой; срочный истёкший — бессрочный той же пары (BTC-USDT-261225 → BTC-USDT-SWAP) */
+/** Инструмент позиции: свой; срочный истёкший — бессрочный той же пары (BTC-USDT-261225 → BTC-USDT-SWAP) или соседний срок */
 export function okxInstrumentFor(instId: string, instruments: Map<string, OkxInstrument>): OkxInstrument | undefined {
   const own = instruments.get(instId)
   if (own) return own
   const m = /^([A-Z0-9]+-[A-Z0-9_]+)-\d{6}$/.exec(instId)
-  return m ? instruments.get(`${m[1]}-SWAP`) : undefined
+  if (!m) return undefined
+  const family = `${m[1]}-`
+  return instruments.get(`${family}SWAP`) ?? [...instruments.values()].find((i) => i.instId.startsWith(family) && /^\d{6}$/.test(i.instId.slice(family.length)))
 }
 
 type OkxReply<T> = { code: string; msg: string; data?: T[] }
@@ -69,21 +79,27 @@ export async function okxGet<T>(call: CexCall, path: string, params: Record<stri
  */
 const FULL = new Set(['2', '3', '6'])
 
-/** Одна закрытая позиция OKX → сделка (null — неполная запись или неизвестный инструмент) */
+/** Одна закрытая позиция OKX → сделка (null — неполная запись или размер никак не узнать) */
 export function okxPositionToTrade(p: OkxPosition, inst: OkxInstrument | undefined): ImportedTrade | null {
-  if (!inst || !FULL.has(p.type)) return null
-  const entry = num(p.openAvgPx)
+  if (!FULL.has(p.type)) return null
+  const entry = num(p.nonSettleAvgPx) || num(p.openAvgPx)
   const exit = num(p.closeAvgPx)
   const contracts = num(p.closeTotalPos)
-  const ctVal = num(inst.ctVal)
+  const ctVal = num(inst?.ctVal)
   const pnlRaw = num(p.realizedPnl)
   const opened = num(p.cTime)
   const closed = num(p.uTime)
-  if (!entry || !exit || entry <= 0 || exit <= 0 || !contracts || contracts <= 0 || !ctVal || pnlRaw === null || !closed) return null
-  const market: MarketType = inst.ctType === 'inverse' ? 'inverse' : 'linear'
+  if (!entry || !exit || entry <= 0 || exit <= 0 || !contracts || contracts <= 0 || pnlRaw === null || !closed) return null
+  const market: MarketType = (inst ? inst.ctType === 'inverse' : /-USD-(SWAP|\d{6})$/.test(p.instId)) ? 'inverse' : 'linear'
   const side: Side = p.direction === 'short' ? 'short' : 'long'
   // linear: контракт = ctVal монет, PnL в USDT / USDC; inverse: контракт = ctVal долларов, PnL в монете
-  const size = market === 'inverse' ? contracts * ctVal : contracts * ctVal * entry
+  let size = market === 'inverse' ? contracts * (ctVal ?? 0) : contracts * (ctVal ?? 0) * entry
+  if (!ctVal) {
+    // стоимость контракта неизвестна: PnL = размер × движение цены (у инверсных — в монете)
+    const move = (side === 'long' ? 1 : -1) * (market === 'inverse' ? 1 / entry - 1 / exit : exit / entry - 1)
+    size = ((num(p.pnl) ?? 0) + (num(p.settledPnl) ?? 0)) / move
+    if (!(size > 0) || !Number.isFinite(size)) return null
+  }
   const toUsd = (v: number) => (market === 'inverse' ? v * exit : v)
   return {
     exchange: 'okx',

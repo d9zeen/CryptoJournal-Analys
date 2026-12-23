@@ -14,7 +14,7 @@
  */
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { callLighter } from '../_shared/lighter.ts'
-import { READ_PATHS, callExchange, fetchBalances, fetchSpotFills, findTwins, isCex, parseSecret, runSync, twinRange } from './engine.js'
+import { READ_PATHS, callExchange, fetchBalances, fetchSpotFills, HISTORY_BY_PAIR, findTwins, isCex, parseSecret, runSync, twinRange } from './engine.js'
 
 const ID_CHUNK = 150
 const CHUNK = 500
@@ -88,7 +88,13 @@ Deno.serve(async (req) => {
     if (!cred && conn.exchange !== 'hyperliquid') return
     try {
       const { data: st } = await admin.from('spot_sync').select('cursor_at').eq('connection_id', conn.id).maybeSingle()
-      const r = await fetchSpotFills({ exchange: conn.exchange as string, api_key: conn.api_key as string }, cexCall, { cursor: (st?.cursor_at as string | undefined) ?? null, assets })
+      // Binance и BingX: проданные целиком монеты тоже спрашиваем (0046; функции в базе нет — как раньше)
+      const { data: known } = HISTORY_BY_PAIR.has(conn.exchange as string) ? await admin.rpc('spot_assets', { p_connection: conn.id }) : { data: null }
+      const r = await fetchSpotFills({ exchange: conn.exchange as string, api_key: conn.api_key as string }, cexCall, {
+        cursor: (st?.cursor_at as string | undefined) ?? null,
+        assets,
+        known: Array.isArray(known) ? (known as { asset: string; still_open: boolean }[]) : undefined,
+      })
       if (!r) return
       const parts = r.fills.length ? chunks(r.fills, 5000) : [[]]
       for (let i = 0; i < parts.length; i++) {
@@ -169,7 +175,7 @@ Deno.serve(async (req) => {
         sameTimeTrades: async (exchange, sinceIso) => {
           const { data, error } = await admin
             .from('trades')
-            .select('external_id, symbol, market_type, entry_at, exit_at')
+            .select('external_id, symbol, market_type, entry_at, exit_at, entry_price')
             .eq('user_id', userId)
             .eq('exchange', exchange)
             .in('market_type', ['linear', 'inverse'])
@@ -178,7 +184,7 @@ Deno.serve(async (req) => {
             .order('exit_at', { ascending: false })
             .limit(1000)
           if (error) throw error
-          return ((data ?? []) as { external_id: string; symbol: string; market_type: string; entry_at: string; exit_at: string }[]).filter((r) => Date.parse(r.entry_at) === Date.parse(r.exit_at))
+          return ((data ?? []) as { external_id: string; symbol: string; market_type: string; entry_price: number; entry_at: string; exit_at: string }[]).filter((r) => Date.parse(r.entry_at) === Date.parse(r.exit_at))
         },
         // только если вход всё ещё = выход: правку руками не трогаем
         fixEntryTimes: async (exchange, items) => {
@@ -193,7 +199,7 @@ Deno.serve(async (req) => {
           for (const part of chunks(ids, ID_CHUNK)) {
             const { data, error } = await admin
               .from('trades')
-              .select('external_id, entry_price, exit_price, exit_at, size_usd, pnl, pnl_manual, stop_loss')
+              .select('external_id, entry_price, exit_price, exit_at, size_usd, fee, pnl, pnl_manual, stop_loss')
               .eq('user_id', userId)
               .eq('exchange', exchange)
               .in('external_id', part)

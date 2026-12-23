@@ -5,6 +5,7 @@
  * Сделки подтягиваются сами (useAutoSync в AppLayout).
  */
 import { intlLocale } from '@/lib/locale'
+import { LoadError } from '@/components/LoadError'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useTrades } from '@/features/trades/api'
 import { useProfile } from '@/features/settings/api'
@@ -79,7 +80,8 @@ export function connectionError(e: unknown, t: Dict): string {
 export function ConnectionsCard({ onPickFile }: { onPickFile?: (exchange: string) => void } = {}) {
   const t = useT()
   const c = t.connections
-  const { data: conns = [], isLoading } = useConnections()
+  const connsQuery = useConnections()
+  const { data: conns = [], isLoading } = connsQuery
   const { data: usage } = useUsage()
   const { data: isAdmin } = useIsAdmin()
   const plan = usage?.plan
@@ -187,6 +189,9 @@ export function ConnectionsCard({ onPickFile }: { onPickFile?: (exchange: string
 
       {isLoading ? (
         <p className="text-sm text-muted">{t.common.loading}</p>
+      ) : connsQuery.isError && !connsQuery.data ? (
+        // подключения не загрузились — не предлагаем «подключить биржу», будто их нет
+        <LoadError queries={[connsQuery]} />
       ) : conns.length === 0 && guest ? (
         // демо-счёт: подключать биржи гостю нельзя, но мозг из демо-сделок — показываем (владелец 01.12.2026: «на демо нету нашего мозга»)
         <LinkedOrbit mode="demo" conns={conns} pro={pro} onAdd={() => setPanel('picker')} onOpen={setPanel} onRefresh={() => void refreshAll()} refreshing={syncingAll} />

@@ -15,13 +15,14 @@ import { LossLimitBanner } from '@/features/settings/LossLimitBanner'
 import { useThemeEditorOpen } from '@/features/settings/themeEditorStore'
 import { useProfile, useUsage } from '@/features/settings/api'
 import { applyPalette, canUsePalette, isPalette } from '@/lib/palette'
-import { lazy, Suspense, useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
+import { Nothing, lazyPart } from '@/components/lazyPart'
 
 // подключённые биржи подтягивают сделки сами; плашка демо-счёта — только у гостя: оба — отдельными файлами (не в первой загрузке сайта)
-const AutoSync = lazy(() => import('@/features/connections/AutoSync'))
+const AutoSync = lazyPart(() => import('@/features/connections/AutoSync'), Nothing)
 // меню «Своя тема» — только когда его открыли в «Настройки → Оформление»
-const ThemeEditor = lazy(() => import('@/features/settings/ThemeEditor'))
-const DemoBanner = lazy(() => import('@/features/demo/DemoBanner').then((m) => ({ default: m.DemoBanner })))
+const ThemeEditor = lazyPart(() => import('@/features/settings/ThemeEditor'))
+const DemoBanner = lazyPart(() => import('@/features/demo/DemoBanner').then((m) => ({ default: m.DemoBanner })), Nothing)
 
 const SETTINGS_ICON =
   'M12 15a3 3 0 100-6 3 3 0 000 6zm7.4-3a7.4 7.4 0 00-.1-1.3l2-1.6-2-3.4-2.4 1a7.6 7.6 0 00-2.2-1.3L14.3 2h-4l-.4 2.4a7.6 7.6 0 00-2.2 1.3l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 000 2.6l-2 1.6 2 3.4 2.4-1c.7.5 1.4 1 2.2 1.3l.4 2.4h4l.4-2.4c.8-.3 1.5-.8 2.2-1.3l2.4 1 2-3.4-2-1.6c.1-.4.1-.9.1-1.3z'

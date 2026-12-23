@@ -1,5 +1,7 @@
 /**
- * BingX (бессрочные USDT / USDC) → сделки. Источник — /openApi/swap/v2/trade/positionHistory (закрытые позиции).
+ * BingX (бессрочные USDT / USDC) → сделки. Источник — /openApi/swap/v1/trade/positionHistory (закрытые позиции).
+ * Пара, startTs и endTs обязательны, за раз — не больше 90 дней. До 23.12.2026 спрашивали v2 со startTime / endTime:
+ * так в чужих рабочих программах и в CCXT не делают — на своём счёте не проверено (BingX никто ещё не подключал).
  * BingX отдаёт историю только по одной паре — список пар берём из движения средств (/openApi/swap/v2/user/income,
  * записи REALIZED_PNL: пара, в которой что-то закрывалось). Глубина — 90 дней.
  */
@@ -12,7 +14,8 @@ export type BingxPosition = {
   symbol: string // BTC-USDT
   positionSide: string // LONG / SHORT
   openTime: number | string
-  updateTime: number | string
+  updateTime?: number | string
+  closeTime?: number | string
   avgPrice: string
   avgClosePrice: string
   realisedProfit?: string
@@ -57,7 +60,7 @@ export function bingxPositionToTrade(p: BingxPosition): ImportedTrade | null {
   const gross = num(p.realisedProfit ?? p.realizedProfit)
   const net = num(p.netProfit)
   const opened = num(p.openTime)
-  const closed = num(p.updateTime)
+  const closed = num(p.updateTime) || num(p.closeTime)
   if (!entry || !exit || entry <= 0 || exit <= 0 || gross === null || net === null || !closed) return null
   const side: Side = String(p.positionSide).toUpperCase() === 'SHORT' ? 'short' : 'long'
   const move = side === 'long' ? exit - entry : entry - exit
@@ -90,7 +93,7 @@ export async function checkBingxKey(call: CexCall): Promise<KeyInfo> {
 }
 
 const INCOME_WINDOW = 7 * DAY
-const HISTORY_WINDOW = 90 * DAY
+const HISTORY_WINDOW = 89 * DAY
 const PAGE = 100
 
 /** Пары, в которых с from по to что-то закрывалось (USDT- и USDC-контракты) */
@@ -127,13 +130,17 @@ export async function fetchBingxTrades(raw: CexCall, from: number, to: number): 
   const jobs = symbols.flatMap((symbol) => windows(from, to, HISTORY_WINDOW).map((w) => ({ symbol, w })))
   const loadPair = async ({ symbol, w }: (typeof jobs)[number]) => {
     for (let pageIndex = 0; pageIndex < 50; pageIndex++) {
-      const d = await bingxGet<{ positionHistory?: BingxPosition[] } | BingxPosition[]>(call, '/openApi/swap/v2/trade/positionHistory', {
+      const d = await bingxGet<{ positionHistory?: BingxPosition[] } | BingxPosition[]>(call, '/openApi/swap/v1/trade/positionHistory', {
         symbol,
         currency: symbol.endsWith('-USDC') ? 'USDC' : 'USDT',
-        startTime: w[0],
-        endTime: w[1],
+        startTs: w[0],
+        endTs: w[1],
         pageIndex,
         pageSize: PAGE,
+      }).catch((e: unknown) => {
+        // нулевую страницу не приняли — счёт с единицы
+        if (pageIndex === 0 && e instanceof ExchangeError && /page/i.test(e.detail)) return []
+        throw e
       })
       const list = Array.isArray(d) ? d : (d?.positionHistory ?? [])
       let fresh = 0
@@ -144,8 +151,9 @@ export async function fetchBingxTrades(raw: CexCall, from: number, to: number): 
         const t = bingxPositionToTrade(p)
         if (t) out.set(t.external_id, t)
       }
-      // страница неполная или ничего нового (биржа повторила страницу) — дальше нет
-      if (list.length < PAGE || fresh === 0) break
+      // счёт страниц — с нуля или с единицы, документация и живые ответы расходятся: пустую нулевую и повтор в первой переживаем.
+      // дальше страница неполная или ничего нового — конец
+      if (pageIndex === 0 ? list.length > 0 && list.length < PAGE : list.length < PAGE || (fresh === 0 && pageIndex > 1)) break
     }
   }
   try {

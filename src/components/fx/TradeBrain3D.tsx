@@ -255,8 +255,10 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
       el.type = 'button'
       el.tabIndex = -1
       el.className =
-        'absolute left-0 top-0 z-[2] flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-transparent bg-surface-2/90 py-0.5 pr-2 pl-0.5 text-xs font-semibold text-text opacity-0 transition-[opacity,border-color] duration-300 hover:border-primary/60'
+        'absolute left-0 top-0 z-[2] flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-transparent bg-surface-2/90 py-0.5 pr-2 pl-0.5 text-xs font-semibold text-text opacity-0 transition-[opacity,visibility,border-color] duration-300 hover:border-primary/60'
       el.style.pointerEvents = 'none'
+      // невидимая пустая кнопка не должна попадаться дикторам
+      el.style.visibility = 'hidden'
       el.addEventListener('click', () => {
         const label = el.dataset.brainCoin
         if (!label) return
@@ -1419,6 +1421,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
         const c = shown[k]
         if (!c || target >= 0 || focusEx || c.first >= grown || zoom > 0.3 || !inFront(c.c)) {
           el.style.opacity = '0'
+          el.style.visibility = 'hidden'
           el.style.pointerEvents = 'none'
           el.tabIndex = -1
           return
@@ -1438,6 +1441,7 @@ export function TradeBrain3D({ trades, size, focus, busy, onOpenTrade, onRefresh
         const p = toScreen(c.c)
         el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`
         el.style.opacity = '1'
+        el.style.visibility = 'visible'
         el.style.pointerEvents = 'auto'
         el.tabIndex = 0
       })

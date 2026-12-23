@@ -252,6 +252,7 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
     if (path === '/rest/v1/portfolio_snapshots') return json(db.snapshots ?? [])
     if (path === '/rest/v1/spot_fills') return json(db.spotFills ?? [])
     if (path === '/rest/v1/spot_sync') return json([])
+    if (path.endsWith('/rpc/spot_assets')) return json([...new Set((db.spotFills ?? []).map((f) => f.asset))].map((asset) => ({ asset, still_open: true })))
     if (path.endsWith('/rpc/add_spot_fills')) {
       const b = (body() ?? {}) as Record<string, unknown>
       ;(db.portfolioCalls ??= []).push({ fn: 'add_spot_fills', body: b })

@@ -43,6 +43,9 @@ describe('прокси бирж: только чтение у всех', () => {
     // история спотовых сделок (средняя цена входа) — да; спотовые ордера — нет
     expect(READ_PATHS.binance.has('/api/v3/myTrades')).toBe(true)
     expect(READ_PATHS.binance.has('/fapi/v3/positionRisk')).toBe(true) // открытые позиции — чтение
+    expect(READ_PATHS.binance.has('/eapi/v1/position')).toBe(true) // открытые опционы — с чего началась история
+    expect(READ_PATHS.bybit.has('/v5/position/list')).toBe(true)
+    expect(READ_PATHS.bingx.has('/openApi/swap/v1/trade/positionHistory')).toBe(true)
     expect(READ_PATHS.okx.has('/api/v5/trade/fills-history')).toBe(true)
     for (const p of ['/api/v3/order', '/api/v3/order/test', '/api/v5/trade/order', '/api/v5/trade/batch-orders', '/v5/order/create']) for (const set of Object.values(READ_PATHS)) expect(set.has(p)).toBe(false)
     // POST — только баланс фандинга Binance (это чтение)
@@ -71,6 +74,9 @@ describe('прокси бирж: только чтение у всех', () => {
 })
 
 describe('прокси бирж: подписи по документации бирж', () => {
+  it('BingX: период истории позиций (startTs / endTs) доходит до биржи', () => {
+    expect(Object.fromEntries(pickParams('bingx', { symbol: 'BTC-USDT', startTs: 1, endTs: 2, pageIndex: 0, pageSize: 100 }))).toEqual({ symbol: 'BTC-USDT', startTs: '1', endTs: '2', pageIndex: '0', pageSize: '100' })
+  })
   it('BingX: параметры по алфавиту + timestamp, hex, ключ в X-BX-APIKEY', async () => {
     const r = await signRequest('bingx', cred, '/openApi/swap/v2/user/income', { startTime: 1, symbol: 'BTC-USDT', incomeType: 'REALIZED_PNL' }, undefined, NOW)
     const q = `incomeType=REALIZED_PNL&startTime=1&symbol=BTC-USDT&timestamp=${NOW}`

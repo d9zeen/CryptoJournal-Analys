@@ -5,6 +5,7 @@
  * в базе то же самое проверяет триггер (ошибка PLAN_FEATURE → lib/errors.ts).
  */
 import { useEffect, useRef, useState } from 'react'
+import { LoadError } from '@/components/LoadError'
 import { Link } from 'react-router'
 import { fmt, plural, useT } from '@/i18n'
 import { Button } from '@/components/ui/Button'
@@ -95,7 +96,8 @@ function NoteForm({ day }: { day: string }) {
   const d = t.dashboard.calendar.day
   const { data: usage } = useUsage()
   const allowed = usage?.plan === 'pro_plus'
-  const { data: note, isLoading } = useDayNote(day)
+  const noteQuery = useDayNote(day)
+  const { data: note } = noteQuery
   const save = useSaveDayNote()
   const [text, setText] = useState('')
   const [state, setState] = useState<SaveState>('idle')
@@ -128,15 +130,17 @@ function NoteForm({ day }: { day: string }) {
         rows={6}
         maxLength={NOTE_MAX}
         value={text}
-        disabled={!allowed || isLoading}
+        // заметка не загрузилась — не даём писать в пустое поле: сохранение затёрло бы то, что записано
+        disabled={!allowed || note === undefined}
         onChange={(e) => setText(e.target.value)}
         placeholder={d.notePlaceholder}
         className="w-full resize-y rounded-lg border border-border bg-bg/40 px-3 py-2 text-sm text-text placeholder:text-muted field-focus disabled:cursor-not-allowed disabled:opacity-60"
       />
+      {allowed && noteQuery.isError && <LoadError queries={[noteQuery]} inline />}
       {allowed ? (
         <div className="flex items-center justify-between gap-3">
           <span className="num text-xs text-muted">{fmt(d.counter, { n: text.length, max: NOTE_MAX })}</span>
-          <SaveButton state={state} disabled={(note?.text ?? '') === text.trim()}>
+          <SaveButton state={state} disabled={note === undefined || (note?.text ?? '') === text.trim()}>
             {d.save}
           </SaveButton>
         </div>

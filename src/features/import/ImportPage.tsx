@@ -1,4 +1,5 @@
 import { SideBadge } from '@/components/SideBadge'
+import { LoadError } from '@/components/LoadError'
 import { UpgradeLine } from '@/components/UpgradeLine'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
@@ -12,6 +13,7 @@ import { Alert } from '@/components/ui/Alert'
 import { SelectField } from '@/components/ui/Field'
 import { exchangeName } from '@/lib/exchanges'
 import { dbErrorMessage } from '@/lib/errors'
+import { isOutdated } from '@/lib/freshness'
 import { intlLocale } from '@/lib/locale'
 import { dtf, formatDateTime, formatNumber, formatPnl, formatUsd, pnlClass } from '@/lib/format'
 import { IMPORT_PARSERS, parserFor } from '@/lib/import/registry'
@@ -157,7 +159,8 @@ export function ImportPage() {
       setShowMapping(false)
     } catch {
       setFile(null)
-      setFileError(t.import.readError)
+      // файл ни при чём: сайт обновили, а модуль чтения таблиц у старой вкладки уже не загрузить
+      setFileError((await isOutdated()) ? t.errors.outdated : t.import.readError)
     }
   }
 
@@ -591,7 +594,8 @@ function HistoryPanel({ onClose }: { onClose: () => void }) {
 function ImportHistory() {
   const t = useT()
   const [confirmDialog, ask] = useConfirm()
-  const { data: imports = [] } = useImports()
+  const importsQuery = useImports()
+  const { data: imports = [] } = importsQuery
   const del = useDeleteImport()
 
   return (
@@ -602,7 +606,9 @@ function ImportHistory() {
           <Alert tone="error">{dbErrorMessage(del.error, t)}</Alert>
         </div>
       )}
-      {imports.length === 0 ? (
+      {importsQuery.isError && !importsQuery.data ? (
+        <LoadError queries={[importsQuery]} inline />
+      ) : imports.length === 0 ? (
         <p className="mt-2 text-sm text-muted">{t.import.historyEmpty}</p>
       ) : (
         <ul className="mt-2 flex flex-col">

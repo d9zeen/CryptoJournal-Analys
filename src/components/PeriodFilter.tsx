@@ -67,8 +67,6 @@ export function PeriodFilter({ preset, custom, onPreset, onCustom }: Props) {
           role="radio"
           aria-checked={preset === 'custom'}
           tabIndex={preset === 'custom' ? 0 : -1}
-          aria-expanded={open}
-          aria-haspopup="dialog"
           onClick={() => setOpen((o) => !o)}
           aria-label={customLabel}
           title={customLabel}

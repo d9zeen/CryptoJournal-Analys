@@ -2,11 +2,14 @@
  * Hyperliquid (DEX) → сделки. Нужен только публичный адрес кошелька: история сделок у Hyperliquid открыта.
  * Источник — POST https://api.hyperliquid.xyz/info {type: 'userFillsByTime'} (исполнения, не больше 2000 за раз).
  * Исполнения собираются в сделки тем же движком, что история исполнений из файла (lib/import/fills.ts).
+ * Фандинг (раз в час) — отдельным списком, {type: 'userFunding'}: до 23.12.2026 его не брали, и PnL расходился с биржей.
  */
 import type { CsvTable } from '@/lib/import/csv'
 import { makeParser } from '@/lib/import/universal'
 import { prepareImport } from '@/lib/import/plan'
 import type { ImportedTrade } from '@/lib/import/types'
+import { round } from '@/lib/calc/trade'
+import { sleep, weighted } from './cex'
 
 export const HL_API = 'https://api.hyperliquid.xyz/info'
 
@@ -25,26 +28,94 @@ export type HlFill = {
   startPosition?: string
 }
 
-/** Все исполнения с startTime: страницы по 2000 (Hyperliquid хранит последние 10 000) */
+type HlQuery = { type: 'userFillsByTime' | 'userFunding'; user: string; startTime: number; endTime?: number; aggregateByTime?: boolean }
+
+/** Слишком часто (429) — ждём и пробуем ещё: иначе длинная история упиралась бы в лимит каждый раз заново */
+const RETRY_MS = [10_000, 30_000]
+
+async function ask<T>(query: HlQuery, fetchFn: typeof fetch, wait: (ms: number) => Promise<void> = sleep): Promise<T[]> {
+  let res: Response
+  for (let i = 0; ; i++) {
+    res = await fetchFn(HL_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(query) })
+    if (res.status !== 429 || i >= RETRY_MS.length) break
+    await wait(RETRY_MS[i])
+  }
+  if (!res.ok) throw new Error(`HL_HTTP_${res.status}`)
+  const list = (await res.json()) as unknown
+  return Array.isArray(list) ? (list as T[]) : []
+}
+
+/**
+ * Все исполнения с startTime (Hyperliquid хранит последние 10 000), страницы — до 2000.
+ * Неполная страница — ещё не конец: исполнения одного ордера биржа склеивает уже после отбора, и их выходит меньше.
+ * Конец — когда ничего нового.
+ */
 export async function fetchHlFills(address: string, startTime: number, fetchFn: typeof fetch = fetch): Promise<HlFill[]> {
   const all = new Map<string, HlFill>()
   let from = startTime
-  for (let page = 0; page < 10; page++) {
-    const res = await fetchFn(HL_API, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 'userFillsByTime', user: address, startTime: from, aggregateByTime: true }),
-    })
-    if (!res.ok) throw new Error(`HL_HTTP_${res.status}`)
-    const part = (await res.json()) as HlFill[]
+  for (let page = 0; page < 200; page++) {
+    const part = await ask<HlFill>({ type: 'userFillsByTime', user: address, startTime: from, aggregateByTime: true }, fetchFn)
     const before = all.size
     for (const f of part) all.set([f.coin, f.oid, f.tid, f.time, f.sz, f.px].join('|'), f)
-    // ничего нового (вся страница — одна и та же миллисекунда) — дальше не продвинуться
-    if (part.length < 2000 || all.size === before) break
+    if (all.size === before) break
     // не +1 мс: остальные исполнения той же миллисекунды могли не влезть в страницу; повторы отсеет ключ
     from = Math.max(...part.map((f) => f.time))
   }
   return [...all.values()]
+}
+
+type HlFunding = { time: number; hash?: string; delta: { type?: string; coin: string; usdc: string } }
+
+/** Биржа считает «вес» запросов: 1200 в минуту на адрес, страница фандинга — до 45. Берём с запасом */
+const FUNDING_PER_MINUTE = 900
+const FUNDING_WEIGHT = 45
+/** Не больше страниц по 500 записей за одну загрузку: у старых сделок огромной истории фандинг останется нулём, как раньше */
+const FUNDING_PAGES = 60
+const FUNDING_SPAN = 30 * 86_400_000
+
+/**
+ * Дописать сделкам фандинг: сумма начислений по монете, пока позиция была открыта (у Hyperliquid по монете — одна позиция).
+ * Идём от новых к старым кусками по 30 дней; сделке ставим сумму, только если её время прочитано целиком.
+ */
+export async function addHlFunding(address: string, trades: ImportedTrade[], fetchFn: typeof fetch = fetch, wait?: (ms: number) => Promise<void>): Promise<void> {
+  if (!trades.length) return
+  const call = weighted((_path, p) => ask<HlFunding>({ type: 'userFunding', user: address, startTime: Number(p.startTime), endTime: Number(p.endTime) }, fetchFn, wait), FUNDING_PER_MINUTE, () => FUNDING_WEIGHT, wait)
+  const spans = trades.map((t) => ({ t, from: Date.parse(t.entry_at), to: Date.parse(t.exit_at!) }))
+  const first = Math.min(...spans.map((x) => x.from))
+  const rows = new Map<string, HlFunding>()
+  let covered = Math.max(...spans.map((x) => x.to)) + 1
+  let pages = 0
+  while (covered > first && pages < FUNDING_PAGES) {
+    // промежуток, где ни одна сделка не была открыта, не спрашиваем
+    const end = Math.min(covered - 1, Math.max(...spans.filter((x) => x.from < covered).map((x) => x.to)))
+    const start = Math.max(first, end - FUNDING_SPAN)
+    let from = start
+    let done = false
+    while (!done && pages < FUNDING_PAGES) {
+      pages++
+      const part = (await call('userFunding', { startTime: from, endTime: end })) as HlFunding[]
+      const before = rows.size
+      for (const x of part) rows.set(`${x.time}|${x.delta?.coin}|${x.hash ?? ''}|${x.delta?.usdc}`, x)
+      done = rows.size === before
+      if (!done) from = Math.max(...part.map((x) => x.time))
+    }
+    if (!done) break
+    covered = start
+  }
+  const bySymbol = new Map<string, { time: number; usdc: number }[]>()
+  for (const x of rows.values()) {
+    const usdc = Number(x.delta?.usdc)
+    if (!x.delta?.coin || !Number.isFinite(usdc)) continue
+    const k = hlSymbol(x.delta.coin)
+    bySymbol.set(k, [...(bySymbol.get(k) ?? []), { time: x.time, usdc }])
+  }
+  for (const { t, from, to } of spans) {
+    if (from < covered) continue
+    const sum = round((bySymbol.get(t.symbol) ?? []).reduce((s, x) => (x.time > from && x.time <= to ? s + x.usdc : s), 0), 8)
+    if (!sum) continue
+    t.funding = sum
+    t.pnl = round(t.pnl + sum, 8)
+  }
 }
 
 /**
