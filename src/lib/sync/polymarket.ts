@@ -76,12 +76,12 @@ export function pmPositionToTrade(p: Obj): ImportedTrade | null {
 }
 
 /** Как сделка записана в дневнике (числа из базы приходят и строками) */
-export type PmStored = { external_id: string; entry_price: number; exit_price: number | null; exit_at: string | null; size_usd: number; pnl: number | null; pnl_manual: boolean; stop_loss: number | null }
+export type PmStored = { external_id: string; entry_price: number; exit_price: number | null; exit_at: string | null; size_usd: number; pnl: number | null; pnl_manual: boolean; stop_loss: number | null; fee?: number }
 export type PmChange = {
   external_id: string
   /** записанное время выхода: обновляем, только если оно всё ещё такое */
   was: string
-  set: { exit_at: string; entry_price: number; exit_price: number; size_usd: number; pnl: number; r_multiple: number | null }
+  set: { pnl: number; r_multiple: number | null; exit_at?: string; entry_price?: number; exit_price?: number; size_usd?: number; fee?: number }
 }
 
 const withCloseTime = (t: ImportedTrade): ImportedTrade => ({ ...t, external_id: `${t.external_id.slice(0, 188)}:${Math.floor(Date.parse(t.exit_at) / 1000)}` })

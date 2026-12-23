@@ -189,6 +189,52 @@ describe('runSync: биржи с ключом API (OKX, BingX, Bitget, Binance)'
   })
 })
 
+describe('runSync: Binance — комиссия в BNB у уже записанных сделок (23.12.2026)', () => {
+  const T = Date.UTC(2026, 11, 7, 8, 30)
+  const fill = (id: number, side: string, price: string, realizedPnl: string, commission: string, commissionAsset: string) => ({ id, orderId: id, symbol: 'SOLUSDT', side, positionSide: 'BOTH', price, qty: '10', realizedPnl, commission, commissionAsset, time: T + id * 60_000, maker: false })
+  // вход — комиссия в USDT, выход — в BNB: 0,0005 BNB по 800 $ = 0,4 $
+  const fills = [fill(1, 'BUY', '100', '0', '0.5', 'USDT'), fill(2, 'SELL', '110', '100', '0.0005', 'BNB')]
+  const inside = (t: number, q: Record<string, unknown>) => t >= Number(q.startTime ?? 0) && t <= Number(q.endTime ?? Infinity)
+  const row = (over: Partial<PmStored> = {}): PmStored => ({ external_id: 'bn:SOLUSDT|BOTH:1', entry_price: 100, exit_price: 110, exit_at: new Date(T + 120_000).toISOString().replace('Z', '+00:00'), size_usd: 1000, fee: 0.5, pnl: 99.5, pnl_manual: false, stop_loss: 95, ...over })
+  const run = async (known: PmStored[], cursor_at: string | null = null) => {
+    const updates: unknown[] = []
+    const { d, log } = deps({
+      now: () => T + 86_400_000,
+      cexCall: async (path, q) => {
+        if (path === '/sapi/v1/account/apiRestrictions') return { enableReading: true, enableWithdrawals: false, enableFutures: false }
+        if (path === '/api/v3/account') return { uid: 1 }
+        if (path === '/fapi/v1/income') return [{ symbol: 'SOLUSDT', incomeType: 'REALIZED_PNL', income: '100', time: T + 120_000, tranId: 1 }].filter((x) => inside(x.time, q))
+        if (path === '/fapi/v1/userTrades') return fills.filter((f) => inside(f.time, q))
+        return []
+      },
+      fetchFn: (async (url: string) => {
+        const from = Number(new URL(url).searchParams.get('startTime'))
+        return new Response(JSON.stringify([[from, '800', '800', '800', '800', '1']]))
+      }) as typeof fetch,
+      existingIds: async () => new Set(known.map((k) => k.external_id)),
+      storedTrades: async () => known,
+      updateTrades: async (_e, items) => void updates.push(...items),
+    })
+    const r = await runSync({ id: 'c4', exchange: 'binance', label: null, api_key: 'binance-key-1234', cursor_at }, d)
+    return { r, updates, inserted: log.inserted.flat() }
+  }
+  it('история перечитана — недостающая комиссия дописана, PnL и R пересчитаны', async () => {
+    const { r, updates, inserted } = await run([row()])
+    expect(inserted).toEqual([])
+    expect(r.updated).toBe(1)
+    expect(updates).toHaveLength(1)
+    const u = updates[0] as { external_id: string; was: string; set: { fee: number; pnl: number; r_multiple: number } }
+    expect(u).toMatchObject({ external_id: 'bn:SOLUSDT|BOTH:1', was: row().exit_at })
+    expect(u.set.fee).toBeCloseTo(0.9, 6)
+    expect(u.set.pnl).toBeCloseTo(99.1, 6)
+    expect(u.set.r_multiple).toBeCloseTo(99.1 / 50, 3)
+  })
+  it('правка руками, другие цены, комиссия уже верная, обычная синхронизация — не трогаем', async () => {
+    for (const over of [{ pnl_manual: true }, { entry_price: 101 }, { pnl: 50 }, { fee: 0.9, pnl: 99.1 }, { size_usd: 900 }]) expect((await run([row(over)])).updates, JSON.stringify(over)).toEqual([])
+    expect((await run([row()], new Date(T).toISOString())).updates).toEqual([])
+  })
+})
+
 describe('runSync: Polymarket — тот же исход открыли ещё раз (21.12.2026)', () => {
   const DAY_S = 86_400
   const T = 1_793_000_000

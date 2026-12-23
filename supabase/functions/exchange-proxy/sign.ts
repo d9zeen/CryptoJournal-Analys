@@ -24,9 +24,12 @@ export const READ_PATHS: Record<CexId, ReadonlySet<string>> = {
     '/v5/asset/exchange/query-convert-history', '/v5/asset/exchange/order-record',
     // опционы (09.12.2026): экспирации — опцион, доживший до даты, закрывается по стоимости на экспирации
     '/v5/asset/delivery-record',
+    // какие опционы открыты сейчас: чтобы доливка к старой позиции не стала новой сделкой (23.12.2026)
+    '/v5/position/list',
   ]),
   bingx: new Set([
-    '/openApi/swap/v2/trade/positionHistory', '/openApi/swap/v2/user/income', '/openApi/v1/account/apiPermissions',
+    // v2 — для сайта и сервера прошлой версии
+    '/openApi/swap/v1/trade/positionHistory', '/openApi/swap/v2/trade/positionHistory', '/openApi/swap/v2/user/income', '/openApi/v1/account/apiPermissions',
     '/openApi/spot/v1/account/balance', '/openApi/swap/v2/user/balance',
     // портфель, этап 2: история спотовых исполнений — средняя цена входа
     '/openApi/spot/v1/trade/myTrades',
@@ -49,7 +52,7 @@ export const READ_PATHS: Record<CexId, ReadonlySet<string>> = {
     '/fapi/v3/positionRisk',
     '/api/v3/account', '/sapi/v1/asset/get-funding-asset', '/fapi/v2/balance', '/sapi/v1/simple-earn/flexible/position', '/sapi/v1/simple-earn/locked/position',
     '/api/v3/myTrades',
-    '/eapi/v1/userTrades', '/eapi/v1/exerciseRecord',
+    '/eapi/v1/userTrades', '/eapi/v1/exerciseRecord', '/eapi/v1/position',
   ]),
 }
 
@@ -62,7 +65,7 @@ export const POST_PATHS: ReadonlySet<string> = new Set(['/sapi/v1/asset/get-fund
 /** Какие параметры можно передать бирже (всё остальное отбрасываем) */
 const PARAMS: Record<CexId, ReadonlySet<string>> = {
   bybit: new Set(['category', 'symbol', 'startTime', 'endTime', 'limit', 'cursor', 'accountType', 'coin', 'index']),
-  bingx: new Set(['symbol', 'currency', 'incomeType', 'startTime', 'endTime', 'limit', 'pageIndex', 'pageSize']),
+  bingx: new Set(['symbol', 'currency', 'incomeType', 'startTime', 'endTime', 'startTs', 'endTs', 'limit', 'pageIndex', 'pageSize']),
   okx: new Set(['instType', 'instId', 'after', 'before', 'limit']),
   bitget: new Set(['productType', 'category', 'symbol', 'startTime', 'endTime', 'limit', 'idLessThan', 'cursor']),
   binance: new Set(['symbol', 'incomeType', 'startTime', 'endTime', 'limit', 'fromId', 'omitZeroBalances', 'size', 'current']),

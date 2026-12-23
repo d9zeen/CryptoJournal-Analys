@@ -175,7 +175,7 @@ describe('Hyperliquid: спот по адресу', () => {
       return new Response(JSON.stringify(body.type === 'spotMeta' ? meta : fills))
     }) as unknown as typeof fetch
     const fills = await hyperliquidSpotFills('0xabc', 0, fetchFn)
-    expect(bodies.map((b) => b.type)).toEqual(['spotMeta', 'userFillsByTime'])
+    expect(bodies.map((b) => b.type)).toEqual(['spotMeta', 'userFillsByTime', 'userFillsByTime'])
     expect(fills).toEqual([
       { external_id: 'hl:11', asset: 'HYPE', quote: 'USDC', side: 'buy', qty: 10, price: 30, fee: 0.007, fee_asset: 'HYPE', at: new Date(1789000000000).toISOString() },
       { external_id: 'hl:12', asset: 'BTC', quote: 'USDC', side: 'sell', qty: 0.01, price: 100000, fee: 0.5, fee_asset: 'USDC', at: new Date(1789000001000).toISOString() },

@@ -87,8 +87,31 @@ describe('исполнения опционов → сделки', () => {
   })
 })
 
+describe('список исполнений начался с середины позиции', () => {
+  const dca = [
+    ex({ execId: 'b', execQty: '0.1', execPrice: '900', execTime: String(T0 + H) }),
+    ex({ execId: 'c', side: 'Sell', execPrice: '1200', execQty: '0.3', execTime: String(T0 + 2 * H), closedSize: '0.3' }),
+    ex({ execId: 'd', execQty: '0.1', execPrice: '1000', execTime: String(T0 + 3 * H) }),
+    ex({ execId: 'e', side: 'Sell', execPrice: '1100', execTime: String(T0 + 4 * H), closedSize: '0.1' }),
+  ]
+  it('нынешняя позиция говорит, сколько было до списка: доливка — не новая сделка', () => {
+    const r = bybitOptionsToTrades(dca, [], T0 + 5 * H, 'bybit', new Map())
+    expect(r.trades.map((t) => t.external_id)).toEqual([expect.stringContaining(':d')])
+    expect([...r.tails.values()]).toEqual([T0 + 2 * H])
+  })
+  it('позиций биржа не дала — видно по closedSize: закрыли больше, чем набрали', () => {
+    expect(bybitOptionsToTrades(dca, [], T0 + 5 * H).trades.map((t) => t.external_id)).toEqual([expect.stringContaining(':d')])
+  })
+  it('дошёл до экспирации бо́льшим размером — начало позиции раньше списка', () => {
+    const sym = dca[0].symbol
+    const r = bybitOptionsToTrades(dca.slice(0, 1), [{ symbol: sym, deliveryTime: T0 + 9 * H, deliveryPrice: '100000', position: '0.3' }], T0 + 10 * H)
+    expect(r.trades).toEqual([])
+    expect(r.tails.get(sym)).toBe(T0 + 9 * H)
+  })
+})
+
 describe('fetchBybitOptions', () => {
-  it('нет исполнений — экспирации не спрашивает', async () => {
+  it('опционов нет — экспирации спрашивает одним запросом на 30 дней', async () => {
     const paths: string[] = []
     const call: BybitCall = async (path) => {
       paths.push(path)
@@ -96,7 +119,7 @@ describe('fetchBybitOptions', () => {
     }
     const r = await fetchBybitOptions(call, 0, 10 * 86_400_000)
     expect(r.trades).toEqual([])
-    expect(paths.every((p) => p === '/v5/execution/list')).toBe(true)
+    expect(paths).toEqual(['/v5/position/list', '/v5/execution/list', '/v5/execution/list', '/v5/asset/delivery-record'])
   })
 
   it('экспирации не ответили — закрытые сделкой всё равно приходят', async () => {

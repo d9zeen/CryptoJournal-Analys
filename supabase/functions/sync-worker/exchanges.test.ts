@@ -67,6 +67,7 @@ function reply(url: URL, bybitTime: number) {
     case '/v5/user/query-api': return { retCode: 0, retMsg: 'OK', result: { readOnly: 1 } }
     case '/v5/position/closed-pnl': return bybit(q, bybitTime)
     case '/v5/execution/list':
+    case '/v5/position/list':
     case '/v5/asset/delivery-record': return { retCode: 0, result: { list: [], nextPageCursor: '' } }
 
     case '/sapi/v1/account/apiRestrictions': return { enableReading: true, enableWithdrawals: false, enableFutures: false }
@@ -80,7 +81,9 @@ function reply(url: URL, bybitTime: number) {
       fill(2, close - 1000, 'SELL', '108', '1', '8', '0.05'),
       fill(3, close, 'SELL', '112', '1', '12', '0.05'),
     ].filter((r) => q.get('symbol') === r.symbol && inWindow(q, r.time))
+    case '/fapi/v3/positionRisk':
     case '/eapi/v1/userTrades':
+    case '/eapi/v1/position':
     case '/eapi/v1/exerciseRecord': return []
 
     // https://www.okx.com/docs-v5/en/#trading-account-rest-api-get-positions-history
@@ -105,8 +108,8 @@ function reply(url: URL, bybitTime: number) {
       code: 0, data: q.get('currency') === 'USDT' && inWindow(q, close)
         ? [{ symbol: 'SOL-USDT', incomeType: 'REALIZED_PNL', income: '20', time: close }] : [],
     }
-    case '/openApi/swap/v2/trade/positionHistory': return {
-      code: 0, data: { positionHistory: q.get('symbol') === 'SOL-USDT' && inWindow(q, close) ? [{
+    case '/openApi/swap/v1/trade/positionHistory': return {
+      code: 0, data: { positionHistory: q.get('symbol') === 'SOL-USDT' && close >= Number(q.get('startTs')) && close <= Number(q.get('endTs')) ? [{
         symbol: 'SOL-USDT', positionId: '41', positionSide: 'LONG', openTime: open, updateTime: close, closeAllPositions: true,
         avgPrice: '100', avgClosePrice: '110', closePositionAmt: '2', realisedProfit: '20', netProfit: '19.65',
         positionCommission: '-0.2', totalFunding: '-0.15',
@@ -195,7 +198,11 @@ describe('sync-worker: кошельки', () => {
       expect(String(input)).toBe('https://api.hyperliquid.xyz/info')
       expect(init?.method).toBe('POST')
       const body = JSON.parse(String(init?.body))
-      expect(body).toMatchObject({ type: 'userFillsByTime', user: wallet, aggregateByTime: true })
+      expect(body.user).toBe(wallet)
+      if (body.type === 'userFunding') return Response.json([{ time: open + 5, delta: { type: 'funding', coin: 'SOL', usdc: '-0.15' } }].filter((x) => x.time >= body.startTime))
+      expect(body).toMatchObject({ type: 'userFillsByTime', aggregateByTime: true })
+      // следующие страницы той же загрузки — с последнего исполнения: в них только оно
+      if (body.startTime > open) return Response.json(fills.filter((f) => f.time >= body.startTime && f.time <= (starts.length === 1 ? close - 1000 : close)))
       starts.push(body.startTime)
       return Response.json(starts.length === 1 ? fills.slice(0, 2) : fills)
     }, null)
@@ -204,7 +211,7 @@ describe('sync-worker: кошельки', () => {
     s.conn.cursor_at = s.updates[0][0]
     expect(await s.run()).toMatchObject({ found: 1, inserted: 1 })
     expect(starts).toEqual([0, open])
-    expect(s.saved[0]).toMatchObject({ exchange: 'hyperliquid', symbol: 'SOLUSDC', side: 'long', exit_price: 110, fee: 0.2, pnl: 19.8 })
+    expect(s.saved[0]).toMatchObject({ exchange: 'hyperliquid', symbol: 'SOLUSDC', side: 'long', exit_price: 110, fee: 0.2, funding: -0.15, pnl: 19.65 })
     expect(s.updates[1]).toEqual([iso(close + 1), null])
     expect((await s.run()).inserted).toBe(0)
   })

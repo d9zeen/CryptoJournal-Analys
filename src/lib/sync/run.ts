@@ -4,11 +4,12 @@
  * на сервере — с правами service_role. Так логика одна и покрыта одними тестами.
  */
 import type { TwinCandidate } from '@/lib/import/twins'
+import { rMultiple, riskUsd, round } from '@/lib/calc/trade'
 import { planImport } from '@/lib/import/plan'
 import type { ImportedTrade, ParsedRow } from '@/lib/import/types'
 import { BYBIT_HISTORY_DAYS, BybitError, DAY, OPTION_LOOKBACK_DAYS, checkBybitKey, fetchBybitOptions, fetchBybitTrades, fillBybitEntryTimes, findBybitEntryTimes, type BybitCall, type EntryQuery } from './bybit'
 import { fetchLighterTrades } from './lighter'
-import { fetchHlFills, hlFillsToTrades } from './hyperliquid'
+import { addHlFunding, fetchHlFills, hlFillsToTrades } from './hyperliquid'
 import { fetchPmClosed, pmDirectGet, pmDistinct, pmPositionToTrade, pmReentries, type PmChange, type PmGet, type PmStored } from './polymarket'
 import { ExchangeError, type CexCall, type CexModule } from './cex'
 import { bingxModule } from './bingx'
@@ -170,6 +171,30 @@ async function findReentries(conn: SyncConnection, deps: SyncDeps, trades: Impor
 }
 
 /**
+ * Binance: сделки, записанные до 23.12.2026, — комиссия, списанная в BNB, считалась нулём, и PnL был завышен.
+ * Перечитали историю заново (курсора нет — его один раз сбрасывает миграция 0047) — дописываем недостающую комиссию.
+ * Только если сделка та же самая и отличается ровно комиссией: правку руками не трогаем.
+ */
+async function findFeeFixes(conn: SyncConnection, deps: SyncDeps, trades: ImportedTrade[]): Promise<PmChange[]> {
+  if (conn.exchange !== 'binance' || conn.cursor_at || !deps.storedTrades || !deps.updateTrades || !trades.length) return []
+  const byId = new Map(trades.map((t) => [t.external_id, t]))
+  const near = (a: unknown, b: number, tol: number) => a !== null && Math.abs(Number(a) - b) <= tol
+  return (await deps.storedTrades(conn.exchange, [...byId.keys()])).flatMap((s) => {
+    const t = byId.get(s.external_id)
+    if (!t || !s.exit_at || s.pnl_manual || s.pnl === null || s.fee === undefined) return []
+    const missing = t.fee - Number(s.fee)
+    const same =
+      Date.parse(s.exit_at) === Date.parse(t.exit_at) &&
+      near(s.entry_price, t.entry_price, t.entry_price * 1e-8) &&
+      near(s.exit_price, t.exit_price, t.exit_price * 1e-8) &&
+      near(s.size_usd, t.size_usd, 0.01)
+    if (!same || missing < 1e-6 || !near(s.pnl, t.pnl + missing, 1e-6)) return []
+    const r = rMultiple(t.pnl, riskUsd({ entryPrice: t.entry_price, sizeUsd: t.size_usd, stopLoss: s.stop_loss === null ? null : Number(s.stop_loss) }))
+    return [{ external_id: t.external_id, was: s.exit_at, set: { fee: t.fee, pnl: t.pnl, r_multiple: r === null ? null : round(r, 4) } }]
+  })
+}
+
+/**
  * Lighter: длинная история — отрезками от старых сделок к новым. Каждый отрезок сразу записан и двигает курсор,
  * поэтому закрытый сайт или отказ биржи посередине ничего не теряют. Не успели за HISTORY_BUDGET_MS — until: до какого времени загружено.
  */
@@ -228,7 +253,7 @@ export async function runSync(conn: SyncConnection, deps: SyncDeps): Promise<Syn
       nextCursor = now
       // время входа — по исполнениям; биржа не ответила — сделки всё равно запишутся (вход = выход, как раньше)
       try {
-        await fillBybitEntryTimes(call, trades, from, now)
+        await fillBybitEntryTimes(call, trades, from, now, Boolean(conn.cursor_at))
       } catch {
         /* в следующий раз */
       }
@@ -249,14 +274,18 @@ export async function runSync(conn: SyncConnection, deps: SyncDeps): Promise<Syn
       if (info.expiresAt !== undefined) await deps.setKeyExpiry?.(info.expiresAt)
       if (info.uid) await deps.setAccountUid?.(info.uid).catch(() => undefined)
       const from = conn.cursor_at ? Date.parse(conn.cursor_at) - m.overlapMs : now - m.historyDays * DAY
-      const res = await m.fetch(deps.cexCall, Math.max(from, now - m.historyDays * DAY), now)
+      const res = await m.fetch(deps.cexCall, Math.max(from, now - m.historyDays * DAY), now, deps.fetchFn)
       trades = res.trades
       nextCursor = res.cursor
       stopped = res.error
+      changes = await findFeeFixes(conn, deps, trades)
     } else if (conn.exchange === 'hyperliquid') {
       const from = conn.cursor_at ? Date.parse(conn.cursor_at) : 0
       const res = hlFillsToTrades(await fetchHlFills(conn.api_key, from, deps.fetchFn))
       trades = res.trades
+      // фандинг — только новым: уже записанные каждый раз не пересчитываем
+      const known = await deps.existingIds(conn.exchange, trades.map((t) => t.external_id))
+      await addHlFunding(conn.api_key, trades.filter((t) => !known.has(t.external_id)), deps.fetchFn)
       nextCursor = res.cursor
     } else if (conn.exchange === 'evm' || conn.exchange === 'solana') {
       // кошелёк — только монеты для «Портфеля» (lib/portfolio/wallets.ts), сделок нет

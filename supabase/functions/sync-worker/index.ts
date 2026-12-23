@@ -175,7 +175,7 @@ Deno.serve(async (req) => {
         sameTimeTrades: async (exchange, sinceIso) => {
           const { data, error } = await admin
             .from('trades')
-            .select('external_id, symbol, market_type, entry_at, exit_at')
+            .select('external_id, symbol, market_type, entry_at, exit_at, entry_price')
             .eq('user_id', userId)
             .eq('exchange', exchange)
             .in('market_type', ['linear', 'inverse'])
@@ -184,7 +184,7 @@ Deno.serve(async (req) => {
             .order('exit_at', { ascending: false })
             .limit(1000)
           if (error) throw error
-          return ((data ?? []) as { external_id: string; symbol: string; market_type: string; entry_at: string; exit_at: string }[]).filter((r) => Date.parse(r.entry_at) === Date.parse(r.exit_at))
+          return ((data ?? []) as { external_id: string; symbol: string; market_type: string; entry_price: number; entry_at: string; exit_at: string }[]).filter((r) => Date.parse(r.entry_at) === Date.parse(r.exit_at))
         },
         // только если вход всё ещё = выход: правку руками не трогаем
         fixEntryTimes: async (exchange, items) => {
@@ -199,7 +199,7 @@ Deno.serve(async (req) => {
           for (const part of chunks(ids, ID_CHUNK)) {
             const { data, error } = await admin
               .from('trades')
-              .select('external_id, entry_price, exit_price, exit_at, size_usd, pnl, pnl_manual, stop_loss')
+              .select('external_id, entry_price, exit_price, exit_at, size_usd, fee, pnl, pnl_manual, stop_loss')
               .eq('user_id', userId)
               .eq('exchange', exchange)
               .in('external_id', part)

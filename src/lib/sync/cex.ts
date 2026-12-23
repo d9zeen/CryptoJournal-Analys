@@ -34,7 +34,7 @@ export type CexModule = {
   /** ключ рабочий и только для чтения */
   check: (call: CexCall) => Promise<KeyInfo>
   /** закрытые сделки с from по to (мс) и с какого места продолжить (null — с того же) */
-  fetch: (call: CexCall, from: number, to: number) => Promise<FetchedTrades>
+  fetch: (call: CexCall, from: number, to: number, fetchFn?: typeof fetch) => Promise<FetchedTrades>
 }
 
 export const DAY = 86_400_000
@@ -64,7 +64,7 @@ export async function inBatches<T>(items: T[], parallel: number, fn: (item: T) =
   for (let i = 0; i < items.length; i += parallel) await Promise.all(items.slice(i, i + parallel).map(fn))
 }
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 /** Не больше `perSecond` запросов за любую секунду — для бирж, которые за превышение блокируют (BingX — на 5 минут) */
 export function paced(call: CexCall, perSecond: number, wait = sleep, now = Date.now): CexCall {
@@ -77,6 +77,26 @@ export function paced(call: CexCall, perSecond: number, wait = sleep, now = Date
         if (left > 0) await wait(left)
       }
       starts.push(now())
+    })
+    queue = turn
+    return turn.then(() => call(path, params))
+  }
+}
+
+/** Не больше `perMinute` «веса» за любую минуту (Binance): лёгкая синхронизация идёт без пауз, тяжёлая — ждёт, пока освободится место */
+export function weighted(call: CexCall, perMinute: number, weightOf: (path: string) => number, wait = sleep, now = Date.now): CexCall {
+  const spent: { at: number; w: number }[] = []
+  let queue: Promise<unknown> = Promise.resolve()
+  return (path, params) => {
+    const w = weightOf(path)
+    const turn = queue.then(async () => {
+      for (;;) {
+        const t = now()
+        while (spent.length && spent[0].at <= t - 60_000) spent.shift()
+        if (!spent.length || spent.reduce((s, x) => s + x.w, 0) + w <= perMinute) break
+        await wait(spent[0].at + 60_000 - t)
+      }
+      spent.push({ at: now(), w })
     })
     queue = turn
     return turn.then(() => call(path, params))
