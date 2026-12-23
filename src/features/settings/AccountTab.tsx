@@ -19,7 +19,7 @@ import type { Plan } from '@/types/db'
 import { dbErrorMessage } from '@/lib/errors'
 import { SecurityBlock } from './AccountSecurity'
 import { useProfile, useUpdateProfile, useUsage } from './api'
-import { deleteAllTrades, deleteMyAccount, downloadNotesCsv, downloadTradesCsv } from './dataApi'
+import { deleteAllTrades, deleteMyAccount, downloadNotesCsv, downloadPortfolioCsv, downloadTradesCsv } from './dataApi'
 import { Block, Line, ROWS } from './parts'
 import { PlanPass } from './PlanPass'
 
@@ -155,20 +155,22 @@ function PlanBlock() {
 }
 
 type Msg = { ok: boolean; text: string } | null
+type Download = 'trades' | 'notes' | 'portfolio'
+const DOWNLOADS: Record<Download, () => Promise<number>> = { trades: downloadTradesCsv, notes: downloadNotesCsv, portfolio: downloadPortfolioCsv }
 
 function DataBlock({ wide }: { wide: boolean }) {
   const t = useT()
   const d = t.settings.data
   const { isGuest } = useAuth()
-  const [busy, setBusy] = useState<'trades' | 'notes' | null>(null)
+  const [busy, setBusy] = useState<Download | null>(null)
   const [msg, setMsg] = useState<Msg>(null)
 
-  async function download(kind: 'trades' | 'notes') {
+  async function download(kind: Download) {
     setBusy(kind)
     setMsg(null)
     try {
-      const n = await (kind === 'trades' ? downloadTradesCsv() : downloadNotesCsv())
-      setMsg({ ok: true, text: fmt(kind === 'trades' ? d.exported : d.exportedNotes, { n }) })
+      const n = await DOWNLOADS[kind]()
+      setMsg({ ok: true, text: fmt(kind === 'trades' ? d.exported : kind === 'notes' ? d.exportedNotes : d.exportedPortfolio, { n }) })
     } catch (e) {
       setMsg({ ok: false, text: dbErrorMessage(e, t) })
     }
@@ -189,6 +191,10 @@ function DataBlock({ wide }: { wide: boolean }) {
               {/* заметки дня из календаря — отдельным файлом (у них свои колонки: день, текст) */}
               <Button variant="secondary" aria-label={d.exportNotes} loading={busy === 'notes'} disabled={busy !== null} onClick={() => void download('notes')}>
                 {d.exportNotesShort}
+              </Button>
+              {/* портфель — монеты, где лежат, средняя цена, прибыль, доля (и мелочь, которую «Портфель» прячет) */}
+              <Button variant="secondary" aria-label={d.exportPortfolio} loading={busy === 'portfolio'} disabled={busy !== null} onClick={() => void download('portfolio')}>
+                {d.exportPortfolioShort}
               </Button>
             </>
           }

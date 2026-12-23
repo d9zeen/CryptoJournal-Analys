@@ -869,6 +869,9 @@ export const ru = {
       exportNotes: 'Скачать заметки дня (CSV)',
       exportNotesShort: 'Заметки',
       exportedNotes: 'Готово: выгружено заметок — {n}.',
+      exportPortfolio: 'Скачать портфель (CSV)',
+      exportPortfolioShort: 'Портфель',
+      exportedPortfolio: 'Готово: выгружено монет — {n}.',
       /** «Начать с нуля»: удалить все сделки, аккаунт остаётся */
       resetTitle: 'Начать с нуля',
       resetHint: 'Удалить все сделки, аккаунт останется',

@@ -39,3 +39,24 @@ test('скачанный файл сделок возвращает их обр�
   await expect(page.getByText('Это ваша выгрузка из CryptoHex')).toBeVisible()
   await expect(page.getByText('Уже есть: 2')).toBeVisible()
 })
+
+test('портфель скачивается файлом — со всеми монетами, и мелочью тоже', async ({ page, db }) => {
+  db.coins = [
+    { id: 'bitcoin', symbol: 'BTC', name: 'Bitcoin', rank: 1, price: 100000, change_24h: 1, change_7d: 2, spark: null, icon: null },
+    { id: 'pepe', symbol: 'PEPE', name: 'Pepe', rank: 40, price: 0.00001, change_24h: 0, change_7d: 0, spark: null, icon: null },
+  ]
+  db.holdings = [
+    { id: 'h1', connection_id: null, account: 'manual', symbol: 'BTC', amount: 0.5, value_usd: null, note: null, updated_at: '2026-12-20T00:00:00Z' },
+    { id: 'h2', connection_id: null, account: 'manual', symbol: 'PEPE', amount: 1000, value_usd: null, note: null, updated_at: '2026-12-20T00:00:00Z' },
+  ]
+  db.costs = [{ symbol: 'BTC', avg_price: 80000 }]
+  await fakeSupabase(page, db)
+  await page.goto('settings#account')
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Скачать портфель (CSV)' }).click()])
+  expect(file.suggestedFilename()).toMatch(/^cryptohex-portfolio-\d{4}-\d{2}-\d{2}\.csv$/)
+  const lines = fs.readFileSync(await file.path(), 'utf8').replace(/^\uFEFF/, '').trim().split('\r\n')
+  expect(lines[0]).toBe('symbol;name;where;amount;avg_price;avg_source;price;value_usd;pnl_usd;pnl_pct;share_pct')
+  expect(lines[1]).toBe('BTC;Bitcoin;manual: 0.5;0.5;80000;manual;100000;50000;10000;25;100')
+  expect(lines[2]).toMatch(/^PEPE;Pepe;manual: 1000;1000;;;0\.00001;0\.01;/)
+  await expect(page.getByText('Готово: выгружено монет — 2.')).toBeVisible()
+})
