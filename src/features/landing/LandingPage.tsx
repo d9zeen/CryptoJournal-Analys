@@ -326,9 +326,6 @@ export function LandingPage() {
               </a>
             )}
             <DocLinks className="hover:text-text" />
-            <Link to="/whats-new" data-whats-new-link className="hover:text-text">
-              {t.whatsNew.link}
-            </Link>
             <Link to="/login" className="hover:text-text">
               {l.login}
             </Link>

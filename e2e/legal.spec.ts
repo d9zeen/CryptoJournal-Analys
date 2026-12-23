@@ -35,7 +35,7 @@ test.describe('на английском', () => {
 const LATEST_PLUS_DAY = new Date(`${WHATS_NEW_LATEST}T12:00:00Z`).getTime() + 86_400_000
 
 // «Что нового» (23.12.2026): ссылка внизу главной, строка в окошке «Поддержка», точка у «Поддержки», пока не смотрел
-test('«Что нового»: без входа из подвала главной; точка у «Поддержки» гаснет, когда страницу открыли', async ({ page, db }) => {
+test('«Что нового»: без входа из «Поддержки» на главной; точка у «Поддержки» гаснет, когда страницу открыли', async ({ page, db }) => {
   // точка — только про изменения не старше 30 дней: день теста закреплён сразу после последнего пункта
   await page.clock.setFixedTime(LATEST_PLUS_DAY)
   await fakeSupabase(page, db)
@@ -58,9 +58,8 @@ test('«Что нового»: без входа из подвала главн�
   await page.goto('welcome')
   await expect(page.locator('[data-support-menu]:visible').first()).toBeVisible()
   await expect(page.locator('[data-whats-new-dot]')).toHaveCount(0)
-  // и ссылка в подвале ведёт туда же
-  await page.locator('footer').getByRole('link', { name: 'Что нового' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Что нового' })).toBeVisible()
+  // в подвале главной ссылки нет (владелец 23.12.2026: «это вообще убери») — только окошко «Поддержка»
+  await expect(page.locator('footer').getByRole('link', { name: 'Что нового' })).toHaveCount(0)
 })
 
 test('«Что нового» в приложении: строка в окошке «Поддержка» верхнего меню', async ({ page, db, isMobile }) => {
