@@ -78,6 +78,9 @@ function shortLabel(symbol: string, title?: string | null): string {
 const FRAME =
   'grid items-center justify-items-center gap-4 rounded-xl border border-border bg-surface px-4 py-4 sm:px-8 lg:grid-cols-[auto_minmax(0,24rem)] lg:justify-center lg:justify-items-start lg:gap-8 xl:gap-12 xl:py-6'
 
+/** Сцена «Мозга» на широком экране чуть левее: слева от неё много воздуха, а мозг прижимался к тексту (владелец 24.12.2026: «подвинуть чуть-чуть левее») */
+const SCENE_SHIFT = 'xl:-translate-x-12 2xl:-translate-x-24'
+
 /** Высота сцены «Мозга» (ширина — ×1,3); на телефоне — по ширине экрана */
 function useBrainSize() {
   const huge = useMediaQuery('(min-width: 1536px)')
@@ -94,7 +97,7 @@ export function LinkedOrbitPlaceholder() {
   return (
     <div className={FRAME} aria-busy>
       <span className="sr-only">{t.common.loading}</span>
-      <BrainPlaceholder size={size} />
+      <BrainPlaceholder size={size} className={SCENE_SHIFT} />
       <div aria-hidden className="min-h-[26rem] w-full max-w-xl lg:min-h-0 lg:max-w-none" />
     </div>
   )
@@ -229,7 +232,7 @@ export function LinkedOrbit({ conns, pro, onAdd, onOpen, onRefresh, refreshing, 
       data-brain-mode={pending ? 'pending' : kind}
       className={FRAME}
     >
-      <div className="relative grid place-items-center" style={{ width: Math.round(size * 1.3), height: size, maxWidth: '100%' }}>
+      <div className={`relative grid place-items-center ${SCENE_SHIFT}`} style={{ width: Math.round(size * 1.3), height: size, maxWidth: '100%' }}>
         {kind === 'sample' && (
           <span data-brain-sample className="pointer-events-none absolute bottom-2 right-2 z-10 rounded-full border border-border bg-surface/90 px-2.5 py-1 text-xs font-semibold text-muted">
             {c.linked.sampleBadge}
