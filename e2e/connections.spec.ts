@@ -248,6 +248,38 @@ test('Polymarket: исход закрыт ещё раз — автосинхро
   expect(db.inserted.filter((x) => x.table === 'trades')).toHaveLength(0)
 })
 
+test('спот с биржи: проданное само появляется в «Сделках» на вкладке «Спот», купленное и не проданное — нет', async ({ page, db }) => {
+  db.usage = { plan: 'pro_plus', trades_created: 1, trade_limit: null }
+  const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
+  db.trades = [makeTrade(1)]
+  db.connections = [{ id: 'c1', exchange: 'bybit', label: null, api_key: 'AbCdEf123456', last_sync_at: at(1), cursor_at: at(1), last_error: null, created_at: at(9) }]
+  const base = { connection_id: 'c1', asset: 'SOL', quote: 'USDT', fee: 0, fee_asset: null }
+  db.spotFills = [
+    { ...base, external_id: 'bb:s1', side: 'buy', qty: 10, price: 100, at: at(6) },
+    { ...base, external_id: 'bb:s2', side: 'sell', qty: 4, price: 110, at: at(5) },
+    { ...base, external_id: 'bb:s3', side: 'sell', qty: 6, price: 110, at: at(5) },
+    { ...base, external_id: 'bb:s4', asset: 'LINK', side: 'buy', qty: 5, price: 20, at: at(4) },
+  ]
+  await fakeSupabase(page, db)
+  await page.goto('trades?period=all')
+  const spot = page.locator('[data-market-tabs]').getByRole('tab', { name: /Спот/ })
+  await expect(spot).toHaveText('Спот1')
+  await spot.click()
+  await expect(page.locator('[data-coin-chip="SOL"]').first()).toBeVisible()
+  await expect(page.getByText('+100,00 $').first()).toBeVisible()
+  const rows = db.inserted.filter((x) => x.table === 'trades').flatMap((x) => x.body as Record<string, unknown>[])
+  expect(rows.filter((r) => r.market_type === 'spot')).toMatchObject([{ symbol: 'SOLUSDT', side: 'long', size_usd: 1000, external_id: 's:bb:s2', source: 'api' }])
+  // вторая загрузка — только последние сутки с запасом, а не два года заново, и ничего не дублирует
+  const spotCalls = () => db.connCalls!.filter((c) => c.body.path === '/v5/execution/list' && (c.body.params as Record<string, unknown>)?.category === 'spot').length
+  const first = spotCalls()
+  await page.goto('import')
+  await (await openConn(page, 'bybit')).getByRole('button', { name: 'Обновить' }).click()
+  await expect.poll(spotCalls).toBeGreaterThan(first)
+  await expect(page.locator('[data-panel-manage] [data-conn="bybit"]')).toHaveAttribute('data-status', 'ok')
+  expect(spotCalls() - first).toBeLessThanOrEqual(2)
+  expect(db.trades.filter((t) => t.market_type === 'spot')).toHaveLength(1)
+})
+
 test('Polymarket: демо без подключения — пример сделок, в дневник ничего не пишется', async ({ page, db }) => {
   await fakeSupabase(page, db)
   await page.goto('import')

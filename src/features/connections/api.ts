@@ -282,6 +282,11 @@ export function syncConnection(conn: Connection, remaining: () => Promise<number
     fixEntryTimes,
     storedTrades: fetchStoredTrades,
     updateTrades,
+    // спот → сделки; файл грузится по требованию: главному файлу сайта он не нужен
+    spot: {
+      fills: async () => (await import('@/features/portfolio/spotApi')).loadSpotFills(conn, cexCall(conn.id)),
+      held: async () => (await import('@/features/portfolio/spotApi')).refreshHeld(conn, cexCall(conn.id)),
+    },
   })
     .then(
       (r) => {

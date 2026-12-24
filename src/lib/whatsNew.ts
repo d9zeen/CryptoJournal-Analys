@@ -7,6 +7,7 @@
 import { useSyncExternalStore } from 'react'
 
 export const WHATS_NEW = [
+  { id: 'spotTrades', date: '2026-12-24' },
   { id: 'yearRecap', date: '2026-12-23' },
   { id: 'customTheme', date: '2026-12-23' },
   { id: 'report', date: '2026-12-23' },
@@ -18,7 +19,6 @@ export const WHATS_NEW = [
   { id: 'monthRecap', date: '2026-12-12' },
   { id: 'periods', date: '2026-12-06' },
   { id: 'trading212', date: '2026-12-03' },
-  { id: 'cryptoPay', date: '2026-12-01' },
 ] as const
 
 export type WhatsNewId = (typeof WHATS_NEW)[number]['id']

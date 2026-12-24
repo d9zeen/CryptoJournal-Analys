@@ -94,6 +94,8 @@ export type FakeDb = {
   costWrites?: { method: string; body: unknown }[]
   /** этап 2 (0020): история спотовых покупок / продаж */
   spotFills?: Row[]
+  /** spot_sync: подключение → докуда загружена история спота */
+  spotCursors?: Record<string, string>
   /** демо без регистрации (0024): вошли гостем (signInAnonymously); анонимный вход выключен в Supabase */
   guest?: boolean
   anonDisabled?: boolean
@@ -279,7 +281,11 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
     }
     if (path === '/rest/v1/portfolio_snapshots') return json(db.snapshots ?? [])
     if (path === '/rest/v1/spot_fills') return json(db.spotFills ?? [])
-    if (path === '/rest/v1/spot_sync') return json([])
+    // докуда загружена история спота — как в базе: одна строка на подключение (0020)
+    if (path === '/rest/v1/spot_sync') {
+      const cursor = db.spotCursors?.[(url.searchParams.get('connection_id') ?? '').slice(3)]
+      return json(cursor ? [{ cursor_at: cursor }] : [])
+    }
     if (path.endsWith('/rpc/my_referral'))
       return db.referral ? json(db.referral) : route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST202', message: 'Could not find the function' }) })
     if (path.endsWith('/rpc/claim_referral')) {
@@ -291,7 +297,9 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       const b = (body() ?? {}) as Record<string, unknown>
       ;(db.portfolioCalls ??= []).push({ fn: 'add_spot_fills', body: b })
       const items = (b.p_items ?? []) as Row[]
-      db.spotFills = [...(db.spotFills ?? []), ...items]
+      const have = new Set((db.spotFills ?? []).map((f) => f.external_id))
+      db.spotFills = [...(db.spotFills ?? []), ...items.filter((f) => !have.has(f.external_id)).map((f) => ({ ...f, connection_id: b.p_connection }))]
+      if (b.p_cursor) (db.spotCursors ??= {})[String(b.p_connection)] = String(b.p_cursor)
       return json(items.length)
     }
     if (path === '/rest/v1/holdings') {

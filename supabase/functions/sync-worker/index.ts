@@ -14,7 +14,7 @@
  */
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { callLighter } from '../_shared/lighter.ts'
-import { READ_PATHS, callExchange, fetchBalances, fetchSpotFills, HISTORY_BY_PAIR, findTwins, isCex, parseSecret, runSync, twinRange } from './engine.js'
+import { READ_PATHS, callExchange, fetchBalances, fetchSpotFills, HISTORY_BY_PAIR, findTwins, heldAmounts, isCex, parseSecret, runSync, twinRange } from './engine.js'
 
 const ID_CHUNK = 150
 const CHUNK = 500
@@ -105,7 +105,10 @@ Deno.serve(async (req) => {
       /* биржа не отдала историю — попробуем в следующий раз */
     }
   }
+  let fillsLoaded = false
+  let balancesLoaded: number | null = null
   const syncBalances = async (): Promise<number | null> => {
+    if (balancesLoaded !== null) return balancesLoaded
     try {
       // кошельки (0021): монеты — только из нашего списка, по адресам контрактов
       const wallet = conn.exchange === 'evm' || conn.exchange === 'solana'
@@ -115,12 +118,38 @@ Deno.serve(async (req) => {
       const items = await fetchBalances({ exchange: conn.exchange as string, api_key: conn.api_key as string }, { cexCall, coins })
       const { data, error } = await admin.rpc('replace_holdings_for', { p_user: userId, p_connection: conn.id, p_items: items })
       if (error) return null
-      await syncFills(items.map((b) => b.symbol))
+      // история по парам (Binance, BingX) — ещё раз: на балансе могла появиться новая монета
+      if (!fillsLoaded || HISTORY_BY_PAIR.has(conn.exchange as string)) await syncFills(items.map((b) => b.symbol))
       await admin.rpc('portfolio_snapshot_for', { p_user: userId })
-      return data as number
+      balancesLoaded = data as number
+      return balancesLoaded
     } catch {
       return null
     }
+  }
+  /** Все строки таблицы человека пачками по 1000 */
+  const all = async (table: string, columns: string): Promise<Row[]> => {
+    const rows: Row[] = []
+    for (let from = 0; from < 200_000; from += 1000) {
+      const { data, error } = await admin.from(table).select(columns).eq('user_id', userId).order('id').range(from, from + 999)
+      if (error) throw error
+      rows.push(...((data ?? []) as unknown as Row[]))
+      if (!data || data.length < 1000) break
+    }
+    return rows
+  }
+  // спот → сделки (24.12.2026): история покупок / продаж со всех подключений человека и сколько монет сейчас
+  const spot = {
+    fills: async () => {
+      const mine = HISTORY_BY_PAIR.has(conn.exchange as string) ? (await all('holdings', 'id, connection_id, symbol')).filter((h) => h.connection_id === conn.id).map((h) => h.symbol as string) : []
+      await syncFills(mine)
+      fillsLoaded = true
+      return (await all('spot_fills', 'id, connection_id, external_id, asset, quote, side, qty, price, fee, fee_asset, at')).map((f) => ({ ...f, qty: Number(f.qty), price: Number(f.price), fee: Number(f.fee) })) as never
+    },
+    held: async () => {
+      if ((await syncBalances()) === null) throw new Error('BALANCES')
+      return heldAmounts((await all('holdings', 'id, symbol, amount')) as never)
+    },
   }
   // каждый час (cron cj-balances, mode = balances): только балансы, без сделок
   if (body?.mode === 'balances') return json({ holdings: await syncBalances() })
@@ -130,6 +159,7 @@ Deno.serve(async (req) => {
       { id: conn.id as string, exchange: conn.exchange as string, label: conn.label as string | null, api_key: conn.api_key as string, cursor_at: conn.cursor_at as string | null, last_sync_at: conn.last_sync_at as string | null, last_error: conn.last_error as string | null },
       {
         cexCall,
+        spot,
         // какие сделки уже есть у пользователя на этой бирже
         existingIds: async (exchange, ids) => {
           const found = new Set<string>()

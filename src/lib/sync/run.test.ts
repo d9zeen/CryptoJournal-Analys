@@ -42,6 +42,31 @@ describe('runSync', () => {
     expect(log.expiry).toEqual(['2027-01-01T00:00:00Z'])
   })
 
+  it('спот: проданное становится сделкой, баланс спрашиваем только при новых продажах; сбой спота фьючерсы не роняет', async () => {
+    const at = (min: number) => new Date(1730000000000 + min * 60_000).toISOString()
+    const base = { connection_id: 'c1', asset: 'SOL', quote: 'USDT', fee: 0, fee_asset: null }
+    const fills = [
+      { ...base, external_id: 'bb:1', side: 'buy' as const, qty: 10, price: 100, at: at(0) },
+      { ...base, external_id: 'bb:2', side: 'sell' as const, qty: 10, price: 110, at: at(60) },
+    ]
+    let asked = 0
+    const spot = { fills: async () => fills, held: async () => (asked++, {}) }
+    const { d, log } = deps({ spot })
+    expect(await runSync(conn, d)).toEqual({ found: 4, inserted: 3, overLimit: 0 })
+    expect(log.inserted).toEqual([['o:o2', 'o:o3', 's:bb:2']])
+    expect(asked).toBe(1)
+
+    const known = deps({ spot, existingIds: async () => new Set(['o:o1', 's:bb:2']) })
+    expect(await runSync(conn, known.d)).toEqual({ found: 3, inserted: 2, overLimit: 0 })
+    const deleted = deps({ spot, deletedIds: async () => new Map([['s:bb:2', at(90)]]) })
+    expect((await runSync(conn, deleted.d)).inserted).toBe(2)
+    expect(asked).toBe(1)
+
+    const broken = deps({ spot: { fills: async () => fills, held: async () => { throw new Error('down') } } })
+    expect(await runSync(conn, broken.d)).toEqual({ found: 3, inserted: 2, overLimit: 0 })
+    expect(broken.log.touch[0][1]).toBeNull()
+  })
+
   it('та же сделка уже есть с другим номером (файлом) — не пишем второй раз', async () => {
     const asked: string[][] = []
     const { d, log } = deps({

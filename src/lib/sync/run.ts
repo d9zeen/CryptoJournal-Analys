@@ -15,7 +15,8 @@ import { ExchangeError, type CexCall, type CexModule } from './cex'
 import { bingxModule } from './bingx'
 import { okxModule } from './okx'
 import { bitgetModule } from './bitget'
-import { binanceModule } from './binance'
+import { binanceModule, bnbPrices } from './binance'
+import { SPOT_HISTORY, spotTrades, type StoredSpotFill } from '@/lib/portfolio/spotTrades'
 
 /** Биржи с ключом API, кроме Bybit (у него свой путь — с датой окончания ключа) */
 export const CEX_MODULES: Record<string, CexModule> = { bingx: bingxModule, okx: okxModule, bitget: bitgetModule, binance: binanceModule }
@@ -80,6 +81,13 @@ export type SyncDeps = {
   storedTrades?: (exchange: string, ids: string[]) => Promise<PmStored[]>
   /** и обновить их итог; менять, только если записанный выход всё ещё прежний (was) */
   updateTrades?: (exchange: string, items: PmChange[]) => Promise<void>
+  /** спот (24.12.2026): история покупок / продаж → сделки дневника (lib/portfolio/spotTrades.ts) */
+  spot?: {
+    /** забрать новое с биржи и отдать всю записанную историю человека — со всех подключений (купил на одной бирже, продал на другой) */
+    fills: () => Promise<StoredSpotFill[]>
+    /** обновить баланс подключения и отдать, сколько монет сейчас; спрашиваем, только когда есть новые продажи */
+    held: () => Promise<Record<string, number>>
+  }
   /** HISTORY_BUDGET_MS для тестов */
   budgetMs?: number
   now?: () => number
@@ -131,6 +139,26 @@ async function fixOldEntries(conn: SyncConnection, deps: SyncDeps, now: number) 
     if (fixes.length) await deps.fixEntryTimes(conn.exchange, fixes)
   } catch {
     /* в следующий раз */
+  }
+}
+
+/** Новые сделки спота. Биржа не отдала историю или баланс — в следующий раз: фьючерсы из-за этого не падают */
+async function findSpotTrades(conn: SyncConnection, deps: SyncDeps, now: number): Promise<ImportedTrade[]> {
+  if (!deps.spot || !SPOT_HISTORY.has(conn.exchange)) return []
+  try {
+    const fills = await deps.spot.fills()
+    const opts = { connection: conn.id, exchange: conn.exchange, now }
+    const ids = spotTrades(fills, opts).map((t) => t.external_id)
+    if (!ids.length) return []
+    const known = new Set([...(await deps.existingIds(conn.exchange, ids)), ...((await deps.deletedIds?.(conn.exchange, ids))?.keys() ?? [])])
+    if (ids.every((id) => known.has(id))) return []
+    const bnbPrice = await bnbPrices(
+      fills.filter((f) => f.fee_asset === 'BNB' && f.asset !== 'BNB').map((f) => ({ time: Date.parse(f.at), commission: String(f.fee), commissionAsset: 'BNB' })),
+      deps.fetchFn,
+    )
+    return spotTrades(fills, { ...opts, held: await deps.spot.held(), bnbPrice }).filter((t) => !known.has(t.external_id))
+  } catch {
+    return []
   }
 }
 
@@ -304,6 +332,7 @@ export async function runSync(conn: SyncConnection, deps: SyncDeps): Promise<Syn
       throw new SyncError('UNSUPPORTED')
     }
 
+    trades = [...trades, ...(await findSpotTrades(conn, deps, now))]
     const res = await save(conn, deps, trades, now)
     if (conn.exchange === 'bybit') await fixOldEntries(conn, deps, now)
     if (changes.length) await deps.updateTrades?.(conn.exchange, changes)

@@ -105,7 +105,7 @@ export type BinancePositions = Map<string, number>
 
 /** Доллары Binance: стейблкоины и расчётные «кредиты» фьючерсов в Европе (BNFCR), залоговые BFUSD / LDUSDT */
 const isUsd = (asset: string | undefined) => USD_COINS.has(asset?.toUpperCase() ?? '') || /^(BNFCR|BFUSD|LDUSDT|USD1)$/i.test(asset ?? '')
-const isBnb = (f: BinanceFill) => f.commissionAsset?.toUpperCase() === 'BNB' && (num(f.commission) ?? 0) !== 0
+const isBnb = (f: Pick<BinanceFill, 'commission' | 'commissionAsset'>) => f.commissionAsset?.toUpperCase() === 'BNB' && (num(f.commission) ?? 0) !== 0
 
 /**
  * Комиссия в долларах: USDT / USDC — как есть; BNB — по цене BNB, а цены нет — по обычной ставке со скидкой за BNB
@@ -122,7 +122,7 @@ function feeUsd(f: BinanceFill, bnbAt: (time: number) => number | null = () => n
 const HOUR = 3_600_000
 
 /** Цена BNB в час исполнения: открытые свечи (Binance, не ответила — Bybit, OKX). Комиссий в BNB нет — никого не спрашиваем */
-export async function bnbPrices(fills: BinanceFill[], fetchFn: typeof fetch = fetch): Promise<(time: number) => number | null> {
+export async function bnbPrices(fills: Pick<BinanceFill, 'time' | 'commission' | 'commissionAsset'>[], fetchFn: typeof fetch = fetch): Promise<(time: number) => number | null> {
   const hours = [...new Set(fills.filter(isBnb).map((f) => Math.floor(f.time / HOUR) * HOUR))].sort((a, b) => a - b)
   const price = new Map<number, number>()
   const load = async (source: CandleSource, size: number) => {
