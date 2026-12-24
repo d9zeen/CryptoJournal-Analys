@@ -261,7 +261,7 @@ export function PortfolioPage() {
 /**
  * Сводка одной карточкой (вариант B владельца, 22.12.2026: «одна сводка, доли в таблице»; до этого — карточка стоимости + большое кольцо рядом).
  * Слева: маленькое кольцо долей, одна крупная цифра стоимости, три показателя, лучшая / худшая монета за 24 ч строкой.
- * Справа: график стоимости (ниже, чем раньше: 220px). Доли каждой монеты — полоской в таблице, легенды кольца нет — без повторов.
+ * Справа: график стоимости (от 300px, на широком мониторе ~350px: владелец 24.12.2026 «расширить плашку, сделать больше кольцо и кривую»). Доли каждой монеты — полоской в таблице, легенды кольца нет — без повторов.
  * Ведёшь мышью по графику — крупная цифра показывает стоимость в этой точке, строка над графиком — дату и изменение с начала периода;
  * убрал мышь — цифра возвращается к «сейчас». Подсказки «ведите по графику» больше нет: всё и так видно при наведении.
  */
@@ -298,14 +298,14 @@ function ValueCard({
     <section
       data-portfolio-value
       style={{ '--i': 0 } as CSSProperties}
-      className="rise grid min-w-0 gap-6 rounded-lg border border-border bg-surface p-4 sm:p-6 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)] xl:gap-10"
+      className="rise grid min-w-0 gap-6 rounded-lg border border-border bg-surface p-4 sm:p-6 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)] xl:gap-10 2xl:grid-cols-[minmax(0,40rem)_minmax(0,1fr)] min-[1800px]:grid-cols-[minmax(0,44rem)_minmax(0,1fr)]"
     >
-      <div className="flex min-w-0 flex-col gap-5">
-        <div className="flex min-w-0 items-center gap-4 sm:gap-5">
+      <div className="flex min-w-0 flex-col gap-5 2xl:gap-7">
+        <div className="flex min-w-0 items-center gap-4 sm:gap-6">
           <MiniRing rows={rows} />
           <div className="min-w-0">
             <h2 className="text-sm text-muted">{scrub ? (filtered ? p.chart.whole : p.chart.title) : k.value}</h2>
-            <p data-hero className="hero-figure mt-1 text-3xl font-semibold sm:text-4xl 2xl:text-5xl">
+            <p data-hero className="hero-figure mt-1 text-3xl font-semibold sm:text-4xl 2xl:text-5xl min-[1800px]:text-6xl">
               {/* счётчик не размонтируется на время наведения — иначе после него цифра заново набегала бы с нуля */}
               <span className={scrub ? 'hidden' : undefined}>
                 <AnimatedNumber value={totals.value} format={formatUsd} />
@@ -411,8 +411,8 @@ function ValueCard({
             ))}
           </div>
         </div>
-        {/* график: 200px на телефоне, 220px на компьютере; на xl — вровень с левой колонкой */}
-        <div data-portfolio-chart className="relative mt-3 h-[200px] sm:h-[220px] xl:h-auto xl:min-h-[220px] xl:flex-1">
+        {/* график: 200px на телефоне, 280px на планшете; на xl — от 300px, вровень с левой колонкой */}
+        <div data-portfolio-chart className="relative mt-3 h-[200px] sm:h-[280px] xl:h-auto xl:min-h-[300px] xl:flex-1">
           <div className="absolute inset-0">
             {series.length >= 2 ? (
               <Suspense fallback={<Skeleton className="h-full" />}>
@@ -440,7 +440,7 @@ function Stat({
   return (
     <div {...rest} className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className={`num text-lg font-semibold ${tone}`}>{value}</dd>
+      <dd className={`num text-lg font-semibold 2xl:text-2xl ${tone}`}>{value}</dd>
       <dd className="text-xs text-muted">{children}</dd>
     </div>
   )
@@ -451,6 +451,7 @@ const signedPct = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + formatPerc
 /**
  * Маленькое кольцо долей в сводке (вариант B): 4 крупные монеты цветом их логотипа + «Другое» серым, без плашек и легенды —
  * доли числом и полоской в таблице. Прорисовывается по кругу, как большое кольцо (.ring-draw).
+ * Размер: 208px от 1536px, 160 от 1280, 128 уже (было 88; владелец 24.12.2026: «побольше, чтобы нормально наводиться»), на телефоне 72.
  * Мышь на куске (владелец 24.12.2026) — под кольцом карточка (над ним она уходила бы под верхнее меню): монета, доля, сумма; у «Другого» — какие монеты внутри; остальные куски тише.
  * Кусок ищем по углу (ringSegmentAt): монета на 1 % — это 2 пикселя, точно в неё мышью не попасть.
  */
@@ -489,7 +490,7 @@ function MiniRing({ rows }: { rows: PortfolioRow[] }) {
         aria-label={fmt(a.barLabel, { list: parts.map((s) => `${name(s)} ${formatPercent(s.share)}`).join(', ') })}
         data-alloc-donut
         data-hover={on ? key(on) : undefined}
-        className="alloc-bar block size-[72px] sm:size-[88px]"
+        className="alloc-bar block size-[72px] sm:size-32 xl:size-40 2xl:size-52"
       >
         <defs>
           <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="108" height="108">
@@ -1409,15 +1410,8 @@ function PortfolioSkeleton() {
   return (
     <div className="mx-auto flex w-full max-w-[2200px] flex-col gap-4">
       <Skeleton className="h-10 w-48" />
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-24" />
-        ))}
-      </div>
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <Skeleton className="h-80" />
-        <Skeleton className="h-80" />
-      </div>
+      {/* карточка-сводка той же высоты, что настоящая, — таблица под ней не прыгает */}
+      <Skeleton className="h-[34rem] sm:h-[43rem] xl:h-96 2xl:h-[27.5rem]" />
       <Skeleton className="h-96" />
     </div>
   )
