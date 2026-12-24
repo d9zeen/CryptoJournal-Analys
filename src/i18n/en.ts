@@ -1249,6 +1249,16 @@ export const en: Dict = {
     nothingNew: 'no new trades',
     error: 'failed — see details on the Exchanges page',
     toTrades: 'Go to trades',
+    late: {
+      title: { one: 'Older trade added', few: 'Older trades added', many: 'Older trades added' },
+      count: { one: '{n} trade', few: '{n} trades', many: '{n} trades' },
+      note: {
+        one: "It wasn't in your journal before. In the calendar it sits on its own date, but your total PnL includes it only now.",
+        few: "They weren't in your journal before. In the calendar they sit on their own dates, but your total PnL includes them only now.",
+        many: "They weren't in your journal before. In the calendar they sit on their own dates, but your total PnL includes them only now.",
+      },
+      show: 'View these trades',
+    },
   },
   portfolio: {
     title: 'Portfolio',

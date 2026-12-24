@@ -3,11 +3,18 @@
  * импорт файла и синхронизация биржи. Видно на любой странице дневника, пока что-то идёт, и ещё несколько секунд после.
  * Кольцо прогресса — stroke-dashoffset, галочка рисуется линией (CheckMark). Свернуть ⌄ / закрыть ✕ (закрыть — только когда всё готово).
  * Телефон — над нижним меню, во всю ширину с отступами; от 768px — справа внизу, 340px.
+ * Здесь же — «Добавлены старые сделки» (24.12.2026, lib/lateNotice.ts): биржа отдала давно закрытое, общий PnL изменился — откуда, сколько и за какие даты.
+ * Само не закрывается; видно там, где PnL и сделки (на форме сделки и в настройках закрывало бы «Сохранить»).
  */
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { fmt, plural, useT } from '@/i18n'
-import { formatNumber } from '@/lib/format'
+import { formatDateShort, formatNumber, formatPnl, pnlClass } from '@/lib/format'
+import { exchangeName } from '@/lib/exchanges'
+import { dismissLate, useLate } from '@/lib/lateNotice'
+import type { LateGroup } from '@/lib/calc/lateTrades'
+import { marketTabOf } from '@/features/trades/filters'
+import { ExchangeLogo } from './ExchangeLogo'
 import { clearFinished, useActivities, type Activity } from '@/lib/activity'
 import { CheckMark } from './CheckMark'
 import { Shimmer } from './fx/Shimmer'
@@ -15,11 +22,16 @@ import { DigitTicker } from './fx/DigitTicker'
 
 /** Через сколько закрыть окошко, когда всё загрузилось */
 const HIDE_AFTER = 8000
+/** Где видны PnL и список сделок — там и объясняем, почему они изменились */
+const LATE_PAGES = new Set(['/dashboard', '/calendar', '/trades', '/analysis', '/import'])
 
 export function ActivityToast() {
   const t = useT()
   const a = t.activity
   const items = useActivities()
+  const known = useLate()
+  const { pathname } = useLocation()
+  const late = known && LATE_PAGES.has(pathname) ? known : null
   const [collapsed, setCollapsed] = useState(false)
   const running = items.filter((x) => x.status === 'running')
   const lastFinished = Math.max(0, ...items.map((x) => x.finishedAt ?? 0))
@@ -31,8 +43,13 @@ export function ActivityToast() {
     return () => window.clearTimeout(id)
   }, [items.length, running.length, lastFinished])
 
-  if (!items.length) return null
+  if (!items.length && !late) return null
   const inserted = items.reduce((s, x) => s + (x.inserted ?? 0), 0)
+  const markets = new Set(late?.groups.map((g) => marketTabOf(g.market)))
+  const close = () => {
+    clearFinished()
+    if (late) dismissLate()
+  }
 
   return (
     <section
@@ -42,7 +59,7 @@ export function ActivityToast() {
       className={`activity-toast ${running.length ? 'beam-run' : ''} fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 overflow-hidden rounded-xl border border-border bg-surface text-text shadow-2xl md:inset-x-auto md:right-6 md:bottom-6 md:w-[340px]`}
     >
       <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-        <h2 className="truncate text-sm font-semibold">{running.length ? plural(running.length, a.running) : a.allDone}</h2>
+        <h2 className="truncate text-sm font-semibold">{running.length ? plural(running.length, a.running) : late ? plural(late.count, a.late.title) : a.allDone}</h2>
         <span className="flex shrink-0 items-center gap-1">
           <button
             type="button"
@@ -56,7 +73,7 @@ export function ActivityToast() {
             </svg>
           </button>
           {!running.length && (
-            <button type="button" onClick={clearFinished} aria-label={a.close} className="grid size-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text">
+            <button type="button" onClick={close} aria-label={a.close} className="grid size-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text">
               <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden>
                 <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
               </svg>
@@ -70,10 +87,14 @@ export function ActivityToast() {
             {items.map((x) => (
               <Row key={x.id} item={x} />
             ))}
+            {late?.groups.map((g) => (
+              <LateRow key={`${g.exchange}|${g.market}`} group={g} />
+            ))}
           </ul>
-          {!running.length && inserted > 0 && (
-            <Link to="/trades" onClick={clearFinished} className="block border-t border-border px-4 py-2.5 text-sm font-medium text-primary hover:bg-surface-2/60">
-              {a.toTrades} →
+          {late && <p className="px-4 pb-3 text-xs text-muted">{plural(late.count, a.late.note)}</p>}
+          {!running.length && (inserted > 0 || late) && (
+            <Link to={markets.size === 1 ? `/trades?market=${[...markets][0]}` : '/trades'} onClick={close} className="block border-t border-border px-4 py-2.5 text-sm font-medium text-primary hover:bg-surface-2/60">
+              {late ? a.late.show : a.toTrades} →
             </Link>
           )}
         </>
@@ -107,6 +128,29 @@ function Row({ item }: { item: Activity }) {
         </span>
       </span>
       <Ring item={item} />
+    </li>
+  )
+}
+
+/** Старые сделки одной биржи и рынка: сколько, за какие даты и сколько это добавило к PnL */
+function LateRow({ group: g }: { group: LateGroup }) {
+  const t = useT()
+  const from = formatDateShort(g.from)
+  const to = formatDateShort(g.to)
+  return (
+    <li data-activity-item="late" className="flex items-center gap-3 border-t border-border px-4 py-2.5 first:border-t-0">
+      <ExchangeLogo id={g.exchange} className="size-8 rounded-lg" />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline justify-between gap-2 text-sm font-medium">
+          <span className="truncate">
+            {exchangeName(g.exchange, g.exchange)} · {t.trades.market[marketTabOf(g.market)]}
+          </span>
+          <span className={`num shrink-0 ${pnlClass(g.pnl)}`}>{formatPnl(g.pnl)}</span>
+        </span>
+        <span className="block text-xs text-muted">
+          {plural(g.count, t.activity.late.count)} · {from === to ? from : `${from} – ${to}`}
+        </span>
+      </span>
     </li>
   )
 }
