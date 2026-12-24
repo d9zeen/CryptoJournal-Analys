@@ -1709,6 +1709,7 @@ export const en: Dict = {
     menuSub: 'latest — {date}',
     unseen: 'something new',
     items: {
+      spotTrades: { title: 'Spot in Trades', text: 'Spot sales on connected exchanges now become trades: the entry price is the average of your buys, fees included.' },
       yearRecap: { title: 'Year in review', text: 'From December 31, Statistics shows your year: the result, a comparison with last year, the curve and a bar for every month.' },
       customTheme: { title: 'Your own theme', text: 'In Settings → Appearance you can build your own theme: buttons, charts, background and logo colors, separately for light and dark.' },
       report: { title: 'Report a problem', text: 'Describe a problem right on the site from the Support window — the page and browser are added for you, and the reply and status show up there too.' },
@@ -1720,7 +1721,6 @@ export const en: Dict = {
       monthRecap: { title: 'Month in review', text: 'Statistics now has a monthly recap: what worked, where you lost and your most expensive mistake.' },
       periods: { title: '3, 6 and 12-month plans', text: 'The longer the term, the cheaper it gets: 12% off for a year.' },
       trading212: { title: 'Trading 212 by file', text: 'Upload a Trading 212 export — stock and CFD trades land in your journal, with amounts converted to dollars.' },
-      cryptoPay: { title: 'Pay with crypto', text: 'Pay for a plan in USDT or USDC — the subscription turns on by itself once the transfer is confirmed.' },
     },
   },
   legal: {

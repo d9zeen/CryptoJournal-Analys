@@ -158,12 +158,12 @@ export type SpotFillLike = { asset: string; quote: string; side: 'buy' | 'sell';
 export type CostBasis = { qty: number; avg: number | null; realized: number; bought: number }
 
 /** Котировки, равные доллару: только по ним считаем цену входа (BTC-котировки без исторической цены BTC не считаем) */
-const USD_QUOTES: ReadonlySet<string> = new Set(['USDT', 'USDC', 'FDUSD', 'USDE', 'TUSD', 'BUSD', 'USD1', 'DAI', 'USD'])
+export const USD_QUOTES: ReadonlySet<string> = new Set(['USDT', 'USDC', 'FDUSD', 'USDE', 'TUSD', 'BUSD', 'USD1', 'DAI', 'USD'])
 
 /** Тикер биржи → монета портфеля (TON → GRAM): балансы записаны под нашим именем, а история — под тикером биржи */
-const coinOf = (asset: string) => ASSET_ALIAS[asset] ?? asset
+export const coinOf = (asset: string) => ASSET_ALIAS[asset] ?? asset
 /** Комиссия, взятая самой монетой */
-const feeIn = (f: SpotFillLike, asset: string) => (f.fee_asset !== null && coinOf(f.fee_asset) === asset ? f.fee : 0)
+export const feeIn = (f: SpotFillLike, asset: string) => (f.fee_asset !== null && coinOf(f.fee_asset) === asset ? f.fee : 0)
 
 /** Сколько монет сейчас по символам — для costBasis (все источники вместе) */
 export function heldAmounts(holdings: Holding[]): Record<string, number> {
@@ -200,16 +200,25 @@ export function costBasis(fills: SpotFillLike[], held?: Record<string, number>):
 
 const EPS = 1e-12
 
-function assetBasis(asset: string, fills: SpotFillLike[], held: number | null): CostBasis {
-  const got = (f: SpotFillLike) => Math.max(0, f.qty - feeIn(f, asset))
-  const spent = (f: SpotFillLike) => f.qty + feeIn(f, asset)
+/**
+ * Монеты, ушедшие без продажи за доллары (вывод, обмен на другую монету): сколько их всего ушло к моменту после каждой сделки.
+ * held — сколько монет на самом деле сейчас; null — ничего не уходило. fills — одна монета, по времени.
+ */
+export function leavingCoins(fills: SpotFillLike[], asset: string, held: number | null): number[] {
   // сколько монет было по истории после каждой сделки
   let q = 0
-  const after = fills.map((f) => (q = f.side === 'buy' ? q + got(f) : Math.max(0, q - spent(f))))
+  const after = fills.map((f) => (q = f.side === 'buy' ? q + Math.max(0, f.qty - feeIn(f, asset)) : Math.max(0, q - f.qty - feeIn(f, asset))))
   // сколько из них потом уже не продавали — только такие могли уйти без продажи
   const free = [...after]
   for (let i = free.length - 2; i >= 0; i--) free[i] = Math.min(free[i], free[i + 1])
   const gone = held === null ? 0 : Math.max(0, q - held)
+  return free.map((x) => Math.min(gone, x))
+}
+
+function assetBasis(asset: string, fills: SpotFillLike[], held: number | null): CostBasis {
+  const got = (f: SpotFillLike) => Math.max(0, f.qty - feeIn(f, asset))
+  const spent = (f: SpotFillLike) => f.qty + feeIn(f, asset)
+  const leaves = leavingCoins(fills, asset, held)
 
   let qty = 0
   let cost = 0
@@ -231,7 +240,7 @@ function assetBasis(asset: string, fills: SpotFillLike[], held: number | null): 
       qty -= sold
     }
     // ушедшие без продажи снимаем как можно раньше, по средней — цена остальных не меняется
-    const out = Math.min(gone, free[i]) - left
+    const out = leaves[i] - left
     if (out > 0 && qty > EPS) {
       cost -= (cost / qty) * Math.min(out, qty)
       qty -= Math.min(out, qty)

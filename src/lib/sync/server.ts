@@ -7,3 +7,5 @@ export { buildQuery, bybitSignature, callExchange, isCex, parseSecret, READ_PATH
 export { fetchBalances, type Balance } from '../portfolio/balances'
 export { fetchSpotFills, HISTORY_BY_PAIR, type KnownAsset, type SpotFill } from '../portfolio/fills'
 export { findTwins, twinRange, type TwinCandidate } from '../import/twins'
+export { heldAmounts } from '../calc/portfolio'
+export type { StoredSpotFill } from '../portfolio/spotTrades'
