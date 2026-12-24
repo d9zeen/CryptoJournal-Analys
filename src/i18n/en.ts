@@ -1249,6 +1249,21 @@ export const en: Dict = {
     nothingNew: 'no new trades',
     error: 'failed — see details on the Exchanges page',
     toTrades: 'Go to trades',
+    fresh: {
+      one: 'New trade',
+      many: { one: '{n} new trade', few: '{n} new trades', many: '{n} new trades' },
+      more: { one: 'and {n} more trade', few: 'and {n} more trades', many: 'and {n} more trades' },
+      total: 'Total',
+    },
+    late: {
+      title: { one: 'Older trade added', many: 'Older trades added' },
+      count: { one: '{n} trade', few: '{n} trades', many: '{n} trades' },
+      note: {
+        one: "It wasn't in your journal before. In the calendar it sits on its own date, but your total PnL includes it only now.",
+        many: "They weren't in your journal before. In the calendar they sit on their own dates, but your total PnL includes them only now.",
+      },
+      show: 'View these trades',
+    },
   },
   portfolio: {
     title: 'Portfolio',
@@ -1709,6 +1724,7 @@ export const en: Dict = {
     menuSub: 'latest — {date}',
     unseen: 'something new',
     items: {
+      newTrade: { title: 'New trade pop-up', text: 'When a trade arrives from a connected exchange, a small window in the corner shows the coin, side and result. Click it to open the trade.' },
       spotTrades: { title: 'Spot in Trades', text: 'Spot sales on connected exchanges now become trades: the entry price is the average of your buys, fees included.' },
       yearRecap: { title: 'Year in review', text: 'From December 31, Statistics shows your year: the result, a comparison with last year, the curve and a bar for every month.' },
       customTheme: { title: 'Your own theme', text: 'In Settings → Appearance you can build your own theme: buttons, charts, background and logo colors, separately for light and dark.' },
@@ -1720,7 +1736,6 @@ export const en: Dict = {
       lighter: { title: 'Lighter', text: 'Lighter trades arrive on their own — a wallet address is enough, no key needed.' },
       monthRecap: { title: 'Month in review', text: 'Statistics now has a monthly recap: what worked, where you lost and your most expensive mistake.' },
       periods: { title: '3, 6 and 12-month plans', text: 'The longer the term, the cheaper it gets: 12% off for a year.' },
-      trading212: { title: 'Trading 212 by file', text: 'Upload a Trading 212 export — stock and CFD trades land in your journal, with amounts converted to dollars.' },
     },
   },
   legal: {

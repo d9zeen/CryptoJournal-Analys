@@ -39,6 +39,7 @@ import {
   portfolioSeries,
   estimateHistory,
   portfolioTotals,
+  ringSegmentAt,
   type Coin,
   type PortfolioRange,
   type PortfolioRow,
@@ -450,56 +451,99 @@ const signedPct = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + formatPerc
 /**
  * Маленькое кольцо долей в сводке (вариант B): 4 крупные монеты цветом их логотипа + «Другое» серым, без плашек и легенды —
  * доли числом и полоской в таблице. Прорисовывается по кругу, как большое кольцо (.ring-draw).
+ * Мышь на куске (владелец 24.12.2026) — под кольцом карточка (над ним она уходила бы под верхнее меню): монета, доля, сумма; у «Другого» — какие монеты внутри; остальные куски тише.
+ * Кусок ищем по углу (ringSegmentAt): монета на 1 % — это 2 пикселя, точно в неё мышью не попасть.
  */
 const MINI = { r: 40, w: 14, gap: 2 }
 const MINI_C = 2 * Math.PI * MINI.r
+/** сколько монет «Другого» перечислить в карточке */
+const MINI_OTHER = 5
 function MiniRing({ rows }: { rows: PortfolioRow[] }) {
   const t = useT()
   const a = t.portfolio.alloc
   const maskId = `mini-ring-${useId().replace(/:/g, '')}`
+  const [hover, setHover] = useState<string | null>(null)
   const parts = allocation(rows, 4).filter((s, _, all) => all.length === 1 || s.share >= 0.0005)
   if (!parts.length) return null
   const sum = parts.reduce((x, s) => x + s.share, 0) || 1
   const single = parts.length === 1
   let at = 0
+  const key = (s: { symbol: string | null }) => s.symbol ?? 'other'
   const name = (s: { symbol: string | null }) => (s.symbol === null ? a.other : s.symbol === 'POLYMARKET' ? t.portfolio.polymarket : s.symbol)
+  const on = parts.find((s) => key(s) === hover)
+  const inside = on?.symbol === null ? rows.filter((r) => r.value !== null && r.value > 0).slice(4) : []
+  // только мышь: у пальца нет «ушёл с кольца»
+  const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') return
+    const box = e.currentTarget.getBoundingClientRect()
+    const x = ((e.clientX - box.left) / box.width) * 108 - 54
+    const y = ((e.clientY - box.top) / box.height) * 108 - 54
+    const i = Math.abs(Math.hypot(x, y) - MINI.r) > MINI.w / 2 + 4 ? -1 : ringSegmentAt(parts.map((s) => s.share), Math.atan2(y, x) / (2 * Math.PI) + 0.25)
+    setHover(i < 0 ? null : key(parts[i]))
+  }
   return (
-    <svg
-      viewBox="0 0 108 108"
-      role="img"
-      aria-label={fmt(a.barLabel, { list: parts.map((s) => `${name(s)} ${formatPercent(s.share)}`).join(', ') })}
-      data-alloc-donut
-      className="size-[72px] shrink-0 sm:size-[88px]"
-    >
-      <defs>
-        <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="108" height="108">
-          <circle cx="54" cy="54" r={MINI.r} fill="none" stroke="white" strokeWidth={MINI.w + 4} strokeDasharray={MINI_C} transform="rotate(-90 54 54)" className="ring-draw" style={{ '--ring-len': MINI_C } as CSSProperties} />
-        </mask>
-      </defs>
-      <g mask={`url(#${maskId})`}>
-        {parts.map((s, i) => {
-          const len = (s.share / sum) * MINI_C
-          const start = at
-          at += len
-          return (
-            <circle
-              key={s.symbol ?? 'other'}
-              data-seg={s.symbol ?? 'other'}
-              cx="54"
-              cy="54"
-              r={MINI.r}
-              fill="none"
-              strokeWidth={MINI.w}
-              strokeDasharray={single ? `${MINI_C} 0` : `${Math.max(0.01, len - MINI.gap)} ${MINI_C}`}
-              strokeDashoffset={single ? 0 : -(start + MINI.gap / 2)}
-              transform="rotate(-90 54 54)"
-              className="ring-coin"
-              style={ringColor(s.symbol === null ? null : s.color, `var(--color-alloc-${s.symbol === null ? 'other' : i + 1})`)}
-            />
-          )
-        })}
-      </g>
-    </svg>
+    <div className="relative shrink-0" onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
+      <svg
+        viewBox="0 0 108 108"
+        role="img"
+        aria-label={fmt(a.barLabel, { list: parts.map((s) => `${name(s)} ${formatPercent(s.share)}`).join(', ') })}
+        data-alloc-donut
+        data-hover={on ? key(on) : undefined}
+        className="alloc-bar block size-[72px] sm:size-[88px]"
+      >
+        <defs>
+          <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="108" height="108">
+            <circle cx="54" cy="54" r={MINI.r} fill="none" stroke="white" strokeWidth={MINI.w + 4} strokeDasharray={MINI_C} transform="rotate(-90 54 54)" className="ring-draw" style={{ '--ring-len': MINI_C } as CSSProperties} />
+          </mask>
+        </defs>
+        <g mask={`url(#${maskId})`}>
+          {parts.map((s, i) => {
+            const len = (s.share / sum) * MINI_C
+            const start = at
+            at += len
+            return (
+              <circle
+                key={key(s)}
+                data-seg={key(s)}
+                data-on={on === s ? '' : undefined}
+                cx="54"
+                cy="54"
+                r={MINI.r}
+                fill="none"
+                strokeWidth={MINI.w}
+                strokeDasharray={single ? `${MINI_C} 0` : `${Math.max(0.01, len - MINI.gap)} ${MINI_C}`}
+                strokeDashoffset={single ? 0 : -(start + MINI.gap / 2)}
+                transform="rotate(-90 54 54)"
+                className="alloc-seg ring-coin"
+                style={ringColor(s.symbol === null ? null : s.color, `var(--color-alloc-${s.symbol === null ? 'other' : i + 1})`)}
+              />
+            )
+          })}
+        </g>
+      </svg>
+      {on && (
+        <div aria-hidden data-ring-tip className="pointer-events-none absolute top-full left-0 z-20 mt-2 rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm whitespace-nowrap shadow-lg">
+          <p className="flex items-center gap-2">
+            {on.symbol === null ? <i className="ring-coin-bg size-2.5 rounded-[3px]" style={ringColor(null, 'var(--color-alloc-other)')} /> : <CoinIcon symbol={on.symbol} icon={rows.find((r) => r.symbol === on.symbol)?.coin?.icon} size={20} />}
+            <b className="font-semibold">{name(on)}</b>
+            <span className="num ml-2">{formatPercent(on.share)}</span>
+            <span className="num text-muted">{formatUsd(on.value)}</span>
+          </p>
+          {inside.length > 0 && (
+            <ul className="mt-2 grid gap-1.5 border-t border-border pt-2 text-xs">
+              {inside.slice(0, MINI_OTHER).map((r) => (
+                <li key={r.symbol} className="flex items-center gap-2">
+                  <CoinIcon symbol={r.symbol} icon={r.coin?.icon} size={16} />
+                  <span className="font-medium">{name(r)}</span>
+                  <span className="num ml-auto pl-4 text-muted">{formatUsd(r.value)}</span>
+                </li>
+              ))}
+              {inside.length > MINI_OTHER && <li className="text-muted">+ {plural(inside.length - MINI_OTHER, t.portfolio.kpi.coins)}</li>}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 

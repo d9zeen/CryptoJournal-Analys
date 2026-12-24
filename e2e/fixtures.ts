@@ -364,7 +364,7 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       const conns = (db.connections ??= [])
       if (fn === 'add_exchange_connection') {
         const id = `c${conns.length + 1}`
-        conns.push({ id, exchange: b.p_exchange, label: b.p_label, api_key: b.p_exchange === 'solana' ? String(b.p_api_key).trim() : String(b.p_api_key).toLowerCase(), last_sync_at: null, cursor_at: null, last_error: null, created_at: '2026-11-05T10:00:00Z' })
+        conns.push({ id, exchange: b.p_exchange, label: b.p_label, api_key: b.p_exchange === 'solana' ? String(b.p_api_key).trim() : String(b.p_api_key).toLowerCase(), last_sync_at: null, cursor_at: null, last_error: null, created_at: new Date().toISOString() })
         return json(id)
       }
       if (fn === 'delete_exchange_connection') {
@@ -464,7 +464,12 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
           const lim = Date.parse(v.replaceAll('"', ''))
           return op === 'gte' ? at >= lim : at < lim
         }
-        const rows = db.trades.filter((t) => !groups.length || groups.some((g) => g.every((c) => fits(t, c))))
+        // «старые сделки» (features/connections/lateTrades.ts): только по API и записанные до / после момента
+        const source = url.searchParams.get('source')
+        const written = url.searchParams.get('created_at')?.match(/^(gt|lte)\.(.*)$/)
+        const side = (t: Row) => !written || Date.parse(String(t.created_at)) > Date.parse(written[2]) === (written[1] === 'gt')
+        const rows = db.trades.filter((t) => (!groups.length || groups.some((g) => g.every((c) => fits(t, c)))) && (!source || source === `eq.${t.source}`) && side(t))
+        if (source && url.searchParams.get('order')?.startsWith('exit_at.desc')) rows.sort((a, b) => Date.parse(String(b.exit_at)) - Date.parse(String(a.exit_at)))
         const page = rows.slice(offset, offset + limit)
         const total = rows.length
         return route.fulfill({
@@ -485,7 +490,7 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
         if (!Array.isArray(b) && row.id && db.trades.some((t) => t.id === row.id))
           return json({ code: '23505', message: 'duplicate key value violates unique constraint "trades_pkey"' }, 409)
         db.inserted.push({ table: 'trades', body: b })
-        for (const row of Array.isArray(b) ? b : [b]) db.trades.push(makeTrade(db.trades.length + 100, row))
+        for (const row of Array.isArray(b) ? b : [b]) db.trades.push(makeTrade(db.trades.length + 100, { created_at: new Date().toISOString(), ...row }))
         return route.fulfill({ status: 201, body: '' })
       }
       // массовые действия: PATCH / DELETE с ?id=in.(a,b,…) — применяем к db.trades, как база
