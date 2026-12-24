@@ -4,7 +4,7 @@
  * Telegram-бот и «Написать письмо». Письмо открывается сразу новым: у вошедшего с почтой Gmail — окно нового письма в Gmail
  * (mailto у многих ничего не открывает — почтовая программа не настроена), у остальных — mailto; тема и id аккаунта уже вписаны.
  * Адрес виден текстом под кнопками — его можно выделить. Почты нет в src/lib/links.ts — только Telegram.
- * Стоит: шапка главной (variant="nav" — как ссылки меню), капсула верхней полосы приложения (variant="tab" — последним пунктом, как вкладка).
+ * Стоит: шапка главной (variant="nav" — как ссылки меню), капсула верхней полосы приложения (variant="tab" — последним пунктом, как вкладка), капсула меню главной с 1024px (variant="capsule").
  * «Сообщить о проблеме» (владелец 23.12.2026, временно) — форма прямо в окошке (ReportForm): только вошедшим, не гостю демо
  * (у гостя нет почты — ответить некуда). Внизу — три последних своих сообщения со статусом (MyReports). Черновик живёт здесь: закрыл окошко — откроется снова на форме с текстом.
  * «Что нового» (23.12.2026) — тонкая строка внизу окошка → /whats-new; вышло новое, а человек страницу ещё не открывал — маленькая точка у надписи «Поддержка» и у строки.
@@ -39,7 +39,7 @@ export function mailHref(to: string, subject: string, body: string, gmail: boole
     : `mailto:${to}?subject=${q(subject)}${text}`
 }
 
-export function SupportMenu({ variant, align = 'right', className = '' }: { variant: 'nav' | 'tab'; align?: 'left' | 'right'; className?: string }) {
+export function SupportMenu({ variant, align = 'right', className = '' }: { variant: 'nav' | 'tab' | 'capsule'; align?: 'left' | 'right'; className?: string }) {
   const t = useT()
   const lang = useLang()
   const s = t.support
@@ -104,7 +104,10 @@ export function SupportMenu({ variant, align = 'right', className = '' }: { vari
             ? `flex shrink-0 items-center rounded-full py-1.5 text-sm font-medium whitespace-nowrap transition-colors ${NAV_PAD} ${
                 open ? 'bg-surface-2 text-text' : 'text-muted hover:text-text'
               }`
-            : `hover:text-text ${open ? 'text-text' : ''}`
+            : variant === 'capsule'
+              ? // капсула меню главной (LandingNav): пилюля, как соседние пункты
+                `flex items-center rounded-full px-3 py-1.5 font-medium transition-colors duration-300 xl:px-4 ${open ? 'bg-surface-2 text-text' : 'text-muted hover:bg-surface-2/60 hover:text-text'}`
+              : `hover:text-text ${open ? 'text-text' : ''}`
         }
       >
         <span className="relative">

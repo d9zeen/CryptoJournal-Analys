@@ -21,6 +21,8 @@ export type FakeDb = {
   recapAuto?: boolean
   /** подсказка у пилюли тарифа при открытии, раз в 10 часов (PlanNudge) — в тестах по умолчанию выключена (cj-plan-nudge-off); true — как у людей */
   planNudge?: boolean
+  /** заставка главной (глаз по центру, раз за сеанс — LandingIntro) — в тестах по умолчанию выключена (cj-intro-seen); true — как у людей */
+  landingIntro?: boolean
   /** названия сетапов / эмоций / тегов (по умолчанию — один «Пробой уровня») */
   listNames?: string[]
   /** админка: пользователь — админ; список пользователей; вызванные действия */
@@ -662,6 +664,14 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
         localStorage.setItem('cj-plan-nudge-off', '1')
       } catch {
         /* iframe-песочница: хранилища нет */
+      }
+    })
+  if (!db.landingIntro)
+    await page.addInitScript(() => {
+      try {
+        sessionStorage.setItem('cj-intro-seen', '1')
+      } catch {
+        /* iframe-песочница: хранилища нет — заставки и так нет */
       }
     })
   if (!db.recapAuto)

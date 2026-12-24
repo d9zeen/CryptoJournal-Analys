@@ -1519,3 +1519,155 @@ html[data-theme-edit] main * {
     left: auto;
   }
 }
+
+/* Меню главной с 1024px — «капсула с лампой» (features/landing/LandingNav, вариант 1 владельца 24.12.2026; образец — 21st.dev tubelight-navbar).
+   Подложка у каждого пункта своя и проявляется прозрачностью; лампа (чёрточка + свет вниз) едет к пункту только transform */
+.nav-pill::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--color-surface-2);
+  opacity: 0;
+  transform: scale(0.9);
+  transition: opacity 0.3s var(--ease-snap), transform 0.45s var(--ease-spring);
+}
+.nav-pill[data-lit]::before {
+  opacity: 1;
+  transform: none;
+}
+.nav-lamp {
+  position: absolute;
+  top: -1px;
+  bottom: 4px;
+  left: 0;
+  z-index: 1;
+  width: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: transform 0.6s var(--ease-spring), opacity 0.3s;
+}
+.nav-lamp[data-on='true'] {
+  opacity: 1;
+}
+/* чёрточка лампы — на верхней кромке капсулы, со светом вокруг */
+.nav-lamp::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -15px;
+  width: 30px;
+  height: 3px;
+  border-radius: 0 0 4px 4px;
+  background: var(--color-primary);
+  box-shadow:
+    0 0 8px 1px color-mix(in oklab, var(--color-primary) 65%, transparent),
+    0 2px 22px 5px color-mix(in oklab, var(--color-primary) 30%, transparent);
+}
+/* свет от лампы вниз, на пункт: мягкий конус */
+.nav-lamp::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  bottom: 0;
+  left: -40px;
+  width: 80px;
+  background: radial-gradient(42% 95% at 50% 0%, color-mix(in oklab, var(--color-primary) 26%, transparent), transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-lamp,
+  .nav-pill::before {
+    transition: opacity 0.2s;
+  }
+}
+
+/* Заставка главной (features/landing/LandingIntro): полоска света → глаз открывается, свечение, два кольца, название по буквам → глаз улетает в логотип.
+   Пока идёт — глаз шапки спрятан, анимации первого экрана на паузе (стартуют, когда глаз полетел) */
+html.landing-intro [data-landing-logo] canvas {
+  opacity: 0;
+}
+html.landing-intro:not(.landing-intro-out) :is(.animate-word, .animate-rise) {
+  animation-play-state: paused;
+}
+.intro-bg {
+  transition: opacity 0.75s var(--ease-snap);
+}
+[data-landing-intro]:not([data-phase='in']) .intro-bg {
+  opacity: 0;
+}
+[data-landing-intro][data-phase='skip'] .intro-bg {
+  transition-duration: 0.4s;
+}
+.intro-slit {
+  position: absolute;
+  width: 130%;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-primary);
+  box-shadow: 0 0 18px 3px color-mix(in oklab, var(--color-primary) 45%, transparent);
+  animation: intro-slit 0.95s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes intro-slit {
+  0% { transform: scaleX(0); opacity: 1; }
+  40% { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(1.15) scaleY(0.5); opacity: 0; }
+}
+.intro-eye {
+  animation: intro-eye 0.8s 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes intro-eye {
+  from { opacity: 0; transform: scale(0.82); }
+  to { opacity: 1; transform: none; }
+}
+.intro-glow {
+  position: absolute;
+  width: 220%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--color-primary) 26%, transparent), transparent);
+  animation: intro-glow 1.2s 0.25s var(--ease-snap) both;
+}
+@keyframes intro-glow {
+  from { opacity: 0; transform: scale(0.4); }
+  to { opacity: 1; transform: none; }
+}
+.intro-ring {
+  position: absolute;
+  width: 105%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in oklab, var(--color-primary) 55%, transparent);
+  opacity: 0;
+  animation: intro-ring 1.5s 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.intro-ring-2 {
+  animation-delay: 0.8s;
+}
+@keyframes intro-ring {
+  from { opacity: 0.9; transform: scale(0.45); }
+  to { opacity: 0; transform: scale(2.3); }
+}
+.intro-letter {
+  animation: intro-letter 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes intro-letter {
+  from { opacity: 0; transform: translateY(0.55em); }
+  to { opacity: 1; transform: none; }
+}
+.intro-name {
+  transition: opacity 0.3s, transform 0.4s var(--ease-snap);
+}
+[data-landing-intro]:not([data-phase='in']) .intro-name {
+  opacity: 0;
+}
+/* у свечения своя анимация появления (fill: both держит прозрачность) — гаснет тоже анимацией */
+[data-landing-intro]:not([data-phase='in']) .intro-glow {
+  animation: intro-glow-out 0.45s var(--ease-snap) both;
+}
+@keyframes intro-glow-out {
+  from { opacity: 1; }
+  to { opacity: 0; transform: scale(1.25); }
+}
+[data-landing-intro]:not([data-phase='in']) .intro-name {
+  transform: translateY(8px);
+}
