@@ -16,6 +16,7 @@ import { bingxModule } from './bingx'
 import { okxModule } from './okx'
 import { bitgetModule } from './bitget'
 import { binanceModule } from './binance'
+import { feePrices, fillsOf, spotChanges, spotDeals, spotStarts, type SpotDeal, type SpotHistory } from './spot'
 
 /** Биржи с ключом API, кроме Bybit (у него свой путь — с датой окончания ключа) */
 export const CEX_MODULES: Record<string, CexModule> = { bingx: bingxModule, okx: okxModule, bitget: bitgetModule, binance: binanceModule }
@@ -80,6 +81,8 @@ export type SyncDeps = {
   storedTrades?: (exchange: string, ids: string[]) => Promise<PmStored[]>
   /** и обновить их итог; менять, только если записанный выход всё ещё прежний (was) */
   updateTrades?: (exchange: string, items: PmChange[]) => Promise<void>
+  /** спотовые покупки и продажи этого подключения, уже докачанные (spot_fills); null — биржа историю спота не отдаёт или нового нет */
+  spotHistory?: () => Promise<SpotHistory | null>
   /** HISTORY_BUDGET_MS для тестов */
   budgetMs?: number
   now?: () => number
@@ -319,4 +322,65 @@ export async function runSync(conn: SyncConnection, deps: SyncDeps): Promise<Syn
     await deps.touch(null, note ?? `${err.code}${err.detail ? ` | ${err.detail}` : ''}`.slice(0, 500))
     throw err
   }
+}
+
+/**
+ * Монеты уходили на кошелёк и возвращались — границы сделок по одной монете могли сдвинуться. Сделка, которая пересекается по времени
+ * с другой записанной по той же монете, считала бы те же продажи второй раз: такую не пишем. Отдаёт номера остальных.
+ */
+async function withoutOverlap(conn: SyncConnection, deps: SyncDeps, history: SpotHistory, deals: SpotDeal[]): Promise<Set<string>> {
+  const all = new Set(deals.map((d) => d.trade.external_id))
+  if (!deals.length || !deps.storedTrades) return all
+  const lastExit = new Map<string, number>()
+  for (const d of deals) lastExit.set(d.coin, Math.max(lastExit.get(d.coin) ?? 0, Date.parse(d.trade.exit_at)))
+  // записанные сделки этих монет: номер сделки — её первая покупка
+  const starts = new Map(spotStarts(history).filter((b) => b.at < (lastExit.get(b.coin) ?? 0)).map((b) => [b.id, b]))
+  const found = await deps.existingIds(conn.exchange, [...starts.keys()])
+  const spans = (found.size ? await deps.storedTrades(conn.exchange, [...found]) : []).flatMap((s) => {
+    const b = starts.get(s.external_id)
+    return b && s.exit_at ? [{ ...b, to: Date.parse(s.exit_at) }] : []
+  })
+  return new Set(
+    deals
+      .filter((d) => !spans.some((x) => x.coin === d.coin && x.id !== d.trade.external_id && x.at < Date.parse(d.trade.exit_at) && x.to > Date.parse(d.trade.entry_at)))
+      .map((d) => d.trade.external_id),
+  )
+}
+
+/**
+ * Спот (24.12.2026): покупки и продажи с биржи → сделки дневника (lib/sync/spot.ts). Отдельно от runSync и после него:
+ * сбой здесь фьючерсы не роняет, в следующий раз история прочитается заново — вся, поэтому курсора нет.
+ */
+export async function syncSpotTrades(conn: SyncConnection, deps: SyncDeps): Promise<SyncResult> {
+  const none: SyncResult = { found: 0, inserted: 0, overLimit: 0 }
+  const history = await deps.spotHistory?.()
+  if (!history?.fills.length) return none
+  const now = (deps.now ?? Date.now)()
+  // сначала без цен BNB: их спрашиваем только для новых сделок
+  const all = spotDeals(history, conn.exchange)
+  if (!all.length) return none
+  const ids = (list: SpotDeal[]) => list.map((d) => d.trade.external_id)
+  const known = await deps.existingIds(conn.exchange, ids(all))
+  // записанная сделка продолжилась (продали остаток) — смотрим закрытые после прошлой синхронизации, с запасом
+  const since = conn.last_sync_at ? Date.parse(conn.last_sync_at) - 30 * DAY : 0
+  const recent = all.filter((d) => known.has(d.trade.external_id) && Date.parse(d.trade.exit_at) >= since)
+  const stored = recent.length && deps.storedTrades && deps.updateTrades ? await deps.storedTrades(conn.exchange, ids(recent)) : []
+  const grown = new Set(spotChanges(recent, stored).map((c) => c.external_id))
+
+  const wanted = await withoutOverlap(conn, deps, history, all.filter((d) => grown.has(d.trade.external_id) || !known.has(d.trade.external_id)))
+  if (!wanted.size) return { ...none, found: all.length }
+
+  // теперь — те же сделки с комиссиями третьей монетой в долларах
+  const picked = (list: SpotDeal[]) => list.filter((d) => wanted.has(d.trade.external_id))
+  const priced = picked(spotDeals(history, conn.exchange, await feePrices(fillsOf(history, picked(all)), deps.fetchFn)))
+  const res = await save(conn, deps, priced.filter((d) => !grown.has(d.trade.external_id)).map((d) => d.trade), now)
+  const changes = spotChanges(priced.filter((d) => grown.has(d.trade.external_id)), stored)
+  if (changes.length) await deps.updateTrades?.(conn.exchange, changes)
+  return { ...res, found: all.length, ...(changes.length ? { updated: changes.length } : {}) }
+}
+
+/** Итог синхронизации вместе со спотом */
+export const withSpot = (r: SyncResult, spot: SyncResult): SyncResult => {
+  const updated = (r.updated ?? 0) + (spot.updated ?? 0)
+  return { ...r, found: r.found + spot.found, inserted: r.inserted + spot.inserted, overLimit: r.overLimit + spot.overLimit, ...(updated ? { updated } : {}) }
 }

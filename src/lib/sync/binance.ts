@@ -13,8 +13,8 @@
 import { round, type Side } from '@/lib/calc/trade'
 import type { ImportedTrade } from '@/lib/import/types'
 import { USD_COINS } from '@/lib/import/fields'
-import { fetchCandles, type CandleSource } from '@/lib/candles'
 import { DAY, ExchangeError, inBatches, num, uidOf, weighted, windows, type CexCall, type CexModule, type KeyInfo } from './cex'
+import { hourPrices } from './hourPrices'
 import { bybitOptionsToTrades, collectOptions, type BybitDelivery, type BybitExecution } from './bybitOptions'
 
 export type BinanceFill = {
@@ -119,26 +119,8 @@ function feeUsd(f: BinanceFill, bnbAt: (time: number) => number | null = () => n
   return price ? fee * price : (num(f.qty) ?? 0) * (num(f.price) ?? 0) * (f.maker ? 0.00018 : 0.00045)
 }
 
-const HOUR = 3_600_000
-
-/** Цена BNB в час исполнения: открытые свечи (Binance, не ответила — Bybit, OKX). Комиссий в BNB нет — никого не спрашиваем */
-export async function bnbPrices(fills: BinanceFill[], fetchFn: typeof fetch = fetch): Promise<(time: number) => number | null> {
-  const hours = [...new Set(fills.filter(isBnb).map((f) => Math.floor(f.time / HOUR) * HOUR))].sort((a, b) => a - b)
-  const price = new Map<number, number>()
-  const load = async (source: CandleSource, size: number) => {
-    let left = hours.filter((h) => !price.has(h))
-    while (left.length) {
-      const [from] = left
-      for (const c of await fetchCandles(source, 'BNBUSDT', 'linear', '1h', from, from + size * HOUR, fetchFn)) price.set(c.t, c.o)
-      left = left.filter((h) => h >= from + size * HOUR)
-    }
-  }
-  for (const [source, size] of [['binance', 900], ['bybit', 900], ['okx', 300]] as const) {
-    if (hours.every((h) => price.has(h))) break
-    await load(source, size).catch(() => undefined)
-  }
-  return (time) => price.get(Math.floor(time / HOUR) * HOUR) ?? null
-}
+/** Цена BNB в час исполнения. Комиссий в BNB нет — никого не спрашиваем */
+export const bnbPrices = (fills: BinanceFill[], fetchFn: typeof fetch = fetch) => hourPrices('BNBUSDT', 'linear', fills.filter(isBnb).map((f) => f.time), fetchFn)
 
 const signOf = (f: BinanceFill) => (f.side === 'BUY' ? 1 : -1)
 const qtyOf = (f: BinanceFill) => num(f.qty) ?? 0

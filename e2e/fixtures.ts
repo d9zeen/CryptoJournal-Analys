@@ -94,6 +94,8 @@ export type FakeDb = {
   costWrites?: { method: string; body: unknown }[]
   /** этап 2 (0020): история спотовых покупок / продаж */
   spotFills?: Row[]
+  /** спотовые исполнения, которые отдаёт Bybit (/v5/execution/list, spot); нет — одна покупка BTC */
+  bybitSpot?: Record<string, string>[]
   /** демо без регистрации (0024): вошли гостем (signInAnonymously); анонимный вход выключен в Supabase */
   guest?: boolean
   anonDisabled?: boolean
@@ -290,9 +292,10 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
     if (path.endsWith('/rpc/add_spot_fills')) {
       const b = (body() ?? {}) as Record<string, unknown>
       ;(db.portfolioCalls ??= []).push({ fn: 'add_spot_fills', body: b })
-      const items = (b.p_items ?? []) as Row[]
-      db.spotFills = [...(db.spotFills ?? []), ...items]
-      return json(items.length)
+      // повторы база отбрасывает (unique) и отдаёт, сколько строк новых
+      const fresh = ((b.p_items ?? []) as Row[]).filter((x) => !(db.spotFills ?? []).some((f) => f.external_id && f.external_id === x.external_id))
+      db.spotFills = [...(db.spotFills ?? []), ...fresh]
+      return json(fresh.length)
     }
     if (path === '/rest/v1/holdings') {
       const list = (db.holdings ??= [])
@@ -384,9 +387,8 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       // exchange-proxy: спотовые покупки Bybit (портфель, этап 2) — одна покупка BTC в последнем окне
       if (b.path === '/v5/execution/list' && params.category === 'spot') {
         const t = Date.now() - 2 * 86_400_000
-        const inWindow = Number(params.startTime) <= t && t <= Number(params.endTime)
-        const item = { symbol: 'BTCUSDT', side: 'Buy', execQty: '0.25', execPrice: '80000', execFee: '0', execId: 'spot-1', execTime: String(t) }
-        return json({ retCode: 0, retMsg: 'OK', result: { list: inWindow ? [item] : [], nextPageCursor: '' } })
+        const list = db.bybitSpot ?? [{ symbol: 'BTCUSDT', side: 'Buy', execQty: '0.25', execPrice: '80000', execFee: '0', execId: 'spot-1', execTime: String(t) }]
+        return json({ retCode: 0, retMsg: 'OK', result: { list: list.filter((x) => Number(params.startTime) <= Number(x.execTime) && Number(x.execTime) < Number(params.endTime)), nextPageCursor: '' } })
       }
       // exchange-proxy: балансы Bybit (портфель)
       if (b.path === '/v5/account/wallet-balance')

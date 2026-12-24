@@ -15,7 +15,7 @@ import { useIsAdmin } from '@/features/admin/api'
 import { activeConnections } from '@/lib/plans'
 import { errorCodeOf, toSyncError } from '@/lib/sync/run'
 import { fetchBalances } from '@/lib/portfolio/balances'
-import { fetchSpotFills, HISTORY_BY_PAIR, type KnownAsset } from '@/lib/portfolio/fills'
+import { syncSpotFills } from './spotSync'
 import type { CoinPlatforms } from '@/lib/portfolio/wallets'
 import type { Coin, Holding, Snapshot, SpotFillLike } from '@/lib/calc/portfolio'
 
@@ -149,7 +149,7 @@ export function refreshPortfolio(conns: Connection[]): Promise<RefreshResult> {
         if (error) throw error
         res.ok++
         res.coins += typeof written === 'number' ? written : items.length
-        await syncSpotFills(c, items.map((b) => b.symbol))
+        await syncSpotFills(c, cexCall(c.id), () => items.map((b) => b.symbol))
       } catch (e) {
         // старые балансы остаются — график не «падает»; код ошибки покажем у подключения
         res.failed.push({ id: c.id, code: toSyncError(e).code })
@@ -169,36 +169,6 @@ function invalidatePortfolio(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: ['holdings'] })
   qc.invalidateQueries({ queryKey: ['portfolio_snapshots'] })
   qc.invalidateQueries({ queryKey: ['spot_fills'] })
-}
-
-/**
- * Этап 2 (0020): новые спотовые покупки / продажи подключения с прошлого раза → add_spot_fills (повторы база отбрасывает).
- * Первый раз — вся история, которую отдаёт биржа (Bybit — 2 года, Binance — с первой сделки, OKX — 3 месяца).
- * Ошибка здесь балансы не портит — в следующий раз догрузится.
- */
-async function syncSpotFills(c: Connection, assets: string[]) {
-  try {
-    const [{ data: st }, { data: known }] = await Promise.all([
-      supabase.from('spot_sync').select('cursor_at').eq('connection_id', c.id).maybeSingle(),
-      // Binance и BingX: проданные целиком монеты тоже спрашиваем (0046; функции нет — как раньше)
-      HISTORY_BY_PAIR.has(c.exchange) ? supabase.rpc('spot_assets', { p_connection: c.id }) : { data: null },
-    ])
-    const r = await fetchSpotFills(c, cexCall(c.id), {
-      cursor: (st as { cursor_at: string } | null)?.cursor_at ?? null,
-      assets,
-      known: Array.isArray(known) ? (known as KnownAsset[]) : undefined,
-    })
-    if (!r) return
-    const parts: typeof r.fills[] = []
-    for (let i = 0; i < r.fills.length; i += 1000) parts.push(r.fills.slice(i, i + 1000))
-    if (!parts.length) parts.push([])
-    for (let i = 0; i < parts.length; i++) {
-      const { error } = await supabase.rpc('add_spot_fills', { p_connection: c.id, p_items: parts[i], p_cursor: i === parts.length - 1 ? r.cursor : null })
-      if (error) return
-    }
-  } catch {
-    /* биржа не отдала историю — в следующий раз */
-  }
 }
 
 /** Вся история спотовых покупок / продаж пачками по 1000 — из неё средняя цена входа (costBasis) */

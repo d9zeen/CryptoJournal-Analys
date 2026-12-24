@@ -1074,7 +1074,7 @@ function deliveryPremium(symbol, price) {
 	if (!o) return null;
 	return price >= o.strike * .3 ? intrinsic(symbol, price) : Math.max(0, price);
 }
-const EPS$2 = 1e-9;
+const EPS$3 = 1e-9;
 const DELIVERY_TYPES = /* @__PURE__ */ new Set(["DELIVERY", "SETTLE"]);
 /** через столько после экспирации запись о расчёте уже точно есть */
 const SETTLED = 2592e5;
@@ -1131,7 +1131,7 @@ function bybitOptionsToTrades(execs, deliveries = [], now = Date.now(), exchange
 		}
 		const found = [];
 		const finish = (p) => {
-			if (p.openQty <= EPS$2 || p.closeQty <= EPS$2) return;
+			if (p.openQty <= EPS$3 || p.closeQty <= EPS$3) return;
 			const entry = p.openVal / p.openQty;
 			const exit = p.closeVal / p.closeQty;
 			if (!(entry > 0) || exit < 0) return;
@@ -1157,7 +1157,7 @@ function bybitOptionsToTrades(execs, deliveries = [], now = Date.now(), exchange
 		const d = delivered.get(symbol);
 		const expiry = parseOption(symbol)?.expiry;
 		const total = list.reduce((s, x) => s + x.sign * x.qty, 0);
-		const flat = (x, scale) => Math.abs(x) <= EPS$2 * Math.max(1, scale);
+		const flat = (x, scale) => Math.abs(x) <= EPS$3 * Math.max(1, scale);
 		const over = expiry && expiry <= now;
 		if (over && positions && deliveries && !d && !byExec && !flat(total, 1) && expiry + SETTLED > now) {
 			openStarts.push(list[0].time);
@@ -1190,16 +1190,16 @@ function bybitOptionsToTrades(execs, deliveries = [], now = Date.now(), exchange
 				if (!flat(before, qty)) continue;
 				before = 0;
 				tails.set(symbol, time);
-				if (qty - closing > EPS$2 * qty) cur = open(x, qty - closing);
+				if (qty - closing > EPS$3 * qty) cur = open(x, qty - closing);
 				continue;
 			}
 			const closing = cur && cur.pos * sign < 0 ? Math.min(qty, Math.abs(cur.pos)) : 0;
 			const closed = num$3(x.e.closedSize);
-			if (!exact && (closed !== null && closed > closing + EPS$2 * Math.max(1, qty) || x.e.closing && !closing)) {
+			if (!exact && (closed !== null && closed > closing + EPS$3 * Math.max(1, qty) || x.e.closing && !closing)) {
 				found.length = 0;
 				tails.set(symbol, time);
 				const rest = closed !== null ? qty - closed : 0;
-				cur = rest > EPS$2 * qty ? open(x, rest) : null;
+				cur = rest > EPS$3 * qty ? open(x, rest) : null;
 				continue;
 			}
 			if (!cur) {
@@ -1220,7 +1220,7 @@ function bybitOptionsToTrades(execs, deliveries = [], now = Date.now(), exchange
 			cur.pos += sign * closing;
 			if (flat(cur.pos, cur.openQty)) {
 				finish(cur);
-				cur = qty - closing > EPS$2 * qty ? open(x, qty - closing) : null;
+				cur = qty - closing > EPS$3 * qty ? open(x, qty - closing) : null;
 			}
 		}
 		const dPrice = d ? intrinsic(symbol, num$3(d.deliveryPrice) ?? 0) : null;
@@ -2071,7 +2071,7 @@ function parsePositions(table, mapping, { utcOffsetMinutes, dayFirst, market: ma
 * когда позиция вернулась в ноль — это одна закрытая сделка. Если встречное исполнение
 * больше позиции (разворот), лишняя часть открывает новую позицию в другую сторону.
 */
-const EPS$1 = 1e-9;
+const EPS$2 = 1e-9;
 /**
 * Спот: хвост, который не продать, — комиссия монетой и округление до шага биржи (0,001 BTC − 0,1 % = 0,000999, продаётся 0,00099).
 * Такая покупка — уже закрытая сделка: не больше 0,2 % купленного или дешевле 5 $ (минимальный ордер бирж) и не больше 5 %.
@@ -2114,7 +2114,7 @@ function guessCloses(fills, keyOf) {
 					parent: i,
 					close: false
 				});
-				if (st.pos > EPS$1 && f.qty <= st.pos * (1 + 1e-6)) {
+				if (st.pos > EPS$2 && f.qty <= st.pos * (1 + 1e-6)) {
 					const left = st.pos - f.qty;
 					const flat = left <= st.pos * 1e-6;
 					add({
@@ -2395,7 +2395,7 @@ function parseFills(table, mapping, { utcOffsetMinutes, dayFirst, market: market
 		}
 		const close = Math.min(f.qty, p.open);
 		const part = f.market === "spot" && isDust(f.qty - close, f.qty, f.price) ? 1 : close / f.qty;
-		const older = !f.posDir && f.market !== "spot" && f.qty - close > EPS$1 * f.qty && closesOlder(f, p);
+		const older = !f.posDir && f.market !== "spot" && f.qty - close > EPS$2 * f.qty && closesOlder(f, p);
 		p.openCost *= 1 - close / p.open;
 		p.open -= close;
 		p.exitQty += close;
@@ -2407,11 +2407,11 @@ function parseFills(table, mapping, { utcOffsetMinutes, dayFirst, market: market
 			p.pnlSeen = true;
 		}
 		p.exitAt = f.at;
-		if (p.open <= EPS$1 * p.entryQty) {
+		if (p.open <= EPS$2 * p.entryQty) {
 			emit(p);
 			open.delete(k);
 			const rest = f.qty - close;
-			if (rest > EPS$1 * f.qty) {
+			if (rest > EPS$2 * f.qty) {
 				if (f.market === "spot") {
 					if (part < 1) out.push({
 						line: f.line,
@@ -3565,6 +3565,12 @@ async function solanaBalances(address, coins, fetchFn = fetch) {
 }
 
 // src/lib/calc/portfolio.ts
+/**
+* Портфель (0019): балансы × цены → строки таблицы, итоги, доли, лучший / худший за 24 ч, ряды графика.
+* Цена монеты — по символу; при совпадении символов берём монету с большей капитализацией (меньший rank):
+* мусорные токены с тем же тикером не «раздувают» портфель (дыра №7 из плана).
+* Монеты без цены показываются, но в сумму не входят. Стейблкоины без указанной цены входа считаются по 1 $.
+*/
 /** Стейблкоины: цена входа по умолчанию — 1 $ */
 /** Стейблкоины (тот же список — STABLE_SYMBOLS в prices-worker/platforms.ts: держат привязку ±0,5 % — цена ровно 1 $) */
 const STABLES = /* @__PURE__ */ new Set([
@@ -3580,6 +3586,28 @@ const STABLES = /* @__PURE__ */ new Set([
 	"USD1",
 	"RLUSD"
 ]);
+/** Тикер биржи → монета портфеля (TON → GRAM): балансы записаны под нашим именем, а история — под тикером биржи */
+const coinOf = (asset) => ASSET_ALIAS[asset] ?? asset;
+/** Комиссия, взятая самой монетой */
+const feeIn = (f, asset) => f.fee_asset !== null && coinOf(f.fee_asset) === asset ? f.fee : 0;
+/** Сколько монет пришло с покупкой / ушло с продажей — с учётом комиссии, взятой самой монетой */
+const coinsMoved = (f, asset) => f.side === "buy" ? Math.max(0, f.qty - feeIn(f, asset)) : f.qty + feeIn(f, asset);
+/**
+* Монеты, ушедшие без продажи за доллары (вывод, обмен на монету, стейкинг): сколько их снять после каждой сделки списка (по времени).
+* Узнаём по остатку: по истории больше, чем есть (held). Снимаем как можно раньше, но только те, что потом не продавались.
+*/
+function goneAfter(fills, asset, held) {
+	let q = 0;
+	const free = fills.map((f) => q = f.side === "buy" ? q + coinsMoved(f, asset) : Math.max(0, q - coinsMoved(f, asset)));
+	for (let i = free.length - 2; i >= 0; i--) free[i] = Math.min(free[i], free[i + 1]);
+	const gone = held === null ? 0 : Math.max(0, q - held);
+	let left = 0;
+	return free.map((x) => {
+		const out = Math.max(0, Math.min(gone, x) - left);
+		left += out;
+		return out;
+	});
+}
 
 // src/lib/portfolio/balances.ts
 /**
@@ -4381,6 +4409,32 @@ async function fetchCandles(source, symbol, market, iv, from, to, fetchFn = fetc
 	return sorted(r.map((k) => candle(k.t, k.o, k.h, k.l, k.c)), from, to);
 }
 
+// src/lib/sync/hourPrices.ts
+/** Цена монеты в час исполнения — чтобы перевести в доллары комиссию, взятую третьей монетой (BNB, MNT, BGB) */
+const HOUR = 36e5;
+/** Открытые свечи: Binance, не ответила — Bybit, OKX. Времён нет — никого не спрашиваем */
+async function hourPrices(symbol, market, times, fetchFn = fetch) {
+	const hours = [...new Set(times.map((t) => Math.floor(t / HOUR) * HOUR))].sort((a, b) => a - b);
+	const price = /* @__PURE__ */ new Map();
+	const load = async (source, size) => {
+		let left = hours.filter((h) => !price.has(h));
+		while (left.length) {
+			const [from] = left;
+			for (const c of await fetchCandles(source, symbol, market, "1h", from, from + size * HOUR, fetchFn)) price.set(c.t, c.o);
+			left = left.filter((h) => h >= from + size * HOUR);
+		}
+	};
+	for (const [source, size] of [
+		["binance", 900],
+		["bybit", 900],
+		["okx", 300]
+	]) {
+		if (hours.every((h) => price.has(h))) break;
+		await load(source, size).catch(() => void 0);
+	}
+	return (time) => price.get(Math.floor(time / HOUR) * HOUR) ?? null;
+}
+
 // src/lib/sync/binance.ts
 /**
 * Binance USDⓈ-M фьючерсы → сделки. Готовой истории закрытых позиций у Binance нет — собираем позиции из исполнений:
@@ -4426,7 +4480,7 @@ async function checkBinanceKey(call) {
 		uid
 	};
 }
-const EPS = 1e-9;
+const EPS$1 = 1e-9;
 /** Доллары Binance: стейблкоины и расчётные «кредиты» фьючерсов в Европе (BNFCR), залоговые BFUSD / LDUSDT */
 const isUsd = (asset) => USD_COINS.has(asset?.toUpperCase() ?? "") || /^(BNFCR|BFUSD|LDUSDT|USD1)$/i.test(asset ?? "");
 const isBnb = (f) => f.commissionAsset?.toUpperCase() === "BNB" && (num$4(f.commission) ?? 0) !== 0;
@@ -4434,36 +4488,15 @@ const isBnb = (f) => f.commissionAsset?.toUpperCase() === "BNB" && (num$4(f.comm
 * Комиссия в долларах: USDT / USDC — как есть; BNB — по цене BNB, а цены нет — по обычной ставке со скидкой за BNB
 * (мейкер 0,018 %, тейкер 0,045 %): чуть неточно, но не ноль. Прочие монеты — 0 (курса нет).
 */
-function feeUsd(f, bnbAt = () => null) {
+function feeUsd$1(f, bnbAt = () => null) {
 	const fee = Math.abs(num$4(f.commission) ?? 0);
 	if (isUsd(f.commissionAsset)) return fee;
 	if (!isBnb(f)) return 0;
 	const price = bnbAt(f.time);
 	return price ? fee * price : (num$4(f.qty) ?? 0) * (num$4(f.price) ?? 0) * (f.maker ? 18e-5 : 45e-5);
 }
-const HOUR = 36e5;
-/** Цена BNB в час исполнения: открытые свечи (Binance, не ответила — Bybit, OKX). Комиссий в BNB нет — никого не спрашиваем */
-async function bnbPrices(fills, fetchFn = fetch) {
-	const hours = [...new Set(fills.filter(isBnb).map((f) => Math.floor(f.time / HOUR) * HOUR))].sort((a, b) => a - b);
-	const price = /* @__PURE__ */ new Map();
-	const load = async (source, size) => {
-		let left = hours.filter((h) => !price.has(h));
-		while (left.length) {
-			const [from] = left;
-			for (const c of await fetchCandles(source, "BNBUSDT", "linear", "1h", from, from + size * HOUR, fetchFn)) price.set(c.t, c.o);
-			left = left.filter((h) => h >= from + size * HOUR);
-		}
-	};
-	for (const [source, size] of [
-		["binance", 900],
-		["bybit", 900],
-		["okx", 300]
-	]) {
-		if (hours.every((h) => price.has(h))) break;
-		await load(source, size).catch(() => void 0);
-	}
-	return (time) => price.get(Math.floor(time / HOUR) * HOUR) ?? null;
-}
+/** Цена BNB в час исполнения. Комиссий в BNB нет — никого не спрашиваем */
+const bnbPrices = (fills, fetchFn = fetch) => hourPrices("BNBUSDT", "linear", fills.filter(isBnb).map((f) => f.time), fetchFn);
 const signOf = (f) => f.side === "BUY" ? 1 : -1;
 const qtyOf = (f) => num$4(f.qty) ?? 0;
 /** Сколько исполнений спорят с биржей, если период начался с позиции start: закрытие без PnL или открытие с PnL */
@@ -4499,7 +4532,7 @@ function hedgeFunding(groups, funding, positions) {
 		for (const [time, rows] of byTime) {
 			const size = at.map((f) => f(time));
 			const [big, small] = size[0] >= size[1] ? [0, 1] : [1, 0];
-			if (size[small] <= EPS) mine[big].push(...rows);
+			if (size[small] <= EPS$1) mine[big].push(...rows);
 			else if (size[big] - size[small] <= size[big] * 1e-6) continue;
 			else if (rows.length > 1) {
 				const sorted = [...rows].sort((a, b) => Math.abs(num$4(b.income) ?? 0) - Math.abs(num$4(a.income) ?? 0));
@@ -4542,7 +4575,7 @@ function binanceFillsToTrades(fills, funding = [], positions = null, bnbAt) {
 	const unsure = /* @__PURE__ */ new Set();
 	const shares = hedgeFunding(groups, funding, positions);
 	const finish = (o) => {
-		if (o.openQty <= EPS || o.closeQty <= EPS) return;
+		if (o.openQty <= EPS$1 || o.closeQty <= EPS$1) return;
 		const entry = o.openVal / o.openQty;
 		const exit = o.closeVal / o.closeQty;
 		const sum = (type, till, list = funding) => list.filter((x) => x.symbol === o.symbol && x.incomeType === type && x.time >= o.start && x.time <= till).reduce((s, x) => s + (num$4(x.income) ?? 0), 0);
@@ -4596,7 +4629,7 @@ function binanceFillsToTrades(fills, funding = [], positions = null, bnbAt) {
 			openVal: qty * num$4(f.price),
 			closeQty: 0,
 			closeVal: 0,
-			fee: feeUsd(f, bnbAt) * share,
+			fee: feeUsd$1(f, bnbAt) * share,
 			realized: 0,
 			pos: sign * qty,
 			from
@@ -4608,7 +4641,7 @@ function binanceFillsToTrades(fills, funding = [], positions = null, bnbAt) {
 			const pnl = num$4(f.realizedPnl) ?? 0;
 			if (before) {
 				const next = before + sign * qty;
-				const gone = Math.abs(next) <= EPS * Math.max(1, Math.abs(before));
+				const gone = Math.abs(next) <= EPS$1 * Math.max(1, Math.abs(before));
 				if (gone || next * before < 0) {
 					before = 0;
 					started = true;
@@ -4629,7 +4662,7 @@ function binanceFillsToTrades(fills, funding = [], positions = null, bnbAt) {
 			}
 			cur.end = f.time;
 			const dirSign = cur.side === "long" ? 1 : -1;
-			const fee = feeUsd(f, bnbAt);
+			const fee = feeUsd$1(f, bnbAt);
 			if (sign === dirSign) {
 				cur.openQty += qty;
 				cur.openVal += qty * price;
@@ -4644,11 +4677,11 @@ function binanceFillsToTrades(fills, funding = [], positions = null, bnbAt) {
 			cur.fee += fee * share;
 			cur.realized += pnl;
 			cur.pos += sign * closing;
-			if (Math.abs(cur.pos) <= EPS * Math.max(1, cur.openQty)) {
+			if (Math.abs(cur.pos) <= EPS$1 * Math.max(1, cur.openQty)) {
 				finish(cur);
 				const rest = qty - closing;
 				const from = cur.from;
-				cur = rest > EPS * qty && oneWay ? open(f, sign, rest, 1 - share, from) : null;
+				cur = rest > EPS$1 * qty && oneWay ? open(f, sign, rest, 1 - share, from) : null;
 			}
 		}
 		if (cur && !settled) openStarts.push(cur.from);
@@ -4867,6 +4900,206 @@ const binanceModule = {
 	check: checkBinanceKey,
 	fetch: fetchBinanceTrades
 };
+
+// src/lib/sync/spot.ts
+/**
+* Спот в дневнике (24.12.2026, владелец: «спот — везде»): покупки и продажи с биржи (spot_fills, их копит «Портфель») → обычные сделки.
+*
+* Сделка — от первой покупки монеты до момента, когда она продана целиком; докупки усредняют вход, продажи частями — одна сделка.
+* Границы сделок — как у файла «История спота» (lib/import/fills.ts), а сумма PnL — ровно «Зафиксировано» в «Портфеле» (costBasis):
+* комиссия, взятая монетой, стоит столько, за сколько эту монету продали бы (spot.test.ts).
+*  - продали монету, покупки которой не видели (пополнение, стейкинг, раньше истории биржи), — не сделка: цены входа нет;
+*  - продали больше, чем купили, — считаем только купленное;
+*  - остались непродаваемые крохи (isDust) — сделка закрыта, в ней — только проданное;
+*  - часть монет ушла без продажи (вывод на кошелёк, обмен на другую монету) — held, как в «Портфеле» (goneAfter): в сделке только проданное;
+*  - котировки не в долларах (ETH/BTC) пропускаем: цены в долларах нет. Сами стейблкоины — не сделки.
+* Номер сделки — первая покупка: продали остаток позже — это продолжение той же сделки (spotChanges), а не новая.
+*/
+/** Номер сделки — её первая покупка */
+const dealId = (first) => `s:${first.external_id}`.slice(0, 200);
+const EPS = 1e-9;
+/** Котировки, которые понимают плашка монеты и график; остальные доллары (DAI, TUSD, USD1) — просто USD */
+const PAIR_QUOTES = /* @__PURE__ */ new Set([
+	"USDT",
+	"USDC",
+	"FDUSD",
+	"BUSD",
+	"USDE"
+]);
+const thirdCoin = (f) => f.fee > 0 && f.fee_asset !== null && !USD_QUOTES.has(f.fee_asset) && coinOf(f.fee_asset) !== coinOf(f.asset);
+/** Комиссия в самой монете: уменьшает купленное, в доллары переводим по цене продажи */
+const coinFee = (f) => f.fee_asset !== null && coinOf(f.fee_asset) === coinOf(f.asset) ? f.fee : 0;
+/** Остальная комиссия в долларах: третьей монетой — по её цене в тот час; BNB без цены — обычная ставка со скидкой 0,075 % */
+function feeUsd(f, priceOf) {
+	if (!f.fee || coinFee(f)) return 0;
+	if (!thirdCoin(f)) return f.fee;
+	const p = priceOf(f.fee_asset, Date.parse(f.at));
+	return p !== null ? f.fee * p : f.fee_asset === "BNB" ? f.qty * f.price * 75e-5 : 0;
+}
+/** Почасовые цены монет, которыми взяты комиссии в этих сделках (таких нет — никого не спрашиваем) */
+async function feePrices(fills, fetchFn) {
+	const times = /* @__PURE__ */ new Map();
+	for (const f of fills) if (thirdCoin(f)) times.set(f.fee_asset, [...times.get(f.fee_asset) ?? [], Date.parse(f.at)]);
+	const by = /* @__PURE__ */ new Map();
+	for (const [coin, list] of times) by.set(coin, await hourPrices(`${coin}USDT`, "spot", list, fetchFn));
+	return (coin, time) => by.get(coin)?.(time) ?? null;
+}
+/** С каких покупок могла начаться сделка: номер, монета, время */
+const spotStarts = ({ fills }) => fills.flatMap((f) => f.side === "buy" ? [{
+	id: dealId(f),
+	coin: coinOf(f.asset),
+	at: Date.parse(f.at)
+}] : []);
+/** Покупки и продажи этих сделок */
+function fillsOf({ fills }, deals) {
+	const spans = /* @__PURE__ */ new Map();
+	for (const d of deals) spans.set(d.coin, [...spans.get(d.coin) ?? [], [Date.parse(d.trade.entry_at), Date.parse(d.trade.exit_at)]]);
+	return fills.filter((f) => spans.get(coinOf(f.asset))?.some(([from, to]) => Date.parse(f.at) >= from && Date.parse(f.at) <= to));
+}
+const lot = () => ({
+	gross: 0,
+	kept: 0,
+	cost: 0,
+	fee: 0
+});
+/** Сколько монет в этой части можно продать */
+const net = (l) => l.gross - l.kept;
+/** Перенести долю k из одной части в другую (to нет — монеты ушли без продажи) */
+function move(from, k, to = lot()) {
+	for (const key of [
+		"gross",
+		"kept",
+		"cost",
+		"fee"
+	]) {
+		to[key] += from[key] * k;
+		from[key] *= 1 - k;
+	}
+}
+function spotDeals({ fills, held }, exchange, priceOf = () => null) {
+	const byCoin = /* @__PURE__ */ new Map();
+	for (const f of fills) {
+		if (!USD_QUOTES.has(f.quote) || !(f.qty > 0) || !(f.price > 0)) continue;
+		const coin = coinOf(f.asset);
+		if (USD_QUOTES.has(coin)) continue;
+		const list = byCoin.get(coin);
+		if (list) list.push(f);
+		else byCoin.set(coin, [f]);
+	}
+	const out = [];
+	for (const [coin, list] of byCoin) {
+		list.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.side.localeCompare(b.side) || a.external_id.localeCompare(b.external_id));
+		out.push(...coinDeals(coin, list, held ? held[coin] ?? 0 : null, exchange, priceOf));
+	}
+	return out.sort((a, b) => a.trade.exit_at.localeCompare(b.trade.exit_at));
+}
+function coinDeals(coin, fills, held, exchange, priceOf) {
+	const out = [];
+	const gone = goneAfter(fills, coin, held);
+	let p = null;
+	const emit = (x) => {
+		const { gross, kept, cost } = x.closed;
+		const entry = cost / gross;
+		const exit = x.exitCost / x.exitQty;
+		const fee = x.closed.fee + kept * exit;
+		const pnl = grossPnl({
+			marketType: "spot",
+			side: "long",
+			entryPrice: entry,
+			exitPrice: exit,
+			sizeUsd: cost
+		}) - fee;
+		out.push({
+			coin,
+			sells: x.sells,
+			trade: {
+				exchange,
+				market_type: "spot",
+				symbol: `${x.first.asset}${PAIR_QUOTES.has(x.first.quote) ? x.first.quote : "USD"}`,
+				side: "long",
+				entry_at: new Date(x.first.at).toISOString(),
+				exit_at: x.sells[x.sells.length - 1],
+				entry_price: round(entry, 12),
+				exit_price: round(exit, 12),
+				size_usd: round(cost, 8),
+				leverage: 1,
+				fee: round(fee, 8),
+				funding: 0,
+				pnl: round(pnl, 8),
+				pnl_manual: false,
+				external_id: dealId(x.first)
+			}
+		});
+	};
+	fills.forEach((f, i) => {
+		const fee = feeUsd(f, priceOf);
+		if (f.side === "buy") {
+			if (p && p.exitQty > 0 && isDust(net(p.open), p.closed.gross + p.open.gross, f.price)) {
+				emit(p);
+				p = null;
+			}
+			p ??= {
+				first: f,
+				open: lot(),
+				closed: lot(),
+				exitQty: 0,
+				exitCost: 0,
+				sells: []
+			};
+			p.open.gross += f.qty;
+			p.open.kept += Math.min(f.qty, coinFee(f));
+			p.open.cost += f.qty * f.price;
+			p.open.fee += fee;
+		} else if (p) {
+			const out = coinsMoved(f, coin);
+			const sold = Math.min(out, net(p.open));
+			move(p.open, sold / net(p.open), p.closed);
+			p.closed.fee += fee * (sold / out) + coinFee(f) * sold / out * f.price;
+			p.exitQty += sold;
+			p.exitCost += sold * f.price;
+			p.sells.push(new Date(f.at).toISOString());
+		}
+		if (p && gone[i] > 0 && net(p.open) > 0) move(p.open, Math.min(1, gone[i] / net(p.open)));
+		if (p && net(p.open) <= EPS * (p.closed.gross + p.open.gross || 1)) {
+			if (p.exitQty > 0) emit(p);
+			p = null;
+		}
+	});
+	const last = p;
+	if (last && last.exitQty > 0 && isDust(net(last.open), last.closed.gross + last.open.gross, last.exitCost / last.exitQty)) emit(last);
+	return out;
+}
+/**
+* Записанная сделка продолжилась: после неё продали остаток этой же покупки (раньше он лежал на кошельке или был крохами).
+* Обновляем, только если записано ровно то, что записали мы: выход — одна из продаж этой сделки. PnL поправлен руками — не трогаем.
+*/
+function spotChanges(deals, stored) {
+	const byId = new Map(stored.map((s) => [s.external_id, s]));
+	return deals.flatMap(({ trade: t, sells }) => {
+		const s = byId.get(t.external_id);
+		if (!s?.exit_at || s.pnl_manual) return [];
+		const was = Date.parse(s.exit_at);
+		if (Date.parse(t.exit_at) <= was + 1e3 || !sells.some((x) => Date.parse(x) === was)) return [];
+		const r = rMultiple(t.pnl, riskUsd({
+			entryPrice: t.entry_price,
+			sizeUsd: t.size_usd,
+			stopLoss: s.stop_loss === null ? null : Number(s.stop_loss)
+		}));
+		return [{
+			external_id: t.external_id,
+			was: s.exit_at,
+			set: {
+				exit_at: t.exit_at,
+				entry_price: t.entry_price,
+				exit_price: t.exit_price,
+				size_usd: t.size_usd,
+				fee: t.fee,
+				pnl: t.pnl,
+				r_multiple: r === null ? null : round(r, 4)
+			}
+		}];
+	});
+}
 
 // src/lib/sync/run.ts
 /** Биржи с ключом API, кроме Bybit (у него свой путь — с датой окончания ключа) */
@@ -5121,6 +5354,74 @@ async function runSync(conn, deps) {
 		throw err;
 	}
 }
+/**
+* Монеты уходили на кошелёк и возвращались — границы сделок по одной монете могли сдвинуться. Сделка, которая пересекается по времени
+* с другой записанной по той же монете, считала бы те же продажи второй раз: такую не пишем. Отдаёт номера остальных.
+*/
+async function withoutOverlap(conn, deps, history, deals) {
+	const all = new Set(deals.map((d) => d.trade.external_id));
+	if (!deals.length || !deps.storedTrades) return all;
+	const lastExit = /* @__PURE__ */ new Map();
+	for (const d of deals) lastExit.set(d.coin, Math.max(lastExit.get(d.coin) ?? 0, Date.parse(d.trade.exit_at)));
+	const starts = new Map(spotStarts(history).filter((b) => b.at < (lastExit.get(b.coin) ?? 0)).map((b) => [b.id, b]));
+	const found = await deps.existingIds(conn.exchange, [...starts.keys()]);
+	const spans = (found.size ? await deps.storedTrades(conn.exchange, [...found]) : []).flatMap((s) => {
+		const b = starts.get(s.external_id);
+		return b && s.exit_at ? [{
+			...b,
+			to: Date.parse(s.exit_at)
+		}] : [];
+	});
+	return new Set(deals.filter((d) => !spans.some((x) => x.coin === d.coin && x.id !== d.trade.external_id && x.at < Date.parse(d.trade.exit_at) && x.to > Date.parse(d.trade.entry_at))).map((d) => d.trade.external_id));
+}
+/**
+* Спот (24.12.2026): покупки и продажи с биржи → сделки дневника (lib/sync/spot.ts). Отдельно от runSync и после него:
+* сбой здесь фьючерсы не роняет, в следующий раз история прочитается заново — вся, поэтому курсора нет.
+*/
+async function syncSpotTrades(conn, deps) {
+	const none = {
+		found: 0,
+		inserted: 0,
+		overLimit: 0
+	};
+	const history = await deps.spotHistory?.();
+	if (!history?.fills.length) return none;
+	const now = (deps.now ?? Date.now)();
+	const all = spotDeals(history, conn.exchange);
+	if (!all.length) return none;
+	const ids = (list) => list.map((d) => d.trade.external_id);
+	const known = await deps.existingIds(conn.exchange, ids(all));
+	const since = conn.last_sync_at ? Date.parse(conn.last_sync_at) - 30 * DAY : 0;
+	const recent = all.filter((d) => known.has(d.trade.external_id) && Date.parse(d.trade.exit_at) >= since);
+	const stored = recent.length && deps.storedTrades && deps.updateTrades ? await deps.storedTrades(conn.exchange, ids(recent)) : [];
+	const grown = new Set(spotChanges(recent, stored).map((c) => c.external_id));
+	const wanted = await withoutOverlap(conn, deps, history, all.filter((d) => grown.has(d.trade.external_id) || !known.has(d.trade.external_id)));
+	if (!wanted.size) return {
+		...none,
+		found: all.length
+	};
+	const picked = (list) => list.filter((d) => wanted.has(d.trade.external_id));
+	const priced = picked(spotDeals(history, conn.exchange, await feePrices(fillsOf(history, picked(all)), deps.fetchFn)));
+	const res = await save(conn, deps, priced.filter((d) => !grown.has(d.trade.external_id)).map((d) => d.trade), now);
+	const changes = spotChanges(priced.filter((d) => grown.has(d.trade.external_id)), stored);
+	if (changes.length) await deps.updateTrades?.(conn.exchange, changes);
+	return {
+		...res,
+		found: all.length,
+		...changes.length ? { updated: changes.length } : {}
+	};
+}
+/** Итог синхронизации вместе со спотом */
+const withSpot = (r, spot) => {
+	const updated = (r.updated ?? 0) + (spot.updated ?? 0);
+	return {
+		...r,
+		found: r.found + spot.found,
+		inserted: r.inserted + spot.inserted,
+		overLimit: r.overLimit + spot.overLimit,
+		...updated ? { updated } : {}
+	};
+};
 
 // supabase/functions/exchange-proxy/sign.ts
 const CEX_IDS = [
@@ -5440,9 +5741,19 @@ const toItem = (r) => {
 const sourceOf = (id) => id ? id.split(":")[0] : null;
 /** Номер — отпечаток строки файла, а не номер биржи */
 const FILE_IDS = /* @__PURE__ */ new Set(["f", "h"]);
+const SPOT = "s";
+/** Совпали вход и выход по времени, цены и размер — та же сделка, даже если PnL чуть другой */
+function sameDeal(a, b) {
+	const near = (p, q, abs = 0) => p !== void 0 && q !== void 0 && Math.abs(Number(p) - Number(q)) <= Math.max(abs, Math.abs(Number(p)) * .003);
+	const [p, q] = [a.src, b.src];
+	return Math.abs(Date.parse(p.entry_at ?? "") - Date.parse(q.entry_at ?? "")) <= 18e4 && near(p.entry_price, q.entry_price) && near(p.exit_price, q.exit_price) && near(p.size_usd, q.size_usd, 10);
+}
+/** Спот по ключу и сделка другой природы (фьючерс по ключу) двойниками не бывают */
+const spotApart = (x, y) => (x === SPOT || y === SPOT) && ![x, y].some((s) => s === null || FILE_IDS.has(s));
 /** Могут ли эти две сделки быть одной и той же, пришедшей разными путями */
 function canBeTwins(a, b) {
 	const [x, y] = [sourceOf(a.id), sourceOf(b.id)];
+	if (spotApart(x, y)) return false;
 	if (x === null || x !== y) return true;
 	if (!FILE_IDS.has(x)) return false;
 	const same = (p, q) => p === void 0 || q === void 0 || Math.abs(Number(p) - Number(q)) <= Math.abs(Number(p)) * .001;
@@ -5456,7 +5767,7 @@ function canBeTwins(a, b) {
 */
 function piecesOf(whole, pool) {
 	if (whole.open === null || whole.pnl === null) return null;
-	const inside = pool.filter((p) => !p.used && (sourceOf(p.id) !== sourceOf(whole.id) || FILE_IDS.has(sourceOf(p.id) ?? "")) && p.sym === whole.sym && p.side === whole.side && p.pnl !== null && p.t >= whole.open - 18e4 && p.t <= whole.t + 18e4).sort((a, b) => a.t - b.t);
+	const inside = pool.filter((p) => !p.used && !spotApart(sourceOf(p.id), sourceOf(whole.id)) && (sourceOf(p.id) !== sourceOf(whole.id) || FILE_IDS.has(sourceOf(p.id) ?? "")) && p.sym === whole.sym && p.side === whole.side && p.pnl !== null && p.t >= whole.open - 18e4 && p.t <= whole.t + 18e4).sort((a, b) => a.t - b.t);
 	if (inside.length < 2 || Math.abs(inside[inside.length - 1].t - whole.t) > 18e4) return null;
 	let sum = 0;
 	for (let k = 1; k <= inside.length; k++) {
@@ -5488,7 +5799,7 @@ function findTwins(trades, existing) {
 	const pool = existing.filter((r) => !r.external_id || !ids.has(r.external_id)).map(toItem).filter((x) => x !== null);
 	const fresh = trades.map(toItem).filter((x) => x !== null);
 	for (const n of fresh) {
-		const hit = pool.find((r) => !r.used && r.sym === n.sym && r.side === n.side && Math.abs(r.t - n.t) <= 18e4 && close(r.pnl, n.pnl) && canBeTwins(n, r));
+		const hit = pool.find((r) => !r.used && r.sym === n.sym && r.side === n.side && Math.abs(r.t - n.t) <= 18e4 && canBeTwins(n, r) && (close(r.pnl, n.pnl) || [n, r].some((x) => sourceOf(x.id) === SPOT) && sameDeal(n, r)));
 		if (hit) {
 			hit.used = true;
 			n.used = true;
@@ -5527,4 +5838,4 @@ function twinRange(trades) {
 	};
 }
 
-export { HISTORY_BY_PAIR, READ_PATHS, SyncError, buildQuery, bybitSignature, callExchange, fetchBalances, fetchSpotFills, findTwins, isCex, parseSecret, runSync, toSyncError, twinRange };
+export { HISTORY_BY_PAIR, READ_PATHS, SyncError, buildQuery, bybitSignature, callExchange, fetchBalances, fetchSpotFills, findTwins, isCex, parseSecret, runSync, syncSpotTrades, toSyncError, twinRange, withSpot };

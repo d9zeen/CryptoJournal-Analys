@@ -161,7 +161,7 @@ export type CostBasis = { qty: number; avg: number | null; realized: number; bou
 const USD_QUOTES: ReadonlySet<string> = new Set(['USDT', 'USDC', 'FDUSD', 'USDE', 'TUSD', 'BUSD', 'USD1', 'DAI', 'USD'])
 
 /** Тикер биржи → монета портфеля (TON → GRAM): балансы записаны под нашим именем, а история — под тикером биржи */
-const coinOf = (asset: string) => ASSET_ALIAS[asset] ?? asset
+export const coinOf = (asset: string) => ASSET_ALIAS[asset] ?? asset
 /** Комиссия, взятая самой монетой */
 const feeIn = (f: SpotFillLike, asset: string) => (f.fee_asset !== null && coinOf(f.fee_asset) === asset ? f.fee : 0)
 
@@ -200,42 +200,54 @@ export function costBasis(fills: SpotFillLike[], held?: Record<string, number>):
 
 const EPS = 1e-12
 
-function assetBasis(asset: string, fills: SpotFillLike[], held: number | null): CostBasis {
-  const got = (f: SpotFillLike) => Math.max(0, f.qty - feeIn(f, asset))
-  const spent = (f: SpotFillLike) => f.qty + feeIn(f, asset)
+/** Сколько монет пришло с покупкой / ушло с продажей — с учётом комиссии, взятой самой монетой */
+export const coinsMoved = (f: SpotFillLike, asset: string) => (f.side === 'buy' ? Math.max(0, f.qty - feeIn(f, asset)) : f.qty + feeIn(f, asset))
+
+/**
+ * Монеты, ушедшие без продажи за доллары (вывод, обмен на монету, стейкинг): сколько их снять после каждой сделки списка (по времени).
+ * Узнаём по остатку: по истории больше, чем есть (held). Снимаем как можно раньше, но только те, что потом не продавались.
+ */
+export function goneAfter(fills: SpotFillLike[], asset: string, held: number | null): number[] {
   // сколько монет было по истории после каждой сделки
   let q = 0
-  const after = fills.map((f) => (q = f.side === 'buy' ? q + got(f) : Math.max(0, q - spent(f))))
+  const free = fills.map((f) => (q = f.side === 'buy' ? q + coinsMoved(f, asset) : Math.max(0, q - coinsMoved(f, asset))))
   // сколько из них потом уже не продавали — только такие могли уйти без продажи
-  const free = [...after]
   for (let i = free.length - 2; i >= 0; i--) free[i] = Math.min(free[i], free[i + 1])
   const gone = held === null ? 0 : Math.max(0, q - held)
+  let left = 0
+  return free.map((x) => {
+    const out = Math.max(0, Math.min(gone, x) - left)
+    left += out
+    return out
+  })
+}
 
+function assetBasis(asset: string, fills: SpotFillLike[], held: number | null): CostBasis {
+  const gone = goneAfter(fills, asset, held)
   let qty = 0
   let cost = 0
   let realized = 0
   let bought = 0
-  let left = 0
   fills.forEach((f, i) => {
     const feeInQuote = f.fee_asset === f.quote ? f.fee : 0
+    const moved = coinsMoved(f, asset)
     if (f.side === 'buy') {
-      qty += got(f)
-      bought += got(f)
+      qty += moved
+      bought += moved
       cost += f.qty * f.price + feeInQuote
     } else if (qty > EPS) {
-      const sold = Math.min(spent(f), qty)
-      const part = sold / spent(f)
+      const sold = Math.min(moved, qty)
+      const part = sold / moved
       const avg = cost / qty
-      realized += sold * f.price * (f.qty / spent(f)) - feeInQuote * part - avg * sold
+      realized += sold * f.price * (f.qty / moved) - feeInQuote * part - avg * sold
       cost -= avg * sold
       qty -= sold
     }
-    // ушедшие без продажи снимаем как можно раньше, по средней — цена остальных не меняется
-    const out = Math.min(gone, free[i]) - left
-    if (out > 0 && qty > EPS) {
-      cost -= (cost / qty) * Math.min(out, qty)
-      qty -= Math.min(out, qty)
-      left += out
+    // ушедшие без продажи снимаем по средней — цена остальных не меняется
+    if (gone[i] > 0 && qty > EPS) {
+      const out = Math.min(gone[i], qty)
+      cost -= (cost / qty) * out
+      qty -= out
     }
     if (qty <= EPS) qty = cost = 0
   })

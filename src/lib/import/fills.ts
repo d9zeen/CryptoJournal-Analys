@@ -67,7 +67,7 @@ const EPS = 1e-9
  * Спот: хвост, который не продать, — комиссия монетой и округление до шага биржи (0,001 BTC − 0,1 % = 0,000999, продаётся 0,00099).
  * Такая покупка — уже закрытая сделка: не больше 0,2 % купленного или дешевле 5 $ (минимальный ордер бирж) и не больше 5 %.
  */
-const isDust = (left: number, total: number, price: number) => left <= total * 0.002 || (left * price < 5 && left <= total * 0.05)
+export const isDust = (left: number, total: number, price: number) => left <= total * 0.002 || (left * price < 5 && left <= total * 0.05)
 
 /**
  * Long / Short без PnL и без «открытие / закрытие»: какие исполнения закрывают позицию?
