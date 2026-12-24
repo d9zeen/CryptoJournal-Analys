@@ -317,6 +317,38 @@ export function allocation(rows: PortfolioRow[], top = 5): { symbol: string | nu
   return head
 }
 
+/** Мелкий кусок кольца ловит мышь как кусок в 6 % окружности — иначе в монету на 1 % не попасть */
+const RING_MIN_HIT = 0.06
+
+/** Какой кусок кольца под мышью: turn — место по кругу (0…1 от 12 часов по часовой), куски идут подряд. −1 — кусков нет */
+export function ringSegmentAt(shares: number[], turn: number): number {
+  const sum = shares.reduce((a, b) => a + b, 0)
+  if (!(sum > 0)) return -1
+  const at = turn - Math.floor(turn)
+  let start = 0
+  let exact = shares.length - 1
+  let found = false
+  let small = -1
+  let near = RING_MIN_HIT / 2
+  shares.forEach((share, i) => {
+    const len = share / sum
+    if (!found && at < start + len) {
+      exact = i
+      found = true
+    }
+    if (len < RING_MIN_HIT) {
+      const d = Math.abs(at - (start + len / 2))
+      const dist = Math.min(d, 1 - d)
+      if (dist < near) {
+        near = dist
+        small = i
+      }
+    }
+    start += len
+  })
+  return small >= 0 ? small : exact
+}
+
 /** Лучшая и худшая монета за 24 ч (среди тех, что дороже 1 $; стейблкоины не в счёт) */
 export function movers(rows: PortfolioRow[]): { best: PortfolioRow | null; worst: PortfolioRow | null } {
   const list = rows.filter((r) => r.change24 !== null && (r.value ?? 0) >= DUST_USD && !STABLES.has(r.symbol))

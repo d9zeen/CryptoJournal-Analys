@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allocation, coinsBySymbol, costBasis, estimateHistory, heldAmounts, sharedChange24, sharedRows, movers, portfolioRows, portfolioSeries, portfolioTotals, realizedTotal, thinOut, type Coin, type Holding } from './portfolio'
+import { allocation, coinsBySymbol, costBasis, estimateHistory, heldAmounts, sharedChange24, sharedRows, movers, portfolioRows, portfolioSeries, portfolioTotals, realizedTotal, ringSegmentAt, thinOut, type Coin, type Holding } from './portfolio'
 
 const coin = (symbol: string, price: number | null, rank: number, change_24h: number | null = null, id = symbol.toLowerCase()): Coin => ({
   id, symbol, name: symbol, rank, price, change_24h, change_7d: null, spark: null, icon: null,
@@ -266,5 +266,24 @@ describe('sortCoinRows — таблица монет сортируется (а�
   it('исходный массив не меняется', () => {
     sortCoinRows(rows, { key: 'coin', dir: 'desc' })
     expect(syms(rows)).toBe('BTC ETH XYZ SOL')
+  })
+})
+
+describe('ringSegmentAt — какой кусок кольца под мышью', () => {
+  const shares = [0.6, 0.35, 0.04, 0.01]
+  it('крупные куски — по месту на круге', () => {
+    expect(ringSegmentAt(shares, 0.1)).toBe(0)
+    expect(ringSegmentAt(shares, 0.7)).toBe(1)
+    expect(ringSegmentAt(shares, -0.5)).toBe(0)
+  })
+  it('мелкий кусок ловится и рядом с собой, из двух мелких — ближний', () => {
+    expect(ringSegmentAt(shares, 0.995)).toBe(3)
+    expect(ringSegmentAt(shares, 0.01)).toBe(3)
+    expect(ringSegmentAt(shares, 0.965)).toBe(2)
+    expect(ringSegmentAt(shares, 0.05)).toBe(0)
+  })
+  it('одна монета — весь круг, пусто — ничего', () => {
+    expect(ringSegmentAt([1], 0.99)).toBe(0)
+    expect(ringSegmentAt([], 0.5)).toBe(-1)
   })
 })
