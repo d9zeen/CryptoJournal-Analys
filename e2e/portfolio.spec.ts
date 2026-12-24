@@ -231,6 +231,45 @@ test('«Портфель», вариант B: маленькое кольцо �
   await expect(page.locator('[data-hero-sub]')).toContainText('без цены: 1')
 })
 
+test('маленькое кольцо: мышь на куске — какая это монета, доля и сумма; «Другое» — что внутри; ушла — карточки нет', async ({ page, db, isMobile }) => {
+  test.skip(isMobile, 'наведение — только мышь')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  db.usage = { plan: 'pro', trades_created: 0, trade_limit: null }
+  db.coins = [60, 30, 5, 3, 1, 1].map((price, i) => ({ ...many(1)[0], id: `r${i}`, symbol: `R${i}`, price }))
+  db.holdings = manual(['R0', 'R1', 'R2', 'R3', 'R4', 'R5'])
+  await fakeSupabase(page, db)
+  await page.goto('portfolio')
+  const ring = page.locator('[data-portfolio-value] [data-alloc-donut]')
+  const tip = page.locator('[data-ring-tip]')
+  await expect(ring).toBeVisible()
+  // место на круге: доля оборота от 12 часов
+  const point = async (turn: number) => {
+    const b = (await ring.boundingBox())!
+    const a = (turn - 0.25) * 2 * Math.PI
+    await page.mouse.move(b.x + b.width / 2 + Math.cos(a) * b.width * 0.37, b.y + b.height / 2 + Math.sin(a) * b.height * 0.37)
+  }
+  await point(0.3)
+  await expect(tip).toContainText('R0')
+  await expect(tip).toContainText('60 %')
+  await expect(tip).toContainText('60,00 $')
+  await expect(ring).toHaveAttribute('data-hover', 'R0')
+  await expect.poll(() => ring.locator('[data-seg="R1"]').evaluate((e) => getComputedStyle(e).opacity)).toBe('0.35')
+  await point(0.75)
+  await expect(tip).toContainText('R1')
+  // «Другое» — 2 % круга, внутри R4 и R5
+  await point(0.99)
+  await expect(tip).toContainText('Другое')
+  await expect(tip.locator('li')).toHaveText([/R4.*1,00\s\$/, /R5.*1,00\s\$/])
+  // дырка кольца — не монета
+  const b = (await ring.boundingBox())!
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+  await expect(tip).toHaveCount(0)
+  await point(0.3)
+  await expect(tip).toBeVisible()
+  await page.mouse.move(900, 800)
+  await expect(tip).toHaveCount(0)
+})
+
 test('кольцо долей по ссылке: 7 монет — 4 крупные и «Другое», «Другое» раскрывается, одна монета — 100 %', async ({ page, db }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   shareOf(db, many(7))
