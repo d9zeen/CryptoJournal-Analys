@@ -2,19 +2,18 @@
  * Кривая месяца в окне «Итоги месяца» (canvas во всю ширину окна).
  * Светящаяся фиолетовая линия по сделкам (до сделки уровень держится, потом мягкий шаг — lib/calc/monthCurve.ts),
  * маленькие точки сделок цветом плюс / минус, пунктир — только у нуля, под кривой полоса дней (цвет — итог дня).
- * Наведение — карточка сделки (у кривой) или дня (у полосы). При открытии без заставки линия рисуется пером за 1,7 с.
+ * Мышь кривая не слушает — ни карточек, ни линзы по датам (владелец 23.12.2026: «убрать то, что можно мотать даты мышкой»). При открытии без заставки линия рисуется пером за 1,7 с.
  * Линзы по датам больше нет (владелец 23.12.2026: «убирай эту крутилку по датам»); «лесенки» прошлого месяца — тоже.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { fmt, plural, useT } from '@/i18n'
 import { useTimeZone } from '@/lib/useTimeZone'
-import { zonedMidnight, zonedParts } from '@/lib/tz'
-import { dtf, formatPnl, formatPnlShort, pnlClass } from '@/lib/format'
+import { zonedMidnight } from '@/lib/tz'
+import { dtf, formatPnl, formatPnlShort } from '@/lib/format'
 import { intlLocale } from '@/lib/locale'
 import { prefersReducedMotion } from '@/lib/motion'
 import { curveRange, holdSeries, monotoneSample, yAt } from '@/lib/calc/monthCurve'
 import type { RecapDay } from '@/lib/calc/recap'
-import { CoinChip } from '@/features/portfolio/CoinChip'
 import { eio, readPalette, rgba } from './palette'
 
 export type CurveTrade = { id: string; exit_at: string; pnl: number; symbol: string; hasStop: boolean }
@@ -27,8 +26,6 @@ const RIGHT = 72
 const TOP = 22
 const BOTTOM = 80
 const REVEAL_MS = 1700
-
-type Card = { x: number; y: number; kind: 'trade'; tr: Pt } | { x: number; y: number; kind: 'day'; day: RecapDay }
 
 export function MonthCurve({ month, trades, days, animate, onProgress }: {
   month: string
@@ -44,7 +41,6 @@ export function MonthCurve({ month, trades, days, animate, onProgress }: {
   const tz = useTimeZone()
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [card, setCard] = useState<Card | null>(null)
   const len = days.length || 30
 
   const pts = useMemo<Pt[]>(() => {
@@ -55,12 +51,8 @@ export function MonthCurve({ month, trades, days, animate, onProgress }: {
       .map((tr) => ({ ...tr, t: Math.min(len, Math.max(0, (Date.parse(tr.exit_at) - start) / 864e5)), cum: (cum += tr.pnl) }))
   }, [trades, month, tz, len])
 
-  const time = (iso: string) => dtf(intlLocale(), { hour: '2-digit', minute: '2-digit', timeZone: tz }).format(new Date(iso))
   const dayLabel = (date: string, long: boolean) =>
     long ? dtf(intlLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`)) : String(Number(date.slice(8, 10)))
-
-  // геометрия для наведения — та же, что у рисунка
-  const geo = useRef({ w: 0, X: (tm: number) => tm, Y: (v: number) => v })
 
   useEffect(() => {
     const cv = canvas.current
@@ -87,7 +79,6 @@ export function MonthCurve({ month, trades, days, animate, onProgress }: {
       w = box.clientWidth
       cv.width = Math.round(w * dpr)
       cv.height = Math.round(H * dpr)
-      geo.current = { w, X, Y }
     }
 
     const draw = () => {
@@ -186,9 +177,9 @@ export function MonthCurve({ month, trades, days, animate, onProgress }: {
       ctx.shadowBlur = 0
       ctx.restore()
 
-      // сделки — маленькие точки плюс / минус
-      for (const p of pts) {
-        if (p.t > reveal) continue
+      // сделки — маленькие точки плюс / минус; закрытые в один момент — одна точка (последней), она на линии
+      for (const [i, p] of pts.entries()) {
+        if (p.t > reveal || (i + 1 < pts.length && pts[i + 1].t - p.t < 1e-6)) continue
         ctx.fillStyle = rgba(p.pnl >= 0 ? pal.up : pal.down)
         ctx.strokeStyle = rgba(pal.surface)
         ctx.lineWidth = 1.5
@@ -249,75 +240,12 @@ export function MonthCurve({ month, trades, days, animate, onProgress }: {
     }
   }, [pts, days, len, animate])
 
-  const onMove = (e: React.PointerEvent) => {
-    const g = geo.current
-    if (!wrap.current || !g.w) return
-    const rect = wrap.current.getBoundingClientRect()
-    const px = e.clientX - rect.left
-    const py = e.clientY - rect.top
-    // у полосы дней — карточка дня
-    if (py > H - 74 && py < H - 40) {
-      const i = Math.max(0, Math.min(len - 1, Math.floor(((px - LEFT) / (g.w - LEFT - RIGHT)) * len)))
-      setCard({ kind: 'day', day: days[i], x: px, y: H - 78 })
-      return
-    }
-    // у кривой — ближайшая сделка
-    let best: Pt | null = null
-    let bd = 36
-    for (const p of pts) {
-      const d = Math.hypot(g.X(p.t) - px, g.Y(p.cum) - py)
-      if (d < bd) {
-        bd = d
-        best = p
-      }
-    }
-    setCard(best ? { kind: 'trade', tr: best, x: g.X(best.t), y: g.Y(best.cum) } : null)
-  }
-
   const total = pts.length ? pts[pts.length - 1].cum : 0
   return (
     <div className="-mx-6 mt-4">
-      <div ref={wrap} data-recap-curve className="relative" style={{ height: H }} onPointerMove={onMove} onPointerLeave={() => setCard(null)}>
+      <div ref={wrap} data-recap-curve className="relative" style={{ height: H }}>
         <canvas ref={canvas} className="absolute inset-0 h-full w-full" role="img" aria-label={fmt(r.curveLabel, { n: plural(pts.length, r.tradesN), pnl: formatPnl(total) })} />
-        {card && <CurveCard card={card} when={(iso) => `${dayLabel(zonedParts(iso, tz).date, true)}, ${time(iso)}`} width={geo.current.w} />}
       </div>
-    </div>
-  )
-}
-
-function CurveCard({ card, when, width }: { card: Card; when: (iso: string) => string; width: number }) {
-  const t = useT()
-  const r = t.recap
-  const date = (iso: string) => dtf(intlLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`))
-  const left = Math.min(width - 236, Math.max(12, card.x + 16))
-  return (
-    <div
-      data-curve-card={card.kind}
-      className="pointer-events-none absolute z-10 w-[220px] rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-sm shadow-xl"
-      style={card.kind === 'day' ? { left, bottom: H - card.y } : { left, top: Math.max(4, card.y - 44) }}
-    >
-      {card.kind === 'trade' ? (
-        <>
-          <p className="text-xs text-muted">{when(card.tr.exit_at)}</p>
-          <p className="mt-1.5 flex items-center justify-between gap-3">
-            <CoinChip symbol={card.tr.symbol} size="xs" />
-            <span className={`num font-semibold ${pnlClass(card.tr.pnl)}`}>{formatPnl(card.tr.pnl)}</span>
-          </p>
-          {!card.tr.hasStop && <p className="mt-1 text-xs text-muted">{r.noStop}</p>}
-          <p className="mt-2 flex justify-between gap-3 border-t border-border pt-2 text-xs">
-            <span className="text-muted">{r.sinceStart}</span>
-            <span className={`num font-semibold ${pnlClass(card.tr.cum)}`}>{formatPnl(card.tr.cum)}</span>
-          </p>
-        </>
-      ) : (
-        <>
-          <p className="flex justify-between gap-3 text-xs text-muted">
-            <span>{date(card.day.date)}</span>
-            <span>{card.day.count ? plural(card.day.count, r.tradesN) : r.noTrades}</span>
-          </p>
-          {card.day.count > 0 && <p className={`num mt-1 font-semibold ${pnlClass(card.day.pnl)}`}>{formatPnl(card.day.pnl)}</p>}
-        </>
-      )}
     </div>
   )
 }

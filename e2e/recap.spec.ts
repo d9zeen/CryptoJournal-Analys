@@ -33,12 +33,14 @@ test.describe('итоги месяца на компьютере', () => {
     await expect(dialog.locator('[data-recap-line]').filter({ hasText: 'Самая дорогая ошибка' })).toContainText(/Ранний вход · −150,00\s\$/)
     await expect(dialog.locator('[data-recap-line]').filter({ hasText: 'Без стопа' })).toContainText(/1 сделка · −120,00\s\$/)
     await expect(dialog.locator('[data-recap-insight]')).toContainText('Без ошибки «Ранний вход»')
-    // кривая во всю ширину: у полосы дней — карточка дня, линзы по датам нет
+    // кривая во всю ширину, мышь её не «мотает»: ни карточек по датам и сделкам, ни линзы (владелец 23.12.2026)
     const curve = dialog.locator('[data-recap-curve]')
     await expect(curve).toBeVisible()
     const box = await curve.boundingBox()
-    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height - 56)
-    await expect(dialog.locator('[data-curve-card="day"]')).toBeVisible()
+    for (const [x, y] of [[0.5, 56], [0.3, 160], [0.8, 200]]) {
+      await page.mouse.move(box!.x + box!.width * x, box!.y + box!.height - y)
+      await expect(dialog.locator('[data-curve-card]')).toHaveCount(0)
+    }
     // строк «нет» больше нет — пустое просто не показывается
     await expect(dialog.locator('[data-recap-line]').filter({ hasText: /нет$/ })).toHaveCount(0)
     await page.keyboard.press('Escape')

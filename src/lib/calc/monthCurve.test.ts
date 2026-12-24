@@ -64,4 +64,33 @@ describe('кривая месяца', () => {
     expect(d).toContain('16.7 90.0 20.0 90.0')
     expect(monotonePath([])).toBe('')
   })
+
+  it('сделки в один момент и почти в один момент — кривая не улетает за свои точки', () => {
+    // две пары сделок закрыты одновременно (частичные закрытия по API), третья — через 0,01 с
+    const trades = [
+      { t: 1.375, cum: -200 },
+      { t: 1.375, cum: -390 },
+      { t: 2.375, cum: 80 },
+      { t: 2.375, cum: 310 },
+      { t: 2.3750001, cum: 120 },
+      { t: 5.375, cum: 400 },
+    ]
+    const series = holdSeries(trades, 30)
+    // одинаковое время — одна точка
+    expect(series.filter(([x]) => x === 1.375)).toHaveLength(1)
+    expect(series.find(([x]) => x === 1.375)![1]).toBe(-390)
+    const pts = series.map(([x, y]) => [x * 40, y] as [number, number])
+    const ys = monotoneSample(pts).map(([, y]) => y)
+    const lo = Math.min(...series.map(([, y]) => y))
+    const hi = Math.max(...series.map(([, y]) => y))
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(lo - 1e-6)
+    expect(Math.max(...ys)).toBeLessThanOrEqual(hi + 1e-6)
+    // и SVG-путь заставки: опорные точки не уходят далеко за диапазон
+    const d = monotonePath(series.map(([x, y]) => ({ x: x * 40, y })))
+    const nums = [...d.matchAll(/-?\d+\.\d/g)].map((x) => Number(x[0]))
+    const yCtrl = nums.filter((_, k) => k % 2 === 1)
+    expect(Math.min(...yCtrl)).toBeGreaterThanOrEqual(lo - (hi - lo))
+    expect(Math.max(...yCtrl)).toBeLessThanOrEqual(hi + (hi - lo))
+  })
+
 })

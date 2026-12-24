@@ -13,6 +13,12 @@ export function holdSeries(trades: readonly { t: number; cum: number }[], end: n
   let prevT = 0
   let prevC = 0
   for (const tr of trades) {
+    // сделки в один и тот же момент (частичные закрытия по API) — один шаг, а не две точки с одним x
+    if (out.length > 1 && tr.t - prevT < 1e-6) {
+      out[out.length - 1] = [prevT, tr.cum]
+      prevC = tr.cum
+      continue
+    }
     const hold = Math.min(maxHold, (tr.t - prevT) * 0.55)
     if (hold > 0.004) out.push([tr.t - hold, prevC])
     out.push([tr.t, tr.cum])
@@ -21,6 +27,34 @@ export function holdSeries(trades: readonly { t: number; cum: number }[], end: n
   }
   out.push([Math.max(end, prevT), prevC])
   return out
+}
+
+/**
+ * Касательные монотонного сплайна (Фритч — Карлсон) с ограничителем: α² + β² ≤ 9 на каждом отрезке.
+ * Без ограничителя очень короткий крутой отрезок (две сделки почти в один момент) давал огромный наклон,
+ * и соседние отрезки улетали за край рисунка.
+ */
+function tangents(m: readonly number[]): number[] {
+  const n = m.length + 1
+  const tg: number[] = [m[0]]
+  for (let i = 1; i < n - 1; i++) tg[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2
+  tg[n - 1] = m[n - 2]
+  for (let i = 0; i < n - 1; i++) {
+    if (m[i] === 0) {
+      tg[i] = 0
+      tg[i + 1] = 0
+      continue
+    }
+    const a = tg[i] / m[i]
+    const b = tg[i + 1] / m[i]
+    const s = a * a + b * b
+    if (s > 9) {
+      const k = 3 / Math.sqrt(s)
+      tg[i] = k * a * m[i]
+      tg[i + 1] = k * b * m[i]
+    }
+  }
+  return tg
 }
 
 /**
@@ -36,9 +70,7 @@ export function monotoneSample(points: readonly [number, number][], step = 6): [
     dx[i] = Math.max(1e-4, points[i + 1][0] - points[i][0])
     m[i] = (points[i + 1][1] - points[i][1]) / dx[i]
   }
-  const tg: number[] = [m[0]]
-  for (let i = 1; i < n - 1; i++) tg[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2
-  tg[n - 1] = m[n - 2]
+  const tg = tangents(m)
   const out: [number, number][] = []
   for (let i = 0; i < n - 1; i++) {
     const h = dx[i]
@@ -93,9 +125,7 @@ export function monotonePath(points: readonly { x: number; y: number }[]): strin
     dx[i] = Math.max(1e-4, points[i + 1].x - points[i].x)
     m[i] = (points[i + 1].y - points[i].y) / dx[i]
   }
-  const tg: number[] = [m[0]]
-  for (let i = 1; i < n - 1; i++) tg[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2
-  tg[n - 1] = m[n - 2]
+  const tg = tangents(m)
   let d = `M${f(points[0].x)} ${f(points[0].y)}`
   for (let i = 0; i < n - 1; i++) {
     const h = dx[i] / 3
