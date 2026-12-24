@@ -12,8 +12,6 @@
  * одна и та же пришла бы с тем же номером. Раньше вторая пропадала навсегда, если закрылась в пределах 3 минут с почти
  * тем же PnL (скальпинг, закрытие равными частями; проверка 21.12.2026). У файлов («f:», «h:» — отпечаток строки) номер зависит
  * от формата выгрузки — там дополнительно должны совпасть вход, цены и размер.
- * Спот по ключу («s:…», 24.12.2026) — двойник только файлу и записанной руками: фьючерс той же пары с похожим PnL — другая сделка.
- * Та же сделка из файла может отличаться в PnL на комиссию в BNB (в файле её цены нет) и на непродаваемые крохи — тогда сверяем вход, цены и размер.
  */
 type Prices = { entry_price?: number; exit_price?: number; size_usd?: number }
 export type TwinCandidate = Prices & { external_id: string; symbol: string; side: string; exit_at: string; pnl: number | null; entry_at?: string | null }
@@ -37,22 +35,10 @@ const toItem = (r: TwinCandidate | TwinRow): Item | null => {
 const sourceOf = (id: string | null) => (id ? id.split(':')[0] : null)
 /** Номер — отпечаток строки файла, а не номер биржи */
 const FILE_IDS = new Set(['f', 'h'])
-const SPOT = 's'
-
-/** Совпали вход и выход по времени, цены и размер — та же сделка, даже если PnL чуть другой */
-function sameDeal(a: Item, b: Item): boolean {
-  // крохи (isDust) — до 5 $ по цене продажи, по цене покупки могут стоить дороже; у крупных — до 0,2 % размера
-  const near = (p: number | undefined, q: number | undefined, abs = 0) => p !== undefined && q !== undefined && Math.abs(Number(p) - Number(q)) <= Math.max(abs, Math.abs(Number(p)) * 0.003)
-  const [p, q] = [a.src, b.src]
-  return Math.abs(Date.parse(p.entry_at ?? '') - Date.parse(q.entry_at ?? '')) <= TWIN_WINDOW_MS && near(p.entry_price, q.entry_price) && near(p.exit_price, q.exit_price) && near(p.size_usd, q.size_usd, 10)
-}
-/** Спот по ключу и сделка другой природы (фьючерс по ключу) двойниками не бывают */
-const spotApart = (x: string | null, y: string | null) => (x === SPOT || y === SPOT) && ![x, y].some((s) => s === null || FILE_IDS.has(s))
 
 /** Могут ли эти две сделки быть одной и той же, пришедшей разными путями */
 function canBeTwins(a: Item, b: Item): boolean {
   const [x, y] = [sourceOf(a.id), sourceOf(b.id)]
-  if (spotApart(x, y)) return false
   if (x === null || x !== y) return true
   if (!FILE_IDS.has(x)) return false
   const same = (p: number | undefined, q: number | undefined) => p === undefined || q === undefined || Math.abs(Number(p) - Number(q)) <= Math.abs(Number(p)) * 0.001
@@ -68,7 +54,7 @@ function canBeTwins(a: Item, b: Item): boolean {
 function piecesOf(whole: Item, pool: Item[]): Item[] | null {
   if (whole.open === null || whole.pnl === null) return null
   const inside = pool
-    .filter((p) => !p.used && !spotApart(sourceOf(p.id), sourceOf(whole.id)) && (sourceOf(p.id) !== sourceOf(whole.id) || FILE_IDS.has(sourceOf(p.id) ?? '')) && p.sym === whole.sym && p.side === whole.side && p.pnl !== null && p.t >= whole.open! - TWIN_WINDOW_MS && p.t <= whole.t + TWIN_WINDOW_MS)
+    .filter((p) => !p.used && (sourceOf(p.id) !== sourceOf(whole.id) || FILE_IDS.has(sourceOf(p.id) ?? '')) && p.sym === whole.sym && p.side === whole.side && p.pnl !== null && p.t >= whole.open! - TWIN_WINDOW_MS && p.t <= whole.t + TWIN_WINDOW_MS)
     .sort((a, b) => a.t - b.t)
   if (inside.length < 2 || Math.abs(inside[inside.length - 1].t - whole.t) > TWIN_WINDOW_MS) return null
   let sum = 0
@@ -108,7 +94,7 @@ export function findTwins(trades: TwinCandidate[], existing: TwinRow[]): Set<str
 
   // 1. сделка в сделку
   for (const n of fresh) {
-    const hit = pool.find((r) => !r.used && r.sym === n.sym && r.side === n.side && Math.abs(r.t - n.t) <= TWIN_WINDOW_MS && canBeTwins(n, r) && (close(r.pnl, n.pnl) || ([n, r].some((x) => sourceOf(x.id) === SPOT) && sameDeal(n, r))))
+    const hit = pool.find((r) => !r.used && r.sym === n.sym && r.side === n.side && Math.abs(r.t - n.t) <= TWIN_WINDOW_MS && close(r.pnl, n.pnl) && canBeTwins(n, r))
     if (hit) {
       hit.used = true
       n.used = true

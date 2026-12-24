@@ -1,6 +1,6 @@
 /**
  * Портфель, этап 2 (0020): история спотовых покупок / продаж с бирж → исполнения spot_fills.
- * Из них считается средняя цена входа и зафиксированная прибыль (lib/calc/portfolio.ts → costBasis).
+ * Из них считается средняя цена входа и зафиксированная прибыль (lib/calc/portfolio.ts → costBasis), а проданное — сделки дневника (spotTrades.ts).
  * Общий код для браузера (через exchange-proxy) и сервера (sync-worker): запросы приходят снаружи (CexCall), только чтение.
  *
  *  - Bybit: /v5/execution/list?category=spot — окна по 7 дней, первый раз за 2 года; плюс «Конвертация» (владелец 19.11.2026: тоже спот) —
@@ -24,6 +24,7 @@ import { HL_API, fetchHlFills, type HlFill } from '@/lib/sync/hyperliquid'
 import { cleanSymbol, isTransient } from '@/lib/portfolio/balances'
 import { DAY, ExchangeError, inBatches, windows, type CexCall } from '@/lib/sync/cex'
 import { exchangeTickers } from '@/lib/coin'
+import { USD_QUOTES } from '@/lib/calc/portfolio'
 
 export type SpotFill = {
   external_id: string
@@ -39,8 +40,6 @@ export type SpotFill = {
 
 /** Валюты котировки, по которым узнаём пару BTCUSDT → BTC / USDT (длинные — первыми) */
 const QUOTES = ['FDUSD', 'USDT', 'USDC', 'USDE', 'TUSD', 'BUSD', 'USD1', 'DAI', 'EUR', 'TRY', 'BTC', 'ETH', 'BNB', 'USD']
-/** Котировки, которые считаем равными доллару — только по ним считается цена входа */
-export const USD_QUOTES: ReadonlySet<string> = new Set(['USDT', 'USDC', 'FDUSD', 'USDE', 'TUSD', 'BUSD', 'USD1', 'DAI', 'USD'])
 
 const n = (v: unknown): number => {
   const x = typeof v === 'number' ? v : typeof v === 'string' && v !== '' ? Number(v) : NaN
@@ -336,8 +335,7 @@ export const HISTORY_BY_PAIR: ReadonlySet<string> = new Set(['binance', 'bingx']
 /** Тикер, по которому история уже записана; still_open — по ней куплено больше, чем продано */
 export type KnownAsset = { asset: string; still_open: boolean }
 
-/** Какие биржи умеют отдавать историю спота (у остальных — цена входа руками) */
-export const SPOT_HISTORY: ReadonlySet<string> = new Set(['bybit', 'binance', 'okx', 'bitget', 'bingx', 'hyperliquid'])
+export { SPOT_HISTORY } from './spotTrades'
 
 /**
  * Новые исполнения подключения с прошлого раза (cursor — ISO или null: первый раз — вся доступная история).

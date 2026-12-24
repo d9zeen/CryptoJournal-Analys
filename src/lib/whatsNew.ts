@@ -7,7 +7,7 @@
 import { useSyncExternalStore } from 'react'
 
 export const WHATS_NEW = [
-  { id: 'spot', date: '2026-12-24' },
+  { id: 'spotTrades', date: '2026-12-24' },
   { id: 'yearRecap', date: '2026-12-23' },
   { id: 'customTheme', date: '2026-12-23' },
   { id: 'report', date: '2026-12-23' },

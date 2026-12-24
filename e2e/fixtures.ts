@@ -94,8 +94,8 @@ export type FakeDb = {
   costWrites?: { method: string; body: unknown }[]
   /** этап 2 (0020): история спотовых покупок / продаж */
   spotFills?: Row[]
-  /** спотовые исполнения, которые отдаёт Bybit (/v5/execution/list, spot); нет — одна покупка BTC */
-  bybitSpot?: Record<string, string>[]
+  /** spot_sync: подключение → докуда загружена история спота */
+  spotCursors?: Record<string, string>
   /** демо без регистрации (0024): вошли гостем (signInAnonymously); анонимный вход выключен в Supabase */
   guest?: boolean
   anonDisabled?: boolean
@@ -281,7 +281,11 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
     }
     if (path === '/rest/v1/portfolio_snapshots') return json(db.snapshots ?? [])
     if (path === '/rest/v1/spot_fills') return json(db.spotFills ?? [])
-    if (path === '/rest/v1/spot_sync') return json([])
+    // докуда загружена история спота — как в базе: одна строка на подключение (0020)
+    if (path === '/rest/v1/spot_sync') {
+      const cursor = db.spotCursors?.[(url.searchParams.get('connection_id') ?? '').slice(3)]
+      return json(cursor ? [{ cursor_at: cursor }] : [])
+    }
     if (path.endsWith('/rpc/my_referral'))
       return db.referral ? json(db.referral) : route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST202', message: 'Could not find the function' }) })
     if (path.endsWith('/rpc/claim_referral')) {
@@ -292,10 +296,11 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
     if (path.endsWith('/rpc/add_spot_fills')) {
       const b = (body() ?? {}) as Record<string, unknown>
       ;(db.portfolioCalls ??= []).push({ fn: 'add_spot_fills', body: b })
-      // повторы база отбрасывает (unique) и отдаёт, сколько строк новых
-      const fresh = ((b.p_items ?? []) as Row[]).filter((x) => !(db.spotFills ?? []).some((f) => f.external_id && f.external_id === x.external_id))
-      db.spotFills = [...(db.spotFills ?? []), ...fresh]
-      return json(fresh.length)
+      const items = (b.p_items ?? []) as Row[]
+      const have = new Set((db.spotFills ?? []).map((f) => f.external_id))
+      db.spotFills = [...(db.spotFills ?? []), ...items.filter((f) => !have.has(f.external_id)).map((f) => ({ ...f, connection_id: b.p_connection }))]
+      if (b.p_cursor) (db.spotCursors ??= {})[String(b.p_connection)] = String(b.p_cursor)
+      return json(items.length)
     }
     if (path === '/rest/v1/holdings') {
       const list = (db.holdings ??= [])
@@ -387,8 +392,9 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       // exchange-proxy: спотовые покупки Bybit (портфель, этап 2) — одна покупка BTC в последнем окне
       if (b.path === '/v5/execution/list' && params.category === 'spot') {
         const t = Date.now() - 2 * 86_400_000
-        const list = db.bybitSpot ?? [{ symbol: 'BTCUSDT', side: 'Buy', execQty: '0.25', execPrice: '80000', execFee: '0', execId: 'spot-1', execTime: String(t) }]
-        return json({ retCode: 0, retMsg: 'OK', result: { list: list.filter((x) => Number(params.startTime) <= Number(x.execTime) && Number(x.execTime) < Number(params.endTime)), nextPageCursor: '' } })
+        const inWindow = Number(params.startTime) <= t && t <= Number(params.endTime)
+        const item = { symbol: 'BTCUSDT', side: 'Buy', execQty: '0.25', execPrice: '80000', execFee: '0', execId: 'spot-1', execTime: String(t) }
+        return json({ retCode: 0, retMsg: 'OK', result: { list: inWindow ? [item] : [], nextPageCursor: '' } })
       }
       // exchange-proxy: балансы Bybit (портфель)
       if (b.path === '/v5/account/wallet-balance')

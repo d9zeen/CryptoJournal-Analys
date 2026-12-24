@@ -15,9 +15,11 @@ import { useIsAdmin } from '@/features/admin/api'
 import { activeConnections } from '@/lib/plans'
 import { errorCodeOf, toSyncError } from '@/lib/sync/run'
 import { fetchBalances } from '@/lib/portfolio/balances'
-import { syncSpotFills } from './spotSync'
 import type { CoinPlatforms } from '@/lib/portfolio/wallets'
-import type { Coin, Holding, Snapshot, SpotFillLike } from '@/lib/calc/portfolio'
+import type { Coin, Holding, Snapshot } from '@/lib/calc/portfolio'
+import { fetchAllSpotFills, fetchHoldings, syncSpotFills } from './spotApi'
+
+export { fetchAllSpotFills, fetchHoldings }
 
 /** Балансы старше — обновить при открытии страницы */
 export const PORTFOLIO_STALE_MS = 15 * 60_000
@@ -56,12 +58,6 @@ export function useHoldings() {
     enabled: Boolean(user),
     queryFn: fetchHoldings,
   })
-}
-
-export async function fetchHoldings(): Promise<Holding[]> {
-  const { data, error } = await supabase.from('holdings').select('id, connection_id, account, symbol, amount, value_usd, note, updated_at').limit(1000)
-  if (error) throw error
-  return ((data ?? []) as Holding[]).map((h) => ({ ...h, amount: Number(h.amount), value_usd: h.value_usd === null ? null : Number(h.value_usd) }))
 }
 
 export function useCosts() {
@@ -149,7 +145,7 @@ export function refreshPortfolio(conns: Connection[]): Promise<RefreshResult> {
         if (error) throw error
         res.ok++
         res.coins += typeof written === 'number' ? written : items.length
-        await syncSpotFills(c, cexCall(c.id), () => items.map((b) => b.symbol))
+        await syncSpotFills(c, cexCall(c.id), items.map((b) => b.symbol))
       } catch (e) {
         // старые балансы остаются — график не «падает»; код ошибки покажем у подключения
         res.failed.push({ id: c.id, code: toSyncError(e).code })
@@ -179,22 +175,6 @@ export function useSpotFills() {
     enabled: Boolean(user),
     queryFn: fetchAllSpotFills,
   })
-}
-
-export async function fetchAllSpotFills(): Promise<SpotFillLike[]> {
-  const out: SpotFillLike[] = []
-  for (let from = 0; from < 200_000; from += 1000) {
-    const { data, error } = await supabase
-      .from('spot_fills')
-      .select('asset, quote, side, qty, price, fee, fee_asset, at')
-      .order('id')
-      .range(from, from + 999)
-    if (error) throw error
-    const rows = (data ?? []) as SpotFillLike[]
-    out.push(...rows.map((f) => ({ ...f, qty: Number(f.qty), price: Number(f.price), fee: Number(f.fee) })))
-    if (rows.length < 1000) break
-  }
-  return out
 }
 
 /** Подключения для портфеля с учётом тарифа */

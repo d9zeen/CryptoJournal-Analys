@@ -1709,7 +1709,7 @@ export const en: Dict = {
     menuSub: 'latest — {date}',
     unseen: 'something new',
     items: {
-      spot: { title: 'Spot in the journal', text: 'Buy a coin on a connected exchange and sell all of it — the trade shows up in Trades, Review, Statistics and Calendar on its own.' },
+      spotTrades: { title: 'Spot in Trades', text: 'Spot sales on connected exchanges now become trades: the entry price is the average of your buys, fees included.' },
       yearRecap: { title: 'Year in review', text: 'From December 31, Statistics shows your year: the result, a comparison with last year, the curve and a bar for every month.' },
       customTheme: { title: 'Your own theme', text: 'In Settings → Appearance you can build your own theme: buttons, charts, background and logo colors, separately for light and dark.' },
       report: { title: 'Report a problem', text: 'Describe a problem right on the site from the Support window — the page and browser are added for you, and the reply and status show up there too.' },

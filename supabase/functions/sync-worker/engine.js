@@ -906,7 +906,7 @@ const uidOf = (v) => {
 	return s && s !== "0" && s.length <= 64 ? s : null;
 };
 /** Число из строки биржи; пусто / мусор — null */
-const num$4 = (v) => {
+const num$5 = (v) => {
 	if (v === void 0 || v === null || v === "") return null;
 	const n = Number(v);
 	return Number.isFinite(n) ? n : null;
@@ -1039,7 +1039,7 @@ const exchangeTickers = (coin) => [coin, ...Object.keys(COIN_ALIAS).filter((k) =
 * что было в списке. Раньше это угадывали, и доливка к давно открытой позиции записывалась новой сделкой (поддельные биржи, 23.12.2026).
 * Тот же разбор — для опционов Binance (binance.ts приводит их исполнения и экспирации к этому виду, exchange = 'binance').
 */
-const num$3 = (s) => {
+const num$4 = (s) => {
 	if (s === void 0 || s === null || s === "") return null;
 	const n = Number(s);
 	return Number.isFinite(n) ? n : null;
@@ -1101,15 +1101,15 @@ function bybitOptionsToTrades(execs, deliveries = [], now = Date.now(), exchange
 	const tails = /* @__PURE__ */ new Map();
 	const cut = /* @__PURE__ */ new Set();
 	for (const [symbol, all] of bySymbol) {
-		all.sort((a, b) => (num$3(a.execTime) ?? 0) - (num$3(b.execTime) ?? 0) || a.execId.localeCompare(b.execId));
+		all.sort((a, b) => (num$4(a.execTime) ?? 0) - (num$4(b.execTime) ?? 0) || a.execId.localeCompare(b.execId));
 		let byExec = null;
 		const list = [];
 		for (const e of all) {
-			const qty = num$3(e.execQty) ?? 0;
-			const price = num$3(e.execPrice);
-			const time = num$3(e.execTime) ?? 0;
+			const qty = num$4(e.execQty) ?? 0;
+			const price = num$4(e.execPrice);
+			const time = num$4(e.execTime) ?? 0;
 			if (qty <= 0 || price === null || price < 0 || !time) continue;
-			const fee = Math.abs(num$3(e.execFee) ?? 0);
+			const fee = Math.abs(num$4(e.execFee) ?? 0);
 			if (DELIVERY_TYPES.has((e.execType ?? "").toUpperCase())) {
 				const prem = deliveryPremium(symbol, price);
 				const prevFee = byExec ? byExec.fee : 0;
@@ -1194,7 +1194,7 @@ function bybitOptionsToTrades(execs, deliveries = [], now = Date.now(), exchange
 				continue;
 			}
 			const closing = cur && cur.pos * sign < 0 ? Math.min(qty, Math.abs(cur.pos)) : 0;
-			const closed = num$3(x.e.closedSize);
+			const closed = num$4(x.e.closedSize);
 			if (!exact && (closed !== null && closed > closing + EPS$3 * Math.max(1, qty) || x.e.closing && !closing)) {
 				found.length = 0;
 				tails.set(symbol, time);
@@ -1223,14 +1223,14 @@ function bybitOptionsToTrades(execs, deliveries = [], now = Date.now(), exchange
 				cur = qty - closing > EPS$3 * qty ? open(x, qty - closing) : null;
 			}
 		}
-		const dPrice = d ? intrinsic(symbol, num$3(d.deliveryPrice) ?? 0) : null;
-		const dTime = d ? num$3(d.deliveryTime) : null;
+		const dPrice = d ? intrinsic(symbol, num$4(d.deliveryPrice) ?? 0) : null;
+		const dTime = d ? num$4(d.deliveryTime) : null;
 		const close = d && dPrice !== null && dTime ? {
 			price: dPrice,
 			time: Math.max(dTime, cur?.end ?? 0),
-			fee: Math.abs(num$3(d.fee) ?? 0)
+			fee: Math.abs(num$4(d.fee) ?? 0)
 		} : byExec;
-		const size = d ? num$3(d.position) : null;
+		const size = d ? num$4(d.position) : null;
 		if (close && size && !flat(Math.abs(cur?.pos ?? 0) - size, size)) {
 			found.length = 0;
 			tails.set(symbol, close.time);
@@ -1309,18 +1309,18 @@ async function collectOptions(src, from, to, now = to) {
 * одна запись = одна закрытая позиция с ценами входа / выхода и PnL от биржи (уже за вычетом комиссий и фандинга).
 * Запросы подписывает серверная функция exchange-proxy (секрет в браузер не попадает).
 */
-const num$2 = (s) => s === void 0 || s === "" ? null : Number(s);
+const num$3 = (s) => s === void 0 || s === "" ? null : Number(s);
 /** Одна закрытая позиция Bybit → сделка для дневника (null — если данные неполные) */
 function bybitClosedToTrade(item, category) {
 	const symbol = normalizeSymbol(item.symbol);
-	const entry = num$2(item.avgEntryPrice);
-	const exit = num$2(item.avgExitPrice);
-	const pnlRaw = num$2(item.closedPnl);
-	const time = num$2(item.updatedTime) ?? num$2(item.createdTime);
+	const entry = num$3(item.avgEntryPrice);
+	const exit = num$3(item.avgExitPrice);
+	const pnlRaw = num$3(item.closedPnl);
+	const time = num$3(item.updatedTime) ?? num$3(item.createdTime);
 	if (!symbol || !entry || !exit || entry <= 0 || exit <= 0 || pnlRaw === null || !time) return null;
 	const side = item.side === "Sell" ? "long" : "short";
 	const market = category;
-	const size = market === "inverse" ? num$2(item.closedSize) : num$2(item.cumEntryValue);
+	const size = market === "inverse" ? num$3(item.closedSize) : num$3(item.cumEntryValue);
 	if (!size || size <= 0) return null;
 	const toUsd = (v) => market === "inverse" ? v * exit : v;
 	const pnl = round(toUsd(pnlRaw), 8);
@@ -1333,8 +1333,8 @@ function bybitClosedToTrade(item, category) {
 	}) ?? 0;
 	let fee;
 	let funding;
-	const openFee = num$2(item.openFee);
-	const closeFee = num$2(item.closeFee);
+	const openFee = num$3(item.openFee);
+	const closeFee = num$3(item.closeFee);
 	if (openFee !== null && closeFee !== null) {
 		fee = round(toUsd(Math.abs(openFee) + Math.abs(closeFee)), 8);
 		funding = round(pnl - (gross - fee), 8);
@@ -1344,7 +1344,7 @@ function bybitClosedToTrade(item, category) {
 		funding = diff > 0 ? 0 : -diff;
 	}
 	const at = new Date(time).toISOString();
-	const lev = num$2(item.leverage) ?? 1;
+	const lev = num$3(item.leverage) ?? 1;
 	return {
 		exchange: "bybit",
 		market_type: market,
@@ -1429,10 +1429,10 @@ function bybitEntries(execs) {
 			short: side()
 		};
 		for (const e of list) {
-			const qty = num$2(e.execQty) ?? 0;
+			const qty = num$3(e.execQty) ?? 0;
 			const t = Number(e.execTime);
 			if (!(qty > 0) || !Number.isFinite(t)) continue;
-			const closed = e.execType === "BustTrade" || e.execType === "AdlTrade" ? qty : Math.min(qty, Math.max(0, num$2(e.closedSize) ?? 0));
+			const closed = e.execType === "BustTrade" || e.execType === "AdlTrade" ? qty : Math.min(qty, Math.max(0, num$3(e.closedSize) ?? 0));
 			const [closing, opening] = e.side === "Buy" ? [pos.short, pos.long] : [pos.long, pos.short];
 			const eps = Math.max(qty, closing.size) * 1e-9;
 			if (closed > eps) {
@@ -1458,7 +1458,7 @@ function bybitEntries(execs) {
 			const open = qty - closed;
 			if (open > qty * 1e-9) {
 				if (opening.start === null) opening.start = t;
-				const price = num$2(e.execPrice) ?? 0;
+				const price = num$3(e.execPrice) ?? 0;
 				opening.size += open;
 				opening.val += open * price;
 				opening.inv += price > 0 ? open / price : 0;
@@ -1581,7 +1581,7 @@ async function fetchBybitOptions(call, from, to, now = to) {
 				category: "option",
 				limit: 200
 			});
-			return new Map(list.filter((p) => num$2(p.size)).map((p) => [p.symbol.toUpperCase(), num$2(p.size) * (p.side === "Sell" ? -1 : 1)]));
+			return new Map(list.filter((p) => num$3(p.size)).map((p) => [p.symbol.toUpperCase(), num$3(p.size) * (p.side === "Sell" ? -1 : 1)]));
 		},
 		fills: async (s, e, symbol) => {
 			const spans = [];
@@ -2807,7 +2807,7 @@ const PM_API = "https://data-api.polymarket.com";
 const pick = (o, ...keys) => {
 	for (const k of keys) if (o[k] !== void 0 && o[k] !== null && o[k] !== "") return o[k];
 };
-const num$1 = (o, ...keys) => {
+const num$2 = (o, ...keys) => {
 	const v = pick(o, ...keys);
 	const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
 	return Number.isFinite(n) ? n : null;
@@ -2819,7 +2819,7 @@ const str = (o, ...keys) => {
 const toIso = (ts) => ts !== null && ts > 0 ? new Date(ts < 0xe8d4a51000 ? ts * 1e3 : ts).toISOString() : null;
 /** Время закрытия: последнее событие позиции (секунды или мс), иначе дата окончания рынка */
 function closeTime(p) {
-	const iso = toIso(num$1(p, "last_event_at", "lastEventAt", "timestamp", "closedAt", "closed_at", "updatedAt", "updated_at"));
+	const iso = toIso(num$2(p, "last_event_at", "lastEventAt", "timestamp", "closedAt", "closed_at", "updatedAt", "updated_at"));
 	if (iso) return iso;
 	const d = str(p, "endDate", "end_date", "closedAt", "closed_at");
 	if (d && !Number.isNaN(Date.parse(d))) return new Date(Date.parse(d)).toISOString();
@@ -2828,15 +2828,15 @@ function closeTime(p) {
 /** Одна закрытая позиция → сделка (null — данных не хватает) */
 function pmPositionToTrade(p) {
 	const cond = str(p, "conditionId", "condition_id", "market");
-	const avg = num$1(p, "avgPrice", "avg_price");
-	const shares = num$1(p, "total_size", "totalSize", "totalBought", "total_bought", "size");
-	const pnl = num$1(p, "realizedPnl", "realized_pnl", "cashPnl", "cash_pnl");
+	const avg = num$2(p, "avgPrice", "avg_price");
+	const shares = num$2(p, "total_size", "totalSize", "totalBought", "total_bought", "size");
+	const pnl = num$2(p, "realizedPnl", "realized_pnl", "cashPnl", "cash_pnl");
 	const at = closeTime(p);
 	if (!cond || avg === null || avg <= 0 || !shares || shares <= 0 || pnl === null || !at) return null;
-	const outcome = str(p, "outcome") ?? `#${num$1(p, "outcomeIndex", "outcome_index") ?? 0}`;
+	const outcome = str(p, "outcome") ?? `#${num$2(p, "outcomeIndex", "outcome_index") ?? 0}`;
 	const title = str(p, "title", "question", "market_title") ?? cond;
 	const exit = Math.min(1, Math.max(0, avg + pnl / shares));
-	const opened = toIso(num$1(p, "first_entry_at", "firstEntryAt"));
+	const opened = toIso(num$2(p, "first_entry_at", "firstEntryAt"));
 	const entryAt = opened && opened <= at ? opened : at;
 	const code = outcome.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12) || "O";
 	return {
@@ -2972,16 +2972,16 @@ async function bingxGet(call, path, params) {
 */
 function bingxPositionToTrade(p) {
 	if (p.closeAllPositions === false) return null;
-	const entry = num$4(p.avgPrice);
-	const exit = num$4(p.avgClosePrice);
-	const gross = num$4(p.realisedProfit ?? p.realizedProfit);
-	const net = num$4(p.netProfit);
-	const opened = num$4(p.openTime);
-	const closed = num$4(p.updateTime) || num$4(p.closeTime);
+	const entry = num$5(p.avgPrice);
+	const exit = num$5(p.avgClosePrice);
+	const gross = num$5(p.realisedProfit ?? p.realizedProfit);
+	const net = num$5(p.netProfit);
+	const opened = num$5(p.openTime);
+	const closed = num$5(p.updateTime) || num$5(p.closeTime);
 	if (!entry || !exit || entry <= 0 || exit <= 0 || gross === null || net === null || !closed) return null;
 	const side = String(p.positionSide).toUpperCase() === "SHORT" ? "short" : "long";
 	const move = side === "long" ? exit - entry : entry - exit;
-	const qty = Math.abs(move) / entry > 1e-7 && gross !== 0 ? gross / move : num$4(p.closePositionAmt ?? p.positionAmt);
+	const qty = Math.abs(move) / entry > 1e-7 && gross !== 0 ? gross / move : num$5(p.closePositionAmt ?? p.positionAmt);
 	if (!qty || qty <= 0) return null;
 	return {
 		exchange: "bingx",
@@ -2993,9 +2993,9 @@ function bingxPositionToTrade(p) {
 		entry_price: entry,
 		exit_price: exit,
 		size_usd: round(qty * entry, 8),
-		leverage: clampLeverage(num$4(p.leverage)),
-		fee: round(Math.abs(num$4(p.positionCommission) ?? 0), 8),
-		funding: round(num$4(p.totalFunding) ?? 0, 8),
+		leverage: clampLeverage(num$5(p.leverage)),
+		fee: round(Math.abs(num$5(p.positionCommission) ?? 0), 8),
+		funding: round(num$5(p.totalFunding) ?? 0, 8),
 		pnl: round(net, 8),
 		pnl_manual: false,
 		external_id: `bx:${p.positionId}`
@@ -3157,20 +3157,20 @@ const FULL = /* @__PURE__ */ new Set([
 /** Одна закрытая позиция OKX → сделка (null — неполная запись или размер никак не узнать) */
 function okxPositionToTrade(p, inst) {
 	if (!FULL.has(p.type)) return null;
-	const entry = num$4(p.nonSettleAvgPx) || num$4(p.openAvgPx);
-	const exit = num$4(p.closeAvgPx);
-	const contracts = num$4(p.closeTotalPos);
-	const ctVal = num$4(inst?.ctVal);
-	const pnlRaw = num$4(p.realizedPnl);
-	const opened = num$4(p.cTime);
-	const closed = num$4(p.uTime);
+	const entry = num$5(p.nonSettleAvgPx) || num$5(p.openAvgPx);
+	const exit = num$5(p.closeAvgPx);
+	const contracts = num$5(p.closeTotalPos);
+	const ctVal = num$5(inst?.ctVal);
+	const pnlRaw = num$5(p.realizedPnl);
+	const opened = num$5(p.cTime);
+	const closed = num$5(p.uTime);
 	if (!entry || !exit || entry <= 0 || exit <= 0 || !contracts || contracts <= 0 || pnlRaw === null || !closed) return null;
 	const market = (inst ? inst.ctType === "inverse" : /-USD-(SWAP|\d{6})$/.test(p.instId)) ? "inverse" : "linear";
 	const side = p.direction === "short" ? "short" : "long";
 	let size = market === "inverse" ? contracts * (ctVal ?? 0) : contracts * (ctVal ?? 0) * entry;
 	if (!ctVal) {
 		const move = (side === "long" ? 1 : -1) * (market === "inverse" ? 1 / entry - 1 / exit : exit / entry - 1);
-		size = ((num$4(p.pnl) ?? 0) + (num$4(p.settledPnl) ?? 0)) / move;
+		size = ((num$5(p.pnl) ?? 0) + (num$5(p.settledPnl) ?? 0)) / move;
 		if (!(size > 0) || !Number.isFinite(size)) return null;
 	}
 	const toUsd = (v) => market === "inverse" ? v * exit : v;
@@ -3184,9 +3184,9 @@ function okxPositionToTrade(p, inst) {
 		entry_price: entry,
 		exit_price: exit,
 		size_usd: round(size, 8),
-		leverage: clampLeverage(num$4(p.lever)),
-		fee: round(toUsd(Math.abs(num$4(p.fee) ?? 0) + Math.abs(num$4(p.liqPenalty) ?? 0)), 8),
-		funding: round(toUsd(num$4(p.fundingFee) ?? 0), 8),
+		leverage: clampLeverage(num$5(p.lever)),
+		fee: round(toUsd(Math.abs(num$5(p.fee) ?? 0) + Math.abs(num$5(p.liqPenalty) ?? 0)), 8),
+		funding: round(toUsd(num$5(p.fundingFee) ?? 0), 8),
 		pnl: round(toUsd(pnlRaw), 8),
 		pnl_manual: false,
 		external_id: `okx:${p.posId}:${p.cTime}`
@@ -3223,10 +3223,10 @@ async function fetchOkxTrades(call, from, to) {
 				throw e;
 			}
 			for (const p of list) {
-				const t = (num$4(p.uTime) ?? 0) >= from ? okxPositionToTrade(p, okxInstrumentFor(p.instId, instruments)) : null;
+				const t = (num$5(p.uTime) ?? 0) >= from ? okxPositionToTrade(p, okxInstrumentFor(p.instId, instruments)) : null;
 				if (t) out.push(t);
 			}
-			const oldest = Math.min(...list.map((p) => num$4(p.uTime) ?? Infinity));
+			const oldest = Math.min(...list.map((p) => num$5(p.uTime) ?? Infinity));
 			if (list.length < PAGE$1 || !Number.isFinite(oldest) || oldest < from || String(oldest) === after) break;
 			after = String(oldest);
 		}
@@ -3279,17 +3279,17 @@ const PRODUCTS = [
 ];
 /** Одна закрытая позиция Bitget → сделка (null — неполная запись) */
 function bitgetPositionToTrade(p, product) {
-	const entry = num$4(p.openPriceAvg ?? p.openAvgPrice);
-	const exit = num$4(p.closePriceAvg ?? p.closeAvgPrice);
-	const qty = num$4(p.closeTotalPos);
-	const net = num$4(p.netProfit);
-	const opened = num$4(p.createdTime ?? p.ctime);
-	const closed = num$4(p.updatedTime ?? p.utime);
+	const entry = num$5(p.openPriceAvg ?? p.openAvgPrice);
+	const exit = num$5(p.closePriceAvg ?? p.closeAvgPrice);
+	const qty = num$5(p.closeTotalPos);
+	const net = num$5(p.netProfit);
+	const opened = num$5(p.createdTime ?? p.ctime);
+	const closed = num$5(p.updatedTime ?? p.utime);
 	if (!entry || !exit || entry <= 0 || exit <= 0 || !qty || qty <= 0 || net === null || !closed) return null;
 	const market = product === "COIN-FUTURES" ? "inverse" : "linear";
 	const side = (p.posSide ?? p.holdSide) === "short" ? "short" : "long";
 	const toUsd = (v) => market === "inverse" ? v * exit : v;
-	const fee = Math.abs(num$4(p.openFeeTotal ?? p.openFee) ?? 0) + Math.abs(num$4(p.closeFeeTotal ?? p.closeFee) ?? 0);
+	const fee = Math.abs(num$5(p.openFeeTotal ?? p.openFee) ?? 0) + Math.abs(num$5(p.closeFeeTotal ?? p.closeFee) ?? 0);
 	const at = opened ?? closed;
 	return {
 		exchange: "bitget",
@@ -3301,9 +3301,9 @@ function bitgetPositionToTrade(p, product) {
 		entry_price: entry,
 		exit_price: exit,
 		size_usd: round(qty * entry, 8),
-		leverage: clampLeverage(num$4(p.leverage)),
+		leverage: clampLeverage(num$5(p.leverage)),
 		fee: round(toUsd(fee), 8),
-		funding: round(toUsd(num$4(p.totalFunding) ?? 0), 8),
+		funding: round(toUsd(num$5(p.totalFunding) ?? 0), 8),
 		pnl: round(toUsd(net), 8),
 		pnl_manual: false,
 		external_id: `bg:${p.symbol}:${side}:${at}`
@@ -3586,27 +3586,42 @@ const STABLES = /* @__PURE__ */ new Set([
 	"USD1",
 	"RLUSD"
 ]);
+const num$1 = (v) => {
+	const x = typeof v === "number" ? v : typeof v === "string" && v !== "" ? Number(v) : NaN;
+	return Number.isFinite(x) ? x : null;
+};
+/** Котировки, равные доллару: только по ним считаем цену входа (BTC-котировки без исторической цены BTC не считаем) */
+const USD_QUOTES = /* @__PURE__ */ new Set([
+	"USDT",
+	"USDC",
+	"FDUSD",
+	"USDE",
+	"TUSD",
+	"BUSD",
+	"USD1",
+	"DAI",
+	"USD"
+]);
 /** Тикер биржи → монета портфеля (TON → GRAM): балансы записаны под нашим именем, а история — под тикером биржи */
 const coinOf = (asset) => ASSET_ALIAS[asset] ?? asset;
 /** Комиссия, взятая самой монетой */
 const feeIn = (f, asset) => f.fee_asset !== null && coinOf(f.fee_asset) === asset ? f.fee : 0;
-/** Сколько монет пришло с покупкой / ушло с продажей — с учётом комиссии, взятой самой монетой */
-const coinsMoved = (f, asset) => f.side === "buy" ? Math.max(0, f.qty - feeIn(f, asset)) : f.qty + feeIn(f, asset);
+/** Сколько монет сейчас по символам — для costBasis (все источники вместе) */
+function heldAmounts(holdings) {
+	const out = {};
+	for (const h of holdings) out[h.symbol] = (out[h.symbol] ?? 0) + (num$1(h.amount) ?? 0);
+	return out;
+}
 /**
-* Монеты, ушедшие без продажи за доллары (вывод, обмен на монету, стейкинг): сколько их снять после каждой сделки списка (по времени).
-* Узнаём по остатку: по истории больше, чем есть (held). Снимаем как можно раньше, но только те, что потом не продавались.
+* Монеты, ушедшие без продажи за доллары (вывод, обмен на другую монету): сколько их всего ушло к моменту после каждой сделки.
+* held — сколько монет на самом деле сейчас; null — ничего не уходило. fills — одна монета, по времени.
 */
-function goneAfter(fills, asset, held) {
+function leavingCoins(fills, asset, held) {
 	let q = 0;
-	const free = fills.map((f) => q = f.side === "buy" ? q + coinsMoved(f, asset) : Math.max(0, q - coinsMoved(f, asset)));
+	const free = [...fills.map((f) => q = f.side === "buy" ? q + Math.max(0, f.qty - feeIn(f, asset)) : Math.max(0, q - f.qty - feeIn(f, asset)))];
 	for (let i = free.length - 2; i >= 0; i--) free[i] = Math.min(free[i], free[i + 1]);
 	const gone = held === null ? 0 : Math.max(0, q - held);
-	let left = 0;
-	return free.map((x) => {
-		const out = Math.max(0, Math.min(gone, x) - left);
-		left += out;
-		return out;
-	});
+	return free.map((x) => Math.min(gone, x));
 }
 
 // src/lib/portfolio/balances.ts
@@ -3851,10 +3866,167 @@ async function fetchBalances(conn, deps) {
 	}
 }
 
+// src/lib/portfolio/spotTrades.ts
+/**
+* Спот по API → сделки дневника (24.12.2026; владелец: «в разделе сделки нету спота»).
+* Источник — та же история покупок / продаж, что у «Портфеля» (spot_fills): отсюда же средняя цена входа и «Зафиксировано».
+*
+*  - Сделка = продажа купленного: вход — средняя цена покупок с тех пор, как монеты не было, выход — средняя цена продажи.
+*    Один ордер исполняется кусками, поэтому продажи подряд с перерывом до 10 минут — одна сделка. Продали часть — сделка на эту часть
+*    (так же Bybit отдаёт частичные закрытия фьючерсов); остаток ждёт своей продажи.
+*  - Купленное и не проданное сделкой не становится — это «Портфель».
+*  - Продали то, чего по истории не покупали (пришло переводом, стейкинг), — цены входа нет, не пишем; пришла переводом часть — считаем купленную.
+*  - Ушедшее без продажи (вывод, обмен на другую монету) среднюю не портит — leavingCoins, как в «Портфеле».
+*  - Покупки берём со всех подключений (купил на Bybit, продал на OKX), сделку пишем той бирже, где продали.
+*  - Хвост, который не продать (комиссия монетой, округление), закрывает позицию — isDust, как при импорте файла: тогда сделка из файла
+*    и сделка по API сходятся, и двойник не пишется (lib/import/twins.ts).
+*/
+/** Какие биржи умеют отдавать историю спота (у остальных — цена входа руками, сделок спота нет) */
+const SPOT_HISTORY = /* @__PURE__ */ new Set([
+	"bybit",
+	"binance",
+	"okx",
+	"bitget",
+	"bingx",
+	"hyperliquid"
+]);
+/** Продажи с перерывом не больше этого — одна сделка; столько же ждём после последней: ордер мог ещё не исполниться до конца */
+const SALE_GAP_MS = 6e5;
+/** Дешевле — «мелочь» (как в «Портфеле»): обмен пыли сделкой не считаем */
+const MIN_SALE_USD = 1;
+const EPS$1 = 1e-12;
+/** Забрать долю позиции (0…1) */
+function take(p, share) {
+	const part = {
+		gross: p.gross * share,
+		paid: p.paid * share,
+		fee: p.fee * share
+	};
+	p.qty *= 1 - share;
+	p.gross -= part.gross;
+	p.paid -= part.paid;
+	p.fee -= part.fee;
+	return part;
+}
+function spotTrades(fills, o) {
+	const byCoin = /* @__PURE__ */ new Map();
+	for (const f of fills) {
+		const coin = coinOf(f.asset);
+		if (!USD_QUOTES.has(f.quote) || STABLES.has(coin) || USD_QUOTES.has(coin) || !(f.qty > 0) || !(f.price > 0)) continue;
+		const list = byCoin.get(coin);
+		if (list) list.push(f);
+		else byCoin.set(coin, [f]);
+	}
+	const out = [];
+	for (const [coin, list] of byCoin) if (list.some((f) => f.side === "sell" && f.connection_id === o.connection)) out.push(...coinTrades(coin, list, o));
+	return out.sort((a, b) => a.exit_at.localeCompare(b.exit_at));
+}
+function coinTrades(coin, list, o) {
+	const time = (f) => Date.parse(f.at);
+	const fills = [...list].sort((a, b) => time(a) - time(b) || a.side.localeCompare(b.side) || (a.external_id < b.external_id ? -1 : 1));
+	const feeUsd = (f) => {
+		if (!f.fee || !f.fee_asset) return 0;
+		if (USD_QUOTES.has(f.fee_asset)) return f.fee;
+		if (coinOf(f.fee_asset) === coin) return f.fee * f.price;
+		return f.fee_asset === "BNB" ? f.fee * (o.bnbPrice?.(time(f)) ?? 0) : 0;
+	};
+	const leaves = leavingCoins(fills, coin, o.held ? o.held[coin] ?? 0 : null);
+	const out = [];
+	let pos = null;
+	let sale = null;
+	let left = 0;
+	const finish = () => {
+		if (!sale) return;
+		const s = sale;
+		sale = null;
+		const exit = s.got / s.qty;
+		if (pos && isDust(pos.qty, pos.bought, exit)) {
+			const rest = take(pos, 1);
+			s.entryQty += rest.gross;
+			s.paid += rest.paid;
+			s.fee += rest.fee;
+			pos = null;
+		}
+		if (s.last.connection_id !== o.connection || s.got < MIN_SALE_USD || o.now - time(s.last) < 6e5) return;
+		const entry = s.paid / s.entryQty;
+		const gross = grossPnl({
+			marketType: "spot",
+			side: "long",
+			entryPrice: entry,
+			exitPrice: exit,
+			sizeUsd: s.paid
+		});
+		out.push({
+			exchange: o.exchange,
+			market_type: "spot",
+			symbol: `${s.first.asset}${s.first.quote}`,
+			side: "long",
+			entry_at: s.entryAt,
+			exit_at: s.last.at,
+			entry_price: round(entry, 12),
+			exit_price: round(exit, 12),
+			size_usd: round(s.paid, 8),
+			leverage: 1,
+			fee: round(s.fee, 8),
+			funding: 0,
+			pnl: round(gross - s.fee, 8),
+			pnl_manual: false,
+			external_id: `s:${s.first.external_id}`.slice(0, 200)
+		});
+	};
+	fills.forEach((f, i) => {
+		if (sale && (f.side === "buy" || f.connection_id !== sale.last.connection_id || time(f) - time(sale.last) > 6e5)) finish();
+		if (f.side === "buy") {
+			pos ??= {
+				qty: 0,
+				gross: 0,
+				paid: 0,
+				fee: 0,
+				bought: 0,
+				openedAt: f.at
+			};
+			pos.qty += Math.max(0, f.qty - feeIn(f, coin));
+			pos.gross += f.qty;
+			pos.bought += f.qty;
+			pos.paid += f.qty * f.price;
+			pos.fee += feeUsd(f);
+		} else if (pos && pos.qty > EPS$1) {
+			const spent = f.qty + feeIn(f, coin);
+			const sold = Math.min(spent, pos.qty);
+			const part = sold / spent;
+			const cost = take(pos, sold / pos.qty);
+			sale ??= {
+				first: f,
+				last: f,
+				entryAt: pos.openedAt,
+				entryQty: 0,
+				paid: 0,
+				fee: 0,
+				qty: 0,
+				got: 0
+			};
+			sale.last = f;
+			sale.entryQty += cost.gross;
+			sale.paid += cost.paid;
+			sale.fee += cost.fee + feeUsd(f) * part;
+			sale.qty += f.qty * part;
+			sale.got += f.qty * part * f.price;
+		}
+		const gone = leaves[i] - left;
+		if (gone > 0) {
+			left += gone;
+			if (pos && pos.qty > EPS$1) take(pos, Math.min(1, gone / pos.qty));
+		}
+		if (pos && pos.qty <= EPS$1) pos = null;
+	});
+	finish();
+	return out;
+}
+
 // src/lib/portfolio/fills.ts
 /**
 * Портфель, этап 2 (0020): история спотовых покупок / продаж с бирж → исполнения spot_fills.
-* Из них считается средняя цена входа и зафиксированная прибыль (lib/calc/portfolio.ts → costBasis).
+* Из них считается средняя цена входа и зафиксированная прибыль (lib/calc/portfolio.ts → costBasis), а проданное — сделки дневника (spotTrades.ts).
 * Общий код для браузера (через exchange-proxy) и сервера (sync-worker): запросы приходят снаружи (CexCall), только чтение.
 *
 *  - Bybit: /v5/execution/list?category=spot — окна по 7 дней, первый раз за 2 года; плюс «Конвертация» (владелец 19.11.2026: тоже спот) —
@@ -3886,18 +4058,6 @@ const QUOTES = [
 	"BNB",
 	"USD"
 ];
-/** Котировки, которые считаем равными доллару — только по ним считается цена входа */
-const USD_QUOTES = /* @__PURE__ */ new Set([
-	"USDT",
-	"USDC",
-	"FDUSD",
-	"USDE",
-	"TUSD",
-	"BUSD",
-	"USD1",
-	"DAI",
-	"USD"
-]);
 const n = (v) => {
 	const x = typeof v === "number" ? v : typeof v === "string" && v !== "" ? Number(v) : NaN;
 	return Number.isFinite(x) ? x : 0;
@@ -4409,32 +4569,6 @@ async function fetchCandles(source, symbol, market, iv, from, to, fetchFn = fetc
 	return sorted(r.map((k) => candle(k.t, k.o, k.h, k.l, k.c)), from, to);
 }
 
-// src/lib/sync/hourPrices.ts
-/** Цена монеты в час исполнения — чтобы перевести в доллары комиссию, взятую третьей монетой (BNB, MNT, BGB) */
-const HOUR = 36e5;
-/** Открытые свечи: Binance, не ответила — Bybit, OKX. Времён нет — никого не спрашиваем */
-async function hourPrices(symbol, market, times, fetchFn = fetch) {
-	const hours = [...new Set(times.map((t) => Math.floor(t / HOUR) * HOUR))].sort((a, b) => a - b);
-	const price = /* @__PURE__ */ new Map();
-	const load = async (source, size) => {
-		let left = hours.filter((h) => !price.has(h));
-		while (left.length) {
-			const [from] = left;
-			for (const c of await fetchCandles(source, symbol, market, "1h", from, from + size * HOUR, fetchFn)) price.set(c.t, c.o);
-			left = left.filter((h) => h >= from + size * HOUR);
-		}
-	};
-	for (const [source, size] of [
-		["binance", 900],
-		["bybit", 900],
-		["okx", 300]
-	]) {
-		if (hours.every((h) => price.has(h))) break;
-		await load(source, size).catch(() => void 0);
-	}
-	return (time) => price.get(Math.floor(time / HOUR) * HOUR) ?? null;
-}
-
 // src/lib/sync/binance.ts
 /**
 * Binance USDⓈ-M фьючерсы → сделки. Готовой истории закрытых позиций у Binance нет — собираем позиции из исполнений:
@@ -4480,31 +4614,52 @@ async function checkBinanceKey(call) {
 		uid
 	};
 }
-const EPS$1 = 1e-9;
+const EPS = 1e-9;
 /** Доллары Binance: стейблкоины и расчётные «кредиты» фьючерсов в Европе (BNFCR), залоговые BFUSD / LDUSDT */
 const isUsd = (asset) => USD_COINS.has(asset?.toUpperCase() ?? "") || /^(BNFCR|BFUSD|LDUSDT|USD1)$/i.test(asset ?? "");
-const isBnb = (f) => f.commissionAsset?.toUpperCase() === "BNB" && (num$4(f.commission) ?? 0) !== 0;
+const isBnb = (f) => f.commissionAsset?.toUpperCase() === "BNB" && (num$5(f.commission) ?? 0) !== 0;
 /**
 * Комиссия в долларах: USDT / USDC — как есть; BNB — по цене BNB, а цены нет — по обычной ставке со скидкой за BNB
 * (мейкер 0,018 %, тейкер 0,045 %): чуть неточно, но не ноль. Прочие монеты — 0 (курса нет).
 */
-function feeUsd$1(f, bnbAt = () => null) {
-	const fee = Math.abs(num$4(f.commission) ?? 0);
+function feeUsd(f, bnbAt = () => null) {
+	const fee = Math.abs(num$5(f.commission) ?? 0);
 	if (isUsd(f.commissionAsset)) return fee;
 	if (!isBnb(f)) return 0;
 	const price = bnbAt(f.time);
-	return price ? fee * price : (num$4(f.qty) ?? 0) * (num$4(f.price) ?? 0) * (f.maker ? 18e-5 : 45e-5);
+	return price ? fee * price : (num$5(f.qty) ?? 0) * (num$5(f.price) ?? 0) * (f.maker ? 18e-5 : 45e-5);
 }
-/** Цена BNB в час исполнения. Комиссий в BNB нет — никого не спрашиваем */
-const bnbPrices = (fills, fetchFn = fetch) => hourPrices("BNBUSDT", "linear", fills.filter(isBnb).map((f) => f.time), fetchFn);
+const HOUR = 36e5;
+/** Цена BNB в час исполнения: открытые свечи (Binance, не ответила — Bybit, OKX). Комиссий в BNB нет — никого не спрашиваем */
+async function bnbPrices(fills, fetchFn = fetch) {
+	const hours = [...new Set(fills.filter(isBnb).map((f) => Math.floor(f.time / HOUR) * HOUR))].sort((a, b) => a - b);
+	const price = /* @__PURE__ */ new Map();
+	const load = async (source, size) => {
+		let left = hours.filter((h) => !price.has(h));
+		while (left.length) {
+			const [from] = left;
+			for (const c of await fetchCandles(source, "BNBUSDT", "linear", "1h", from, from + size * HOUR, fetchFn)) price.set(c.t, c.o);
+			left = left.filter((h) => h >= from + size * HOUR);
+		}
+	};
+	for (const [source, size] of [
+		["binance", 900],
+		["bybit", 900],
+		["okx", 300]
+	]) {
+		if (hours.every((h) => price.has(h))) break;
+		await load(source, size).catch(() => void 0);
+	}
+	return (time) => price.get(Math.floor(time / HOUR) * HOUR) ?? null;
+}
 const signOf = (f) => f.side === "BUY" ? 1 : -1;
-const qtyOf = (f) => num$4(f.qty) ?? 0;
+const qtyOf = (f) => num$5(f.qty) ?? 0;
 /** Сколько исполнений спорят с биржей, если период начался с позиции start: закрытие без PnL или открытие с PnL */
 function clashes(list, start, tol) {
 	let pos = start;
 	let n = 0;
 	for (const f of list) {
-		if (pos * signOf(f) < 0 !== ((num$4(f.realizedPnl) ?? 0) !== 0)) n++;
+		if (pos * signOf(f) < 0 !== ((num$5(f.realizedPnl) ?? 0) !== 0)) n++;
 		pos += signOf(f) * qtyOf(f);
 		if (Math.abs(pos) <= tol) pos = 0;
 	}
@@ -4532,14 +4687,14 @@ function hedgeFunding(groups, funding, positions) {
 		for (const [time, rows] of byTime) {
 			const size = at.map((f) => f(time));
 			const [big, small] = size[0] >= size[1] ? [0, 1] : [1, 0];
-			if (size[small] <= EPS$1) mine[big].push(...rows);
+			if (size[small] <= EPS) mine[big].push(...rows);
 			else if (size[big] - size[small] <= size[big] * 1e-6) continue;
 			else if (rows.length > 1) {
-				const sorted = [...rows].sort((a, b) => Math.abs(num$4(b.income) ?? 0) - Math.abs(num$4(a.income) ?? 0));
+				const sorted = [...rows].sort((a, b) => Math.abs(num$5(b.income) ?? 0) - Math.abs(num$5(a.income) ?? 0));
 				mine[big].push(sorted[0]);
 				mine[small].push(...sorted.slice(1));
 			} else {
-				const net = (num$4(rows[0].income) ?? 0) / (size[big] - size[small]);
+				const net = (num$5(rows[0].income) ?? 0) / (size[big] - size[small]);
 				mine[big].push({
 					...rows[0],
 					income: String(net * size[big])
@@ -4563,7 +4718,7 @@ function hedgeFunding(groups, funding, positions) {
 function binanceFillsToTrades(fills, funding = [], positions = null, bnbAt) {
 	const groups = /* @__PURE__ */ new Map();
 	for (const f of fills) {
-		if (qtyOf(f) <= 0 || (num$4(f.price) ?? 0) <= 0) continue;
+		if (qtyOf(f) <= 0 || (num$5(f.price) ?? 0) <= 0) continue;
 		const key = `${f.symbol}|${f.positionSide ?? "BOTH"}`;
 		const group = groups.get(key);
 		if (group) group.push(f);
@@ -4575,10 +4730,10 @@ function binanceFillsToTrades(fills, funding = [], positions = null, bnbAt) {
 	const unsure = /* @__PURE__ */ new Set();
 	const shares = hedgeFunding(groups, funding, positions);
 	const finish = (o) => {
-		if (o.openQty <= EPS$1 || o.closeQty <= EPS$1) return;
+		if (o.openQty <= EPS || o.closeQty <= EPS) return;
 		const entry = o.openVal / o.openQty;
 		const exit = o.closeVal / o.closeQty;
-		const sum = (type, till, list = funding) => list.filter((x) => x.symbol === o.symbol && x.incomeType === type && x.time >= o.start && x.time <= till).reduce((s, x) => s + (num$4(x.income) ?? 0), 0);
+		const sum = (type, till, list = funding) => list.filter((x) => x.symbol === o.symbol && x.incomeType === type && x.time >= o.start && x.time <= till).reduce((s, x) => s + (num$5(x.income) ?? 0), 0);
 		const fund = sum("FUNDING_FEE", o.end, shares.get(o.key) ?? funding);
 		const fee = o.fee - Math.min(0, sum("INSURANCE_CLEAR", o.end + 6e4));
 		trades.push({
@@ -4626,22 +4781,22 @@ function binanceFillsToTrades(fills, funding = [], positions = null, bnbAt) {
 			start: f.time,
 			end: f.time,
 			openQty: qty,
-			openVal: qty * num$4(f.price),
+			openVal: qty * num$5(f.price),
 			closeQty: 0,
 			closeVal: 0,
-			fee: feeUsd$1(f, bnbAt) * share,
+			fee: feeUsd(f, bnbAt) * share,
 			realized: 0,
 			pos: sign * qty,
 			from
 		});
 		for (const f of list) {
 			const qty = qtyOf(f);
-			const price = num$4(f.price);
+			const price = num$5(f.price);
 			const sign = signOf(f);
-			const pnl = num$4(f.realizedPnl) ?? 0;
+			const pnl = num$5(f.realizedPnl) ?? 0;
 			if (before) {
 				const next = before + sign * qty;
-				const gone = Math.abs(next) <= EPS$1 * Math.max(1, Math.abs(before));
+				const gone = Math.abs(next) <= EPS * Math.max(1, Math.abs(before));
 				if (gone || next * before < 0) {
 					before = 0;
 					started = true;
@@ -4662,7 +4817,7 @@ function binanceFillsToTrades(fills, funding = [], positions = null, bnbAt) {
 			}
 			cur.end = f.time;
 			const dirSign = cur.side === "long" ? 1 : -1;
-			const fee = feeUsd$1(f, bnbAt);
+			const fee = feeUsd(f, bnbAt);
 			if (sign === dirSign) {
 				cur.openQty += qty;
 				cur.openVal += qty * price;
@@ -4677,11 +4832,11 @@ function binanceFillsToTrades(fills, funding = [], positions = null, bnbAt) {
 			cur.fee += fee * share;
 			cur.realized += pnl;
 			cur.pos += sign * closing;
-			if (Math.abs(cur.pos) <= EPS$1 * Math.max(1, cur.openQty)) {
+			if (Math.abs(cur.pos) <= EPS * Math.max(1, cur.openQty)) {
 				finish(cur);
 				const rest = qty - closing;
 				const from = cur.from;
-				cur = rest > EPS$1 * qty && oneWay ? open(f, sign, rest, 1 - share, from) : null;
+				cur = rest > EPS * qty && oneWay ? open(f, sign, rest, 1 - share, from) : null;
 			}
 		}
 		if (cur && !settled) openStarts.push(cur.from);
@@ -4743,15 +4898,15 @@ const optionExec = (f) => ({
 	symbol: f.symbol,
 	side: f.side === "BUY" ? "Buy" : f.side === "SELL" ? "Sell" : "",
 	execPrice: f.price,
-	execQty: String(Math.abs(num$4(f.quantity) ?? 0)),
+	execQty: String(Math.abs(num$5(f.quantity) ?? 0)),
 	execFee: f.fee ?? "0",
 	execType: "Trade",
 	execTime: String(f.time),
 	execId: String(f.tradeId),
-	closing: (num$4(f.realizedProfit) ?? 0) !== 0
+	closing: (num$5(f.realizedProfit) ?? 0) !== 0
 });
 const optionDelivery = (x) => {
-	const q = Math.abs(num$4(x.quantity) ?? 0);
+	const q = Math.abs(num$5(x.quantity) ?? 0);
 	const held = q && x.positionSide ? x.positionSide === "SHORT" ? -q : q : void 0;
 	return {
 		symbol: x.symbol,
@@ -4775,7 +4930,7 @@ async function fetchBinanceOptions(call, from, to, now = to) {
 			floor: to - binanceModule.historyDays * DAY$1,
 			positions: async () => {
 				const rows = await binanceGet(call, "/eapi/v1/position", {});
-				return new Map(rows.filter((p) => num$4(p.quantity)).map((p) => [p.symbol.toUpperCase(), Math.abs(num$4(p.quantity)) * (p.side === "SHORT" ? -1 : 1)]));
+				return new Map(rows.filter((p) => num$5(p.quantity)).map((p) => [p.symbol.toUpperCase(), Math.abs(num$5(p.quantity)) * (p.side === "SHORT" ? -1 : 1)]));
 			},
 			fills: async (a, b, symbol) => {
 				const out = [];
@@ -4823,7 +4978,7 @@ async function openPositions(call) {
 	try {
 		const rows = await binanceGet(call, "/fapi/v3/positionRisk", {});
 		if (!Array.isArray(rows)) return null;
-		return new Map(rows.filter((r) => r.symbol && num$4(r.positionAmt)).map((r) => [`${r.symbol}|${r.positionSide ?? "BOTH"}`, num$4(r.positionAmt)]));
+		return new Map(rows.filter((r) => r.symbol && num$5(r.positionAmt)).map((r) => [`${r.symbol}|${r.positionSide ?? "BOTH"}`, num$5(r.positionAmt)]));
 	} catch {
 		return null;
 	}
@@ -4901,206 +5056,6 @@ const binanceModule = {
 	fetch: fetchBinanceTrades
 };
 
-// src/lib/sync/spot.ts
-/**
-* Спот в дневнике (24.12.2026, владелец: «спот — везде»): покупки и продажи с биржи (spot_fills, их копит «Портфель») → обычные сделки.
-*
-* Сделка — от первой покупки монеты до момента, когда она продана целиком; докупки усредняют вход, продажи частями — одна сделка.
-* Границы сделок — как у файла «История спота» (lib/import/fills.ts), а сумма PnL — ровно «Зафиксировано» в «Портфеле» (costBasis):
-* комиссия, взятая монетой, стоит столько, за сколько эту монету продали бы (spot.test.ts).
-*  - продали монету, покупки которой не видели (пополнение, стейкинг, раньше истории биржи), — не сделка: цены входа нет;
-*  - продали больше, чем купили, — считаем только купленное;
-*  - остались непродаваемые крохи (isDust) — сделка закрыта, в ней — только проданное;
-*  - часть монет ушла без продажи (вывод на кошелёк, обмен на другую монету) — held, как в «Портфеле» (goneAfter): в сделке только проданное;
-*  - котировки не в долларах (ETH/BTC) пропускаем: цены в долларах нет. Сами стейблкоины — не сделки.
-* Номер сделки — первая покупка: продали остаток позже — это продолжение той же сделки (spotChanges), а не новая.
-*/
-/** Номер сделки — её первая покупка */
-const dealId = (first) => `s:${first.external_id}`.slice(0, 200);
-const EPS = 1e-9;
-/** Котировки, которые понимают плашка монеты и график; остальные доллары (DAI, TUSD, USD1) — просто USD */
-const PAIR_QUOTES = /* @__PURE__ */ new Set([
-	"USDT",
-	"USDC",
-	"FDUSD",
-	"BUSD",
-	"USDE"
-]);
-const thirdCoin = (f) => f.fee > 0 && f.fee_asset !== null && !USD_QUOTES.has(f.fee_asset) && coinOf(f.fee_asset) !== coinOf(f.asset);
-/** Комиссия в самой монете: уменьшает купленное, в доллары переводим по цене продажи */
-const coinFee = (f) => f.fee_asset !== null && coinOf(f.fee_asset) === coinOf(f.asset) ? f.fee : 0;
-/** Остальная комиссия в долларах: третьей монетой — по её цене в тот час; BNB без цены — обычная ставка со скидкой 0,075 % */
-function feeUsd(f, priceOf) {
-	if (!f.fee || coinFee(f)) return 0;
-	if (!thirdCoin(f)) return f.fee;
-	const p = priceOf(f.fee_asset, Date.parse(f.at));
-	return p !== null ? f.fee * p : f.fee_asset === "BNB" ? f.qty * f.price * 75e-5 : 0;
-}
-/** Почасовые цены монет, которыми взяты комиссии в этих сделках (таких нет — никого не спрашиваем) */
-async function feePrices(fills, fetchFn) {
-	const times = /* @__PURE__ */ new Map();
-	for (const f of fills) if (thirdCoin(f)) times.set(f.fee_asset, [...times.get(f.fee_asset) ?? [], Date.parse(f.at)]);
-	const by = /* @__PURE__ */ new Map();
-	for (const [coin, list] of times) by.set(coin, await hourPrices(`${coin}USDT`, "spot", list, fetchFn));
-	return (coin, time) => by.get(coin)?.(time) ?? null;
-}
-/** С каких покупок могла начаться сделка: номер, монета, время */
-const spotStarts = ({ fills }) => fills.flatMap((f) => f.side === "buy" ? [{
-	id: dealId(f),
-	coin: coinOf(f.asset),
-	at: Date.parse(f.at)
-}] : []);
-/** Покупки и продажи этих сделок */
-function fillsOf({ fills }, deals) {
-	const spans = /* @__PURE__ */ new Map();
-	for (const d of deals) spans.set(d.coin, [...spans.get(d.coin) ?? [], [Date.parse(d.trade.entry_at), Date.parse(d.trade.exit_at)]]);
-	return fills.filter((f) => spans.get(coinOf(f.asset))?.some(([from, to]) => Date.parse(f.at) >= from && Date.parse(f.at) <= to));
-}
-const lot = () => ({
-	gross: 0,
-	kept: 0,
-	cost: 0,
-	fee: 0
-});
-/** Сколько монет в этой части можно продать */
-const net = (l) => l.gross - l.kept;
-/** Перенести долю k из одной части в другую (to нет — монеты ушли без продажи) */
-function move(from, k, to = lot()) {
-	for (const key of [
-		"gross",
-		"kept",
-		"cost",
-		"fee"
-	]) {
-		to[key] += from[key] * k;
-		from[key] *= 1 - k;
-	}
-}
-function spotDeals({ fills, held }, exchange, priceOf = () => null) {
-	const byCoin = /* @__PURE__ */ new Map();
-	for (const f of fills) {
-		if (!USD_QUOTES.has(f.quote) || !(f.qty > 0) || !(f.price > 0)) continue;
-		const coin = coinOf(f.asset);
-		if (USD_QUOTES.has(coin)) continue;
-		const list = byCoin.get(coin);
-		if (list) list.push(f);
-		else byCoin.set(coin, [f]);
-	}
-	const out = [];
-	for (const [coin, list] of byCoin) {
-		list.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.side.localeCompare(b.side) || a.external_id.localeCompare(b.external_id));
-		out.push(...coinDeals(coin, list, held ? held[coin] ?? 0 : null, exchange, priceOf));
-	}
-	return out.sort((a, b) => a.trade.exit_at.localeCompare(b.trade.exit_at));
-}
-function coinDeals(coin, fills, held, exchange, priceOf) {
-	const out = [];
-	const gone = goneAfter(fills, coin, held);
-	let p = null;
-	const emit = (x) => {
-		const { gross, kept, cost } = x.closed;
-		const entry = cost / gross;
-		const exit = x.exitCost / x.exitQty;
-		const fee = x.closed.fee + kept * exit;
-		const pnl = grossPnl({
-			marketType: "spot",
-			side: "long",
-			entryPrice: entry,
-			exitPrice: exit,
-			sizeUsd: cost
-		}) - fee;
-		out.push({
-			coin,
-			sells: x.sells,
-			trade: {
-				exchange,
-				market_type: "spot",
-				symbol: `${x.first.asset}${PAIR_QUOTES.has(x.first.quote) ? x.first.quote : "USD"}`,
-				side: "long",
-				entry_at: new Date(x.first.at).toISOString(),
-				exit_at: x.sells[x.sells.length - 1],
-				entry_price: round(entry, 12),
-				exit_price: round(exit, 12),
-				size_usd: round(cost, 8),
-				leverage: 1,
-				fee: round(fee, 8),
-				funding: 0,
-				pnl: round(pnl, 8),
-				pnl_manual: false,
-				external_id: dealId(x.first)
-			}
-		});
-	};
-	fills.forEach((f, i) => {
-		const fee = feeUsd(f, priceOf);
-		if (f.side === "buy") {
-			if (p && p.exitQty > 0 && isDust(net(p.open), p.closed.gross + p.open.gross, f.price)) {
-				emit(p);
-				p = null;
-			}
-			p ??= {
-				first: f,
-				open: lot(),
-				closed: lot(),
-				exitQty: 0,
-				exitCost: 0,
-				sells: []
-			};
-			p.open.gross += f.qty;
-			p.open.kept += Math.min(f.qty, coinFee(f));
-			p.open.cost += f.qty * f.price;
-			p.open.fee += fee;
-		} else if (p) {
-			const out = coinsMoved(f, coin);
-			const sold = Math.min(out, net(p.open));
-			move(p.open, sold / net(p.open), p.closed);
-			p.closed.fee += fee * (sold / out) + coinFee(f) * sold / out * f.price;
-			p.exitQty += sold;
-			p.exitCost += sold * f.price;
-			p.sells.push(new Date(f.at).toISOString());
-		}
-		if (p && gone[i] > 0 && net(p.open) > 0) move(p.open, Math.min(1, gone[i] / net(p.open)));
-		if (p && net(p.open) <= EPS * (p.closed.gross + p.open.gross || 1)) {
-			if (p.exitQty > 0) emit(p);
-			p = null;
-		}
-	});
-	const last = p;
-	if (last && last.exitQty > 0 && isDust(net(last.open), last.closed.gross + last.open.gross, last.exitCost / last.exitQty)) emit(last);
-	return out;
-}
-/**
-* Записанная сделка продолжилась: после неё продали остаток этой же покупки (раньше он лежал на кошельке или был крохами).
-* Обновляем, только если записано ровно то, что записали мы: выход — одна из продаж этой сделки. PnL поправлен руками — не трогаем.
-*/
-function spotChanges(deals, stored) {
-	const byId = new Map(stored.map((s) => [s.external_id, s]));
-	return deals.flatMap(({ trade: t, sells }) => {
-		const s = byId.get(t.external_id);
-		if (!s?.exit_at || s.pnl_manual) return [];
-		const was = Date.parse(s.exit_at);
-		if (Date.parse(t.exit_at) <= was + 1e3 || !sells.some((x) => Date.parse(x) === was)) return [];
-		const r = rMultiple(t.pnl, riskUsd({
-			entryPrice: t.entry_price,
-			sizeUsd: t.size_usd,
-			stopLoss: s.stop_loss === null ? null : Number(s.stop_loss)
-		}));
-		return [{
-			external_id: t.external_id,
-			was: s.exit_at,
-			set: {
-				exit_at: t.exit_at,
-				entry_price: t.entry_price,
-				exit_price: t.exit_price,
-				size_usd: t.size_usd,
-				fee: t.fee,
-				pnl: t.pnl,
-				r_multiple: r === null ? null : round(r, 4)
-			}
-		}];
-	});
-}
-
 // src/lib/sync/run.ts
 /** Биржи с ключом API, кроме Bybit (у него свой путь — с датой окончания ключа) */
 const CEX_MODULES = {
@@ -5160,6 +5115,34 @@ async function fixOldEntries(conn, deps, now) {
 		}] : []);
 		if (fixes.length) await deps.fixEntryTimes(conn.exchange, fixes);
 	} catch {}
+}
+/** Новые сделки спота. Биржа не отдала историю или баланс — в следующий раз: фьючерсы из-за этого не падают */
+async function findSpotTrades(conn, deps, now) {
+	if (!deps.spot || !SPOT_HISTORY.has(conn.exchange)) return [];
+	try {
+		const fills = await deps.spot.fills();
+		const opts = {
+			connection: conn.id,
+			exchange: conn.exchange,
+			now
+		};
+		const ids = spotTrades(fills, opts).map((t) => t.external_id);
+		if (!ids.length) return [];
+		const known = /* @__PURE__ */ new Set([...await deps.existingIds(conn.exchange, ids), ...(await deps.deletedIds?.(conn.exchange, ids))?.keys() ?? []]);
+		if (ids.every((id) => known.has(id))) return [];
+		const bnbPrice = await bnbPrices(fills.filter((f) => f.fee_asset === "BNB" && f.asset !== "BNB").map((f) => ({
+			time: Date.parse(f.at),
+			commission: String(f.fee),
+			commissionAsset: "BNB"
+		})), deps.fetchFn);
+		return spotTrades(fills, {
+			...opts,
+			held: await deps.spot.held(),
+			bnbPrice
+		}).filter((t) => !known.has(t.external_id));
+	} catch {
+		return [];
+	}
 }
 /** Записать новые из этих сделок: дубли, двойники и лимит тарифа — как при импорте файла */
 async function save(conn, deps, found, now) {
@@ -5338,6 +5321,7 @@ async function runSync(conn, deps) {
 			({trades, changes} = await findReentries(conn, deps, pmDistinct(trades)));
 			nextCursor = now;
 		} else throw new SyncError("UNSUPPORTED");
+		trades = [...trades, ...await findSpotTrades(conn, deps, now)];
 		const res = await save(conn, deps, trades, now);
 		if (conn.exchange === "bybit") await fixOldEntries(conn, deps, now);
 		if (changes.length) await deps.updateTrades?.(conn.exchange, changes);
@@ -5354,74 +5338,6 @@ async function runSync(conn, deps) {
 		throw err;
 	}
 }
-/**
-* Монеты уходили на кошелёк и возвращались — границы сделок по одной монете могли сдвинуться. Сделка, которая пересекается по времени
-* с другой записанной по той же монете, считала бы те же продажи второй раз: такую не пишем. Отдаёт номера остальных.
-*/
-async function withoutOverlap(conn, deps, history, deals) {
-	const all = new Set(deals.map((d) => d.trade.external_id));
-	if (!deals.length || !deps.storedTrades) return all;
-	const lastExit = /* @__PURE__ */ new Map();
-	for (const d of deals) lastExit.set(d.coin, Math.max(lastExit.get(d.coin) ?? 0, Date.parse(d.trade.exit_at)));
-	const starts = new Map(spotStarts(history).filter((b) => b.at < (lastExit.get(b.coin) ?? 0)).map((b) => [b.id, b]));
-	const found = await deps.existingIds(conn.exchange, [...starts.keys()]);
-	const spans = (found.size ? await deps.storedTrades(conn.exchange, [...found]) : []).flatMap((s) => {
-		const b = starts.get(s.external_id);
-		return b && s.exit_at ? [{
-			...b,
-			to: Date.parse(s.exit_at)
-		}] : [];
-	});
-	return new Set(deals.filter((d) => !spans.some((x) => x.coin === d.coin && x.id !== d.trade.external_id && x.at < Date.parse(d.trade.exit_at) && x.to > Date.parse(d.trade.entry_at))).map((d) => d.trade.external_id));
-}
-/**
-* Спот (24.12.2026): покупки и продажи с биржи → сделки дневника (lib/sync/spot.ts). Отдельно от runSync и после него:
-* сбой здесь фьючерсы не роняет, в следующий раз история прочитается заново — вся, поэтому курсора нет.
-*/
-async function syncSpotTrades(conn, deps) {
-	const none = {
-		found: 0,
-		inserted: 0,
-		overLimit: 0
-	};
-	const history = await deps.spotHistory?.();
-	if (!history?.fills.length) return none;
-	const now = (deps.now ?? Date.now)();
-	const all = spotDeals(history, conn.exchange);
-	if (!all.length) return none;
-	const ids = (list) => list.map((d) => d.trade.external_id);
-	const known = await deps.existingIds(conn.exchange, ids(all));
-	const since = conn.last_sync_at ? Date.parse(conn.last_sync_at) - 30 * DAY : 0;
-	const recent = all.filter((d) => known.has(d.trade.external_id) && Date.parse(d.trade.exit_at) >= since);
-	const stored = recent.length && deps.storedTrades && deps.updateTrades ? await deps.storedTrades(conn.exchange, ids(recent)) : [];
-	const grown = new Set(spotChanges(recent, stored).map((c) => c.external_id));
-	const wanted = await withoutOverlap(conn, deps, history, all.filter((d) => grown.has(d.trade.external_id) || !known.has(d.trade.external_id)));
-	if (!wanted.size) return {
-		...none,
-		found: all.length
-	};
-	const picked = (list) => list.filter((d) => wanted.has(d.trade.external_id));
-	const priced = picked(spotDeals(history, conn.exchange, await feePrices(fillsOf(history, picked(all)), deps.fetchFn)));
-	const res = await save(conn, deps, priced.filter((d) => !grown.has(d.trade.external_id)).map((d) => d.trade), now);
-	const changes = spotChanges(priced.filter((d) => grown.has(d.trade.external_id)), stored);
-	if (changes.length) await deps.updateTrades?.(conn.exchange, changes);
-	return {
-		...res,
-		found: all.length,
-		...changes.length ? { updated: changes.length } : {}
-	};
-}
-/** Итог синхронизации вместе со спотом */
-const withSpot = (r, spot) => {
-	const updated = (r.updated ?? 0) + (spot.updated ?? 0);
-	return {
-		...r,
-		found: r.found + spot.found,
-		inserted: r.inserted + spot.inserted,
-		overLimit: r.overLimit + spot.overLimit,
-		...updated ? { updated } : {}
-	};
-};
 
 // supabase/functions/exchange-proxy/sign.ts
 const CEX_IDS = [
@@ -5741,19 +5657,9 @@ const toItem = (r) => {
 const sourceOf = (id) => id ? id.split(":")[0] : null;
 /** Номер — отпечаток строки файла, а не номер биржи */
 const FILE_IDS = /* @__PURE__ */ new Set(["f", "h"]);
-const SPOT = "s";
-/** Совпали вход и выход по времени, цены и размер — та же сделка, даже если PnL чуть другой */
-function sameDeal(a, b) {
-	const near = (p, q, abs = 0) => p !== void 0 && q !== void 0 && Math.abs(Number(p) - Number(q)) <= Math.max(abs, Math.abs(Number(p)) * .003);
-	const [p, q] = [a.src, b.src];
-	return Math.abs(Date.parse(p.entry_at ?? "") - Date.parse(q.entry_at ?? "")) <= 18e4 && near(p.entry_price, q.entry_price) && near(p.exit_price, q.exit_price) && near(p.size_usd, q.size_usd, 10);
-}
-/** Спот по ключу и сделка другой природы (фьючерс по ключу) двойниками не бывают */
-const spotApart = (x, y) => (x === SPOT || y === SPOT) && ![x, y].some((s) => s === null || FILE_IDS.has(s));
 /** Могут ли эти две сделки быть одной и той же, пришедшей разными путями */
 function canBeTwins(a, b) {
 	const [x, y] = [sourceOf(a.id), sourceOf(b.id)];
-	if (spotApart(x, y)) return false;
 	if (x === null || x !== y) return true;
 	if (!FILE_IDS.has(x)) return false;
 	const same = (p, q) => p === void 0 || q === void 0 || Math.abs(Number(p) - Number(q)) <= Math.abs(Number(p)) * .001;
@@ -5767,7 +5673,7 @@ function canBeTwins(a, b) {
 */
 function piecesOf(whole, pool) {
 	if (whole.open === null || whole.pnl === null) return null;
-	const inside = pool.filter((p) => !p.used && !spotApart(sourceOf(p.id), sourceOf(whole.id)) && (sourceOf(p.id) !== sourceOf(whole.id) || FILE_IDS.has(sourceOf(p.id) ?? "")) && p.sym === whole.sym && p.side === whole.side && p.pnl !== null && p.t >= whole.open - 18e4 && p.t <= whole.t + 18e4).sort((a, b) => a.t - b.t);
+	const inside = pool.filter((p) => !p.used && (sourceOf(p.id) !== sourceOf(whole.id) || FILE_IDS.has(sourceOf(p.id) ?? "")) && p.sym === whole.sym && p.side === whole.side && p.pnl !== null && p.t >= whole.open - 18e4 && p.t <= whole.t + 18e4).sort((a, b) => a.t - b.t);
 	if (inside.length < 2 || Math.abs(inside[inside.length - 1].t - whole.t) > 18e4) return null;
 	let sum = 0;
 	for (let k = 1; k <= inside.length; k++) {
@@ -5799,7 +5705,7 @@ function findTwins(trades, existing) {
 	const pool = existing.filter((r) => !r.external_id || !ids.has(r.external_id)).map(toItem).filter((x) => x !== null);
 	const fresh = trades.map(toItem).filter((x) => x !== null);
 	for (const n of fresh) {
-		const hit = pool.find((r) => !r.used && r.sym === n.sym && r.side === n.side && Math.abs(r.t - n.t) <= 18e4 && canBeTwins(n, r) && (close(r.pnl, n.pnl) || [n, r].some((x) => sourceOf(x.id) === SPOT) && sameDeal(n, r)));
+		const hit = pool.find((r) => !r.used && r.sym === n.sym && r.side === n.side && Math.abs(r.t - n.t) <= 18e4 && close(r.pnl, n.pnl) && canBeTwins(n, r));
 		if (hit) {
 			hit.used = true;
 			n.used = true;
@@ -5838,4 +5744,4 @@ function twinRange(trades) {
 	};
 }
 
-export { HISTORY_BY_PAIR, READ_PATHS, SyncError, buildQuery, bybitSignature, callExchange, fetchBalances, fetchSpotFills, findTwins, isCex, parseSecret, runSync, syncSpotTrades, toSyncError, twinRange, withSpot };
+export { HISTORY_BY_PAIR, READ_PATHS, SyncError, buildQuery, bybitSignature, callExchange, fetchBalances, fetchSpotFills, findTwins, heldAmounts, isCex, parseSecret, runSync, toSyncError, twinRange };

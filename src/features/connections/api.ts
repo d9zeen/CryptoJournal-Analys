@@ -14,9 +14,8 @@ import { useAuth } from '@/features/auth/AuthProvider'
 import { checkBybitKey, type BybitCall, type EntryQuery } from '@/lib/sync/bybit'
 import type { CexCall } from '@/lib/sync/cex'
 import { pmPositionToTrade, type PmChange, type PmGet, type PmStored } from '@/lib/sync/polymarket'
-import { CEX_MODULES, SyncError, errorCodeOf, runSync, syncSpotTrades, toSyncError, withSpot, type SyncDeps, type SyncResult } from '@/lib/sync/run'
+import { CEX_MODULES, SyncError, errorCodeOf, runSync, toSyncError, type SyncResult } from '@/lib/sync/run'
 import { fetchDeletedIds, fetchExistingIds, fetchTwinIds, runImport } from '@/features/import/api'
-import { forgetSpot, spotHistory } from '@/features/portfolio/spotSync'
 import { invalidateTrades } from '@/lib/queryClient'
 import { useUsage } from '@/features/settings/api'
 import { activeConnections } from '@/lib/plans'
@@ -262,10 +261,8 @@ export function syncConnection(conn: Connection, remaining: () => Promise<number
   }
   show()
   // нажали «Обновить» сами — пометку о пропущенных позициях видели: старую не держим
-  const target = { ...conn, last_error: announce ? null : conn.last_error }
-  const call = cexCall(conn.id)
-  const deps: SyncDeps = {
-    cexCall: call,
+  const p = runSync({ ...conn, last_error: announce ? null : conn.last_error }, {
+    cexCall: cexCall(conn.id),
     polymarketGet: polymarketGet(conn.id),
     existingIds: fetchExistingIds,
     deletedIds: fetchDeletedIds,
@@ -285,19 +282,12 @@ export function syncConnection(conn: Connection, remaining: () => Promise<number
     fixEntryTimes,
     storedTrades: fetchStoredTrades,
     updateTrades,
-    spotHistory: () => spotHistory(conn, call),
-  }
-  const p = runSync(target, deps)
-    // спот — после остальных сделок: его сбой их не отменяет, история прочитается в следующий раз
-    .then((r) =>
-      syncSpotTrades(target, deps).then(
-        (spot) => withSpot(r, spot),
-        () => {
-          forgetSpot(conn.id)
-          return r
-        },
-      ),
-    )
+    // спот → сделки; файл грузится по требованию: главному файлу сайта он не нужен
+    spot: {
+      fills: async () => (await import('@/features/portfolio/spotApi')).loadSpotFills(conn, cexCall(conn.id)),
+      held: async () => (await import('@/features/portfolio/spotApi')).refreshHeld(conn, cexCall(conn.id)),
+    },
+  })
     .then(
       (r) => {
         if (r.until === undefined) unfinished.delete(conn.id)
@@ -327,7 +317,6 @@ function invalidateAll(qc: ReturnType<typeof useQueryClient>) {
   invalidateTrades(qc)
   qc.invalidateQueries({ queryKey: ['usage'] })
   qc.invalidateQueries({ queryKey: ['imports'] })
-  qc.invalidateQueries({ queryKey: ['spot_fills'] })
 }
 
 async function remainingTrades(): Promise<number | null> {
