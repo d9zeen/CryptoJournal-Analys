@@ -97,8 +97,8 @@ test.describe('страница не шире окна', () => {
       await expect(page.locator('[data-periods]')).toBeAttached()
       await fits(page, `главная ${width}`)
       if (width >= 768) {
-        // пункты шапки — в одну строку
-        for (const a of await page.locator('header nav a:visible').all()) expect((await a.boundingBox())!.height, `шапка ${width}`).toBeLessThan(24)
+        // пункты шапки — в одну строку (с 1024px это пилюли капсулы высотой 32px; перенос дал бы больше 50px)
+        for (const a of await page.locator('header nav a:visible').all()) expect((await a.boundingBox())!.height, `шапка ${width}`).toBeLessThan(40)
       }
     }
   })

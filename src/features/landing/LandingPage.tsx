@@ -24,6 +24,8 @@ import { MistakeReceipts } from './MistakeReceipts'
 import { ExchangeVortex } from '@/components/fx/ExchangeVortex'
 
 import { LandingEquity } from './LandingEquity'
+import { LandingNav } from './LandingNav'
+import { LandingIntro } from './LandingIntro'
 import { DocLinks } from '@/features/legal/DocPage'
 
 /**
@@ -79,11 +81,13 @@ export function LandingPage() {
 
   return (
     <div className="min-h-dvh">
+      {/* один раз за сеанс: глаз открывается по центру и улетает в логотип шапки */}
+      <LandingIntro />
       {/* шапка */}
       <header className="animate-drop sticky top-0 z-20 border-b border-border bg-bg/85 backdrop-blur">
         <div className={`${wrap} flex h-14 items-center justify-between gap-4`}>
           {/* уже 440px название не помещается рядом с «Войти» и «Начать» — только значок */}
-          <Link to="/" aria-label={t.app.name} className="shrink-0">
+          <Link to="/" aria-label={t.app.name} data-landing-logo className="shrink-0">
             <span className="min-[440px]:hidden">
               <EyeMark className="h-9 w-13.5" />
             </span>
@@ -91,21 +95,8 @@ export function LandingPage() {
               <Logo />
             </span>
           </Link>
-          {/* пункты — в одну строку (аудит 04.12.2026: на 768–832px «Как это работает» переносился); с 1024px — в шапке, уже — второй строкой: на 768px «Поддержка» и «Вопросы» заезжали под «Войти» и EN | RU (аудит 23.12.2026) */}
-          <nav className="hidden min-w-0 items-center gap-4 text-sm whitespace-nowrap text-muted lg:flex lg:gap-6">
-            <a href="#features" className="hover:text-text">
-              {l.nav.features}
-            </a>
-            <a href="#pricing" className="hover:text-text">
-              {l.nav.pricing}
-            </a>
-            <a href="#faq" className="hover:text-text">
-              {l.nav.faq}
-            </a>
-            {/* «Поддержка» — после черты, как в капсуле приложения (владелец 12.12.2026: «на велкаме нету плашки поддержки») */}
-            <span className="h-4 w-px bg-border" aria-hidden />
-            <SupportMenu variant="nav" align="right" />
-          </nav>
+          {/* с 1024px — капсула с лампой над разделом на экране (LandingNav); уже — пункты второй строкой ниже */}
+          <LandingNav />
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <LangSwitch />
             {/* на узких телефонах (до 440px) кнопке темы не хватает места рядом с «Начать» */}
