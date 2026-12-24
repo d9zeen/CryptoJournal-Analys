@@ -19,39 +19,41 @@ const done = new Set<string>()
 export const forgetSpot = (id: string) => void done.delete(id)
 
 /** Загрузки, которые идут сейчас: «Портфель» и синхронизация часто просят одно и то же разом */
-const loading = new Map<string, Promise<void>>()
+const loading = new Map<string, Promise<boolean>>()
 
 /**
  * Новые спотовые покупки / продажи подключения с прошлого раза → add_spot_fills (повторы база отбрасывает).
  * Первый раз — вся история, которую отдаёт биржа (Bybit — 2 года, Binance — с первой сделки, OKX — 3 месяца).
  * assets — монеты на балансе (нужны только HISTORY_BY_PAIR). Ошибка здесь балансы и сделки не портит — в следующий раз догрузится.
+ * true — история в базе полная; false — оборвалась: могла записаться часть, сделки по ней собирать нельзя.
  */
-export function syncSpotFills(c: Conn, call: CexCall, assets: () => string[] | Promise<string[]>, minAgeMs = 0): Promise<void> {
+export function syncSpotFills(c: Conn, call: CexCall, assets: () => string[] | Promise<string[]>, minAgeMs = 0): Promise<boolean> {
   const running = loading.get(c.id) ?? loadSpotFills(c, call, assets, minAgeMs).finally(() => loading.delete(c.id))
   loading.set(c.id, running)
   return running
 }
 
-async function loadSpotFills(c: Conn, call: CexCall, assets: () => string[] | Promise<string[]>, minAgeMs: number) {
+async function loadSpotFills(c: Conn, call: CexCall, assets: () => string[] | Promise<string[]>, minAgeMs: number): Promise<boolean> {
   const byPair = HISTORY_BY_PAIR.has(c.exchange)
   try {
     const { data: st } = await supabase.from('spot_sync').select('cursor_at').eq('connection_id', c.id).maybeSingle()
     const cursor = (st as { cursor_at: string } | null)?.cursor_at ?? null
-    if (byPair && cursor && Date.now() - Date.parse(cursor) < minAgeMs) return
+    if (byPair && cursor && Date.now() - Date.parse(cursor) < minAgeMs) return true
     // проданные целиком монеты тоже спрашиваем (0046; функции нет — как раньше)
     const { data: known } = byPair ? await supabase.rpc('spot_assets', { p_connection: c.id }) : { data: null }
     const r = await fetchSpotFills(c, call, { cursor, assets: byPair ? await assets() : [], known: Array.isArray(known) ? (known as KnownAsset[]) : undefined })
-    if (!r) return
+    if (!r) return true
     const parts: typeof r.fills[] = []
     for (let i = 0; i < r.fills.length; i += 1000) parts.push(r.fills.slice(i, i + 1000))
     if (!parts.length) parts.push([])
     for (let i = 0; i < parts.length; i++) {
       const { data: added, error } = await supabase.rpc('add_spot_fills', { p_connection: c.id, p_items: parts[i], p_cursor: i === parts.length - 1 ? r.cursor : null })
-      if (error) return
+      if (error) return false
       if (added) forgetSpot(c.id)
     }
+    return true
   } catch {
-    /* биржа не отдала историю — в следующий раз */
+    return false // биржа не отдала историю — в следующий раз
   }
 }
 
@@ -85,8 +87,8 @@ export async function spotHistory(c: Conn, call: CexCall): Promise<SpotHistory |
     }
     return got
   }
-  await syncSpotFills(c, call, async () => (await balances()).map((b) => b.symbol), BY_PAIR_MS)
-  if (done.has(c.id)) return null
+  const complete = await syncSpotFills(c, call, async () => (await balances()).map((b) => b.symbol), BY_PAIR_MS)
+  if (!complete || done.has(c.id)) return null
   done.add(c.id)
   const fills = await fetchFills(c.id)
   if (!fills.length) return null

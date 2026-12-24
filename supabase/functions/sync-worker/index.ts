@@ -86,6 +86,8 @@ Deno.serve(async (req) => {
   // старые балансы остаются (график не «падает»), следующий запуск попробует снова
   // этап 2 (0020): новые спотовые покупки / продажи с прошлого раза → spot_fills (средняя цена входа). Ошибка — не страшно, в следующий раз
   let newFills = 0
+  /** история спота в базе полная (оборвалась — могла записаться часть, сделки по ней не собираем) */
+  let spotReady = false
   const syncFills = async (assets: string[]) => {
     if (!cred && conn.exchange !== 'hyperliquid') return
     try {
@@ -104,6 +106,7 @@ Deno.serve(async (req) => {
         if (error) return
         newFills += Number(added) || 0
       }
+      spotReady = true
     } catch {
       /* биржа не отдала историю — попробуем в следующий раз */
     }
@@ -293,6 +296,7 @@ Deno.serve(async (req) => {
   }
   /** сделки со спота; сбой не страшен — история в базе, прочитаем в следующий раз */
   const spotTrades = async () => {
+    if (!spotReady) return { found: 0, inserted: 0, overLimit: 0 }
     try {
       return await syncSpotTrades(target, deps)
     } catch {

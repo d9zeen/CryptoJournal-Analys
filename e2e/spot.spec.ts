@@ -47,6 +47,26 @@ test('купил и продал целиком — сделка сама во �
   expect(spot()).toHaveLength(1)
 })
 
+test('история спота записалась не целиком — сделок по ней нет, пока не догрузится', async ({ page, db }) => {
+  db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
+  db.trades = []
+  db.connections = [{ ...BYBIT }]
+  // в базе уже есть покупка и продажа, а остальное записать не удалось
+  const row = (external_id: string, side: string, hoursAgo: number) => ({ external_id, asset: 'HYPE', quote: 'USDT', side, qty: 10, price: 20, fee: 0, fee_asset: null, at: new Date(NOW - hoursAgo * HOUR).toISOString() })
+  db.spotFills = [row('bb:h1', 'buy', 60), row('bb:h3', 'sell', 5)]
+  await fakeSupabase(page, db)
+  let broken = true
+  await page.route('**/rest/v1/rpc/add_spot_fills', (r) => (broken ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' }) : r.fallback()))
+  await page.goto('trades')
+  await expect.poll(() => db.trades.length, { timeout: 20_000 }).toBe(1)
+  await page.waitForTimeout(1500)
+  expect(db.trades.filter((t) => t.market_type === 'spot')).toHaveLength(0)
+  broken = false
+  db.connections[0].last_sync_at = null
+  await page.reload()
+  await expect.poll(() => db.trades.filter((t) => t.market_type === 'spot').length, { timeout: 20_000 }).toBe(1)
+})
+
 test('спот не загрузился — остальные сделки на месте, ошибки у подключения нет', async ({ page, db }) => {
   db.usage = { plan: 'pro_plus', trades_created: 3, trade_limit: null }
   db.trades = []
