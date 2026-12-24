@@ -1,5 +1,5 @@
 import { useAutoSync } from './api'
-import { useLateTrades } from './lateTrades'
+import { useSyncNews } from './syncNews'
 
 /**
  * Автосинхронизация подключённых бирж (useAutoSync) — отдельным файлом: AppLayout подключает её лениво,
@@ -7,6 +7,6 @@ import { useLateTrades } from './lateTrades'
  */
 export default function AutoSync() {
   useAutoSync()
-  useLateTrades()
+  useSyncNews()
   return null
 }
