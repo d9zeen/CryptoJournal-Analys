@@ -57,7 +57,14 @@ export function LandingIntro() {
   const root = useRef<HTMLDivElement>(null)
   const eye = useRef<HTMLDivElement>(null)
   const driver = useRef<EyeDriver | null>(null)
-  const seek = useRef<HTMLSpanElement>(null)
+  const fxBox = useRef<HTMLDivElement>(null)
+  const [fx] = useState(() => {
+    try {
+      return sessionStorage.getItem('cj-intro-fx') || 'a'
+    } catch {
+      return 'a'
+    }
+  })
 
   // до первого кадра: глаз шапки спрятан, анимации первого экрана — на паузе
   useLayoutEffect(() => {
@@ -85,9 +92,11 @@ export function LandingIntro() {
     }
     const look = (dx: number, dy: number) => {
       const c = center()
-      if (c) driver.current?.look(c.x + dx * c.w, c.y + dy * c.w * 0.5)
-      // пятно света за глазом бежит туда же, куда смотрит
-      if (seek.current) seek.current.style.transform = `translate(${dx * 38}%, ${-dy * 22}%)`
+      if (!c) return
+      driver.current?.look(c.x + dx * c.w, c.y + dy * c.w * 0.5)
+      // прицел едет туда же, куда смотрит глаз
+      fxBox.current?.style.setProperty('--fx-x', `${dx * c!.w * 0.62}px`)
+      fxBox.current?.style.setProperty('--fx-y', `${dy * c!.w * 0.3}px`)
     }
     let flown = false
     const fly = (fast: boolean) => {
@@ -128,7 +137,13 @@ export function LandingIntro() {
     })
     at(AT.search, () => step('search'))
     const gap = (AT.found - AT.search - 120) / DARTS.length
-    DARTS.forEach(([dx, dy], i) => at(AT.search + i * gap, () => look(dx, dy)))
+    DARTS.forEach(([dx, dy], i) =>
+      at(AT.search + i * gap, () => {
+        look(dx, dy)
+        // радар: там, куда глянул, вспыхивает отметка
+        fxBox.current?.querySelector<HTMLElement>(`[data-blip="${i}"]`)?.setAttribute('data-on', '')
+      }),
+    )
     // нашёл: смотрит прямо на человека, зрачок змеиный
     at(AT.found, () => {
       step('found')
@@ -170,7 +185,30 @@ export function LandingIntro() {
           <span className="intro-ring" />
           <span className="intro-ring intro-ring-2" />
           <span className="intro-ring intro-ring-found" />
-          <span ref={seek} className="intro-seek" />
+          <div ref={fxBox} data-fx={fx} className="intro-fx">
+            {fx === 'a' && (
+              <>
+                <span className="fx-radar" />
+                {DARTS.map(([dx, dy], i) => (
+                  <span key={i} data-blip={i} className="fx-blip" style={{ left: `${50 + dx * 62}%`, top: `${50 + dy * 45}%` }} />
+                ))}
+              </>
+            )}
+            {fx === 'b' && (
+              <span className="fx-reticle">
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
+            )}
+            {fx === 'c' && (
+              <>
+                <span className="fx-grid" />
+                <span className="fx-beam" />
+              </>
+            )}
+          </div>
           <span className="intro-slit" />
           <div ref={eye} className="intro-eye relative">
             <div className="intro-float">
@@ -178,7 +216,7 @@ export function LandingIntro() {
             </div>
           </div>
         </div>
-        <div className="intro-name mt-7 font-display text-3xl font-semibold tracking-tight sm:text-5xl">
+        <div className="intro-name relative mt-7 font-display text-3xl font-semibold tracking-tight sm:text-5xl">
           {[...name].map((c, i) => (
             <span key={i} className="intro-letter inline-block" style={{ animationDelay: `${150 + i * 60}ms` }}>
               {c}
