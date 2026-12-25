@@ -502,9 +502,9 @@ test('«Биржи»: без подключений и сделок — мозг
   })
   const tile = await openConn(page, 'bybit')
   await tile.getByRole('button', { name: 'Обновить' }).click()
-  await expect(tile).toHaveClass(/beam-run/)
+  await expect(tile.locator('[data-conn-row]')).toHaveClass(/beam-run/) // вариант B: луч — у строки статуса
   await expect(tile).toContainText('Ищем новые сделки…')
-  await expect(tile).not.toHaveClass(/beam-run/, { timeout: 20_000 })
+  await expect(tile.locator('[data-conn-row]')).not.toHaveClass(/beam-run/, { timeout: 20_000 })
 })
 
 test('«Подключено»: пока грузятся сделки — заготовка, а не плоская «Орбита» и не «0 / 0,00 $» (владелец 26.11.2026)', async ({ page, db }) => {

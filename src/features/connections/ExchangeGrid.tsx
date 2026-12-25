@@ -149,32 +149,40 @@ export function ExchangePanel({
       onClose={(e) => e.target === e.currentTarget && onClose()}
       // клик мимо панели — закрыть по-настоящему (close → onClose), а не снять со страницы
       onClick={(e) => e.target === ref.current && ref.current.close()}
-      className="day-sheet mx-0 mt-auto mb-0 max-h-[88dvh] w-full max-w-none rounded-t-2xl border border-border bg-surface p-0 text-text shadow-2xl backdrop:bg-bg/60 md:my-0 md:mr-0 md:ml-auto md:h-dvh md:max-h-none md:w-[460px] md:rounded-none md:rounded-l-2xl"
+      className="day-sheet mx-0 mt-auto mb-0 max-h-[88dvh] w-full max-w-none rounded-t-2xl border border-border bg-surface p-0 text-text shadow-2xl backdrop:bg-bg/60 md:my-0 md:mr-0 md:ml-auto md:h-dvh md:max-h-none md:w-[560px] md:rounded-none md:rounded-l-2xl"
     >
-      <div className="flex h-full flex-col gap-4 overflow-y-auto p-4 sm:p-5">
-        <div className="flex items-start justify-between gap-3">
-          <h2 id="exchange-panel-title" className="text-lg font-semibold">
-            {title}
-          </h2>
-          <button type="button" onClick={onClose} aria-label={c.bridge.close} className="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text">
-            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden>
+      {/* вариант B владельца (25.12.2026: «текст очень мелкий, надо вчитываться»): шапка с логотипом и способом, шаги крупно */}
+      <div className="flex h-full flex-col overflow-y-auto">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-surface px-5 py-4 sm:px-7 sm:py-5">
+          <div className="flex min-w-0 items-center gap-3.5">
+            {exchange !== null && exchange !== 'other' && <ExchangeLogo id={exchange} className="size-11 shrink-0 rounded-xl sm:size-12" />}
+            <div className="min-w-0">
+              <h2 id="exchange-panel-title" className="text-xl leading-tight font-semibold sm:text-2xl">
+                {title}
+              </h2>
+              {exchange !== null && <p className="mt-1 text-sm text-muted">{g.sub[tab]}</p>}
+            </div>
+          </div>
+          <button type="button" onClick={onClose} aria-label={c.bridge.close} className="grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-text">
+            <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden>
               <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
             </svg>
           </button>
         </div>
 
+        <div className="flex flex-1 flex-col gap-5 px-5 pt-5 pb-6 sm:px-7">
         {/* уже подключено: статус, ошибка, срок ключа, «Обновить» и «Отключить» (раньше — отдельные карточки на странице, 17.11.2026) */}
         {manage && (
           <section data-panel-manage className="flex flex-col gap-2">
-            <h3 className="text-sm font-semibold">{g.connectedTitle}</h3>
+            <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">{g.connectedTitle}</h3>
             {manage}
-            <h3 className="mt-2 text-sm font-semibold">{g.addMore}</h3>
+            <h3 className="mt-3 text-xs font-semibold tracking-wider text-muted uppercase">{g.addMore}</h3>
           </section>
         )}
 
         {/* переключатель способов — только если их больше одного */}
         {methods.length > 1 && (
-          <div role="tablist" aria-label={g.methodsLabel} className="grid grid-flow-col gap-1 rounded-lg bg-surface-2 p-1">
+          <div role="tablist" aria-label={g.methodsLabel} className="grid grid-flow-col gap-1 rounded-xl border border-border bg-bg p-1">
             {methods.map((m) => (
               <button
                 key={m}
@@ -182,7 +190,7 @@ export function ExchangePanel({
                 role="tab"
                 aria-selected={tab === m}
                 onClick={() => setTab(m)}
-                className={`rounded-md px-3 py-1.5 text-sm transition-colors ${tab === m ? 'bg-surface font-medium text-text shadow-sm' : 'text-muted hover:text-text'}`}
+                className={`rounded-lg px-3 py-2.5 text-[0.9375rem] font-medium transition-colors ${tab === m ? 'bg-surface-2 text-text shadow-sm' : 'text-muted hover:text-text'}`}
               >
                 {g.tabs[m]}
               </button>
@@ -192,7 +200,7 @@ export function ExchangePanel({
 
         {tab === 'file' ? (
           <div data-panel-file className="flex flex-col gap-3">
-            <p className="text-sm leading-relaxed">{howTo[exchange ?? 'other'] ?? howTo.other}</p>
+            <p className="text-[0.9375rem] leading-relaxed">{howTo[exchange ?? 'other'] ?? howTo.other}</p>
             <Button
               onClick={() => {
                 ref.current?.close()
@@ -201,7 +209,7 @@ export function ExchangePanel({
             >
               {g.pickFile}
             </Button>
-            <p className="text-xs text-muted">{g.fileHint}</p>
+            <p className="text-sm text-muted">{g.fileHint}</p>
           </div>
         ) : guest ? (
           // демо без регистрации: ключи и адреса — только в своём аккаунте (база тоже не пустит — GUEST_FORBIDDEN, 0024)
@@ -209,13 +217,14 @@ export function ExchangePanel({
         ) : (
           <AddForm count={count} admin={admin} initial={exchange !== null && isConnectable(exchange) ? exchange : undefined} onClose={() => ref.current?.close()} />
         )}
+        </div>
       </div>
     </dialog>
   )
 }
 
 /** 7 столбиков PnL по дням (старые → новые): плюс — --color-up вверх, минус — --color-down; высота — от самого большого дня */
-function WeekBars({ days, label }: { days: number[]; label: string }) {
+export function WeekBars({ days, label }: { days: number[]; label: string }) {
   const max = Math.max(...days.map(Math.abs), 1)
   const total = days.reduce((a, b) => a + b, 0)
   return (
