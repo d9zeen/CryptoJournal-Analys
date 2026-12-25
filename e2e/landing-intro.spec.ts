@@ -31,21 +31,24 @@ test.describe('главная: заставка и меню', () => {
     await expect(intro).toHaveCount(0)
   })
 
-  test('заставку можно пропустить нажатием; по ссылке на раздел её нет', async ({ page, db }) => {
+  test('с #разделом заставка тоже есть, колесо её пропускает и потом крутит страницу', async ({ page, db, isMobile }) => {
+    test.skip(isMobile, 'колесо мыши — только компьютер')
     db.landingIntro = true
     await fakeSupabase(page, db, { signedIn: false })
+    // обновили страницу на …/#pricing — заставка показывается (владелец 25.12.2026), под ней уже раздел
     await page.goto('#pricing')
-    await expect(page.locator('#pricing')).toBeAttached()
-    await expect(page.locator('[data-landing-intro]')).toHaveCount(0)
-    // ссылка на раздел открывает сразу его
-    await expect.poll(() => page.evaluate(() => Math.abs(document.getElementById('pricing')!.getBoundingClientRect().top) < 200)).toBe(true)
-    await page.goto(page.url().split('#')[0])
     const intro = page.locator('[data-landing-intro]')
     await expect(intro).toBeVisible()
+    await page.mouse.move(600, 400)
     const t0 = Date.now()
-    await page.mouse.click(10, 500)
+    await page.mouse.wheel(0, 300)
     await expect(intro).toHaveCount(0, { timeout: 1500 })
     expect(Date.now() - t0).toBeLessThan(1500)
+    await expect.poll(() => page.evaluate(() => Math.abs(document.getElementById('pricing')!.getBoundingClientRect().top) < 200)).toBe(true)
+    // заставка ушла — колесо снова крутит страницу (раньше её обработчик так и оставался и глотал прокрутку)
+    const y0 = await page.evaluate(() => scrollY)
+    await page.mouse.wheel(0, 600)
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(y0 + 100)
   })
 
   test('лампа горит над разделом на экране', async ({ page, db, isMobile }) => {

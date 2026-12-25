@@ -1624,6 +1624,7 @@ html.landing-intro:not(.landing-intro-out) :is(.animate-word, .animate-rise) {
 /* глаз всё время чуть «парит» — живой, не картинка */
 .intro-float {
   animation: intro-float 3.2s ease-in-out infinite;
+  will-change: transform;
 }
 @keyframes intro-float {
   0%, 100% { transform: translateY(0) rotate(0deg); }
@@ -1652,11 +1653,12 @@ html.landing-intro:not(.landing-intro-out) :is(.animate-word, .animate-rise) {
   opacity: 0;
   transform: scale(0.6);
   transition: opacity 0.5s, transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
 }
 [data-landing-intro][data-step='search'] .fx-radar {
   opacity: 1;
   transform: none;
-  animation: fx-spin 1.15s linear infinite;
+  animation: fx-spin 0.8s linear infinite;
 }
 [data-landing-intro][data-step='found'] .fx-radar {
   transform: scale(1.25);

@@ -112,6 +112,8 @@ export class AsciiEye {
 
   /** Насколько открыто веко сверх моргания: 1 — как обычно, 0.4 — прищур, 0 — закрыто (заставка главной; плавно) */
   lid = 1
+  /** быстрые рывки взгляда (заставка «ищет»): пружина жёстче, без раскачки */
+  quick = false
 
   constructor(colors: EyeColors) {
     this.c = paint(colors)
@@ -150,11 +152,13 @@ export class AsciiEye {
       s.mood = [0.17, 0.21, 0.27, 0.32, 0.35][Math.floor(Math.random() * 5)]
       s.nextMood = t + 1.6 + Math.random() * 2.4
     }
-    const parts = Math.max(1, Math.ceil(dt / 0.02))
+    const parts = Math.max(1, Math.ceil(dt / 0.01))
     const h = dt / parts
+    const stiff = this.quick ? 700 : 170
+    const damp = this.quick ? 50 : 21
     for (let i = 0; i < parts; i++) {
-      s.vx += ((s.tx - s.gx) * 170 - s.vx * 21) * h
-      s.vy += ((s.ty - s.gy) * 170 - s.vy * 21) * h
+      s.vx += ((s.tx - s.gx) * stiff - s.vx * damp) * h
+      s.vy += ((s.ty - s.gy) * stiff - s.vy * damp) * h
       s.gx += s.vx * h
       s.gy += s.vy * h
       s.pupilV += ((s.mood + Math.sin(t * 2.1) * 0.008 - s.pupil) * 46 - s.pupilV * 10) * h
