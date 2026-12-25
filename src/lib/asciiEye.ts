@@ -154,8 +154,8 @@ export class AsciiEye {
     }
     const parts = Math.max(1, Math.ceil(dt / 0.01))
     const h = dt / parts
-    const stiff = this.quick ? 700 : 170
-    const damp = this.quick ? 50 : 21
+    const stiff = this.quick ? 420 : 170
+    const damp = this.quick ? 40 : 21
     for (let i = 0; i < parts; i++) {
       s.vx += ((s.tx - s.gx) * stiff - s.vx * damp) * h
       s.vy += ((s.ty - s.gy) * stiff - s.vy * damp) * h
