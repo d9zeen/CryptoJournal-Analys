@@ -1798,3 +1798,8 @@ html.landing-intro:not(.landing-intro-out) :is(.animate-word, .animate-rise) {
   opacity: 0;
   transition-duration: 0.45s;
 }
+
+/* Панель подключения биржи (вариант B владельца, 25.12.2026: «текст очень мелкий»): поля ключа крупнее обычных форм */
+.connect-fields label { font-size: 0.9375rem; color: var(--color-text); font-weight: 550; }
+.connect-fields input, .connect-fields select { font-size: 0.9375rem; padding-block: 0.75rem; }
+.connect-fields p { font-size: 0.875rem; }

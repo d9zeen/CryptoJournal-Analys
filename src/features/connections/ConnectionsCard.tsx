@@ -6,7 +6,7 @@
  */
 import { intlLocale } from '@/lib/locale'
 import { LoadError } from '@/components/LoadError'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useTrades } from '@/features/trades/api'
 import { useProfile } from '@/features/settings/api'
 import { browserTimeZone, zonedParts } from '@/lib/tz'
@@ -28,7 +28,7 @@ import type { Plan } from '@/types/db'
 import { PolymarketDemoDialog } from './PolymarketDemoDialog'
 import { PasswordInput } from '@/components/PasswordInput'
 import { CheckMark } from '@/components/CheckMark'
-import { ExchangeGrid, ExchangePanel } from './ExchangeGrid'
+import { ExchangeGrid, ExchangePanel, WeekBars } from './ExchangeGrid'
 import { LinkedOrbit, LinkedOrbitPlaceholder } from './LinkedOrbit'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { Shimmer } from '@/components/fx/Shimmer'
@@ -177,6 +177,7 @@ export function ConnectionsCard({ onPickFile }: { onPickFile?: (exchange: string
                     paused={!active.has(conn.id)}
                     plan={plan}
                     now={now}
+                    days={recent?.[conn.exchange]}
                     onSynced={onSynced}
                     onError={(text) => setNotice({ tone: 'error', text })}
                   />
@@ -340,6 +341,7 @@ function ConnectionTile({
   paused,
   plan,
   now,
+  days,
   onSynced,
   onError,
 }: {
@@ -349,6 +351,8 @@ function ConnectionTile({
   paused: boolean
   plan: Plan | undefined
   now: number
+  /** PnL биржи по дням за 7 дней — столбики справа */
+  days?: number[]
   onSynced: (r: SyncResult) => void
   onError: (text: string) => void
 }) {
@@ -380,57 +384,54 @@ function ConnectionTile({
   const next = synced === null ? null : synced + SERVER_EVERY_MS - now
 
   return (
-    // №2 «Луч по рамке»: пока идёт синхронизация, по краю карточки бежит свет
-    <li data-conn={conn.exchange} data-status={status} className={`relative flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 ${syncing ? 'beam-run' : ''}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <ExchangeLogo id={conn.exchange} className="size-9 rounded-lg" />
-          <div className="min-w-0">
-            <div className="font-semibold">{name}</div>
-            <div className="num truncate text-xs text-muted">{conn.label ?? shortKey(conn.api_key)}</div>
-          </div>
-        </div>
-        <span data-pill className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${PILL[status]}`}>
-          <span className={`size-1.5 rounded-full ${DOT[status]}`} aria-hidden />
+    // №2 «Луч по рамке»: пока идёт синхронизация, по краю карточки бежит свет. Вариант B (25.12.2026): статус, ключ и время одной строкой, крупно
+    <li data-conn={conn.exchange} data-status={status} className="flex flex-col gap-2.5">
+      <div data-conn-row className={`relative flex items-center gap-4 rounded-2xl border border-border bg-surface-2 px-4 py-3.5 sm:px-5 sm:py-4 ${syncing ? 'beam-run' : ''}`} style={syncing ? { ['--beam-fill' as string]: 'var(--color-surface-2)' } : undefined}>
+        <span data-pill className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium ${PILL[status]}`}>
+          <span className={`size-2 rounded-full ${DOT[status]}`} aria-hidden />
           {c.status[status]}
         </span>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[0.9375rem] font-semibold">
+            {conn.label ?? <span className="num">{shortKey(conn.api_key)}</span>}
+          </div>
+          <p className="mt-0.5 text-sm text-muted">
+            {syncing ? <Shimmer>{c.searching}</Shimmer> : ago === null ? c.neverSynced : ago < 60_000 ? c.updatedNow : fmt(c.updatedAgo, { ago: formatDuration(ago) })}
+            {/* Pro Plus: сервер подтянет сам — примерно через 3 ч после прошлой синхронизации */}
+            {!syncing && pro && status === 'ok' && next !== null && (
+              <span> · {next > 60_000 ? fmt(c.nextIn, { in: formatDuration(next) }) : c.nextSoon}</span>
+            )}
+          </p>
+        </div>
+        {days && <WeekBars days={days} label={t.connections.grid.week} />}
       </div>
 
       {status === 'error' && (
-        <div className="rounded-lg bg-down/8 px-3 py-2 text-sm">
+        <div className="rounded-xl bg-down/8 px-4 py-3 text-[0.9375rem]">
           <p className="text-loss">{errText}</p>
-          {errDetail && <p className="num mt-1 text-xs break-words text-muted">{fmt(code === 'PARTIAL' ? c.skippedPairs : c.errorDetail, { text: errDetail })}</p>}
+          {errDetail && <p className="num mt-1 text-sm break-words text-muted">{fmt(code === 'PARTIAL' ? c.skippedPairs : c.errorDetail, { text: errDetail })}</p>}
         </div>
       )}
-      {paused && <UpgradeLine className="!text-xs" text={pausedText(t, conn.exchange, plan)} />}
-      {expiry && !errText && <p className={`text-xs ${expiry.tone}`}>{expiry.text}</p>}
-
-      <p className="text-xs text-muted">
-        {syncing ? <Shimmer>{c.searching}</Shimmer> : ago === null ? c.neverSynced : ago < 60_000 ? c.updatedNow : fmt(c.updatedAgo, { ago: formatDuration(ago) })}
-        {/* Pro Plus: сервер подтянет сам — примерно через 3 ч после прошлой синхронизации */}
-        {!syncing && pro && status === 'ok' && next !== null && (
-          <span> · {next > 60_000 ? fmt(c.nextIn, { in: formatDuration(next) }) : c.nextSoon}</span>
-        )}
-      </p>
-
+      {paused && <UpgradeLine text={pausedText(t, conn.exchange, plan)} />}
+      {expiry && !errText && <p className={`text-sm ${expiry.tone}`}>{expiry.text}</p>}
       {until !== null && (
-        <p data-loaded-until className="text-xs text-muted">
+        <p data-loaded-until className="text-sm text-muted">
           {fmt(c.loadedUntil, { date: dateWithYear().format(new Date(until)) })}
         </p>
       )}
 
-      <div className="mt-auto flex justify-end gap-2">
-        <Button variant="ghost" className="!px-3 !py-1.5 text-xs" disabled={del.isPending} onClick={() => setConfirming(true)}>
-          {c.remove}
-        </Button>
+      <div className="flex gap-2">
         <Button
           variant="secondary"
-          className="!px-3 !py-1.5 text-xs"
+          className="flex-1"
           loading={syncing}
           disabled={paused}
           onClick={() => sync.mutate(conn, { onSuccess: onSynced, onError: (e) => onError(connectionError(e, t)) })}
         >
           {c.sync}
+        </Button>
+        <Button variant="ghost" disabled={del.isPending} onClick={() => setConfirming(true)}>
+          {c.remove}
         </Button>
       </div>
 
@@ -586,7 +587,7 @@ export function AddForm({ count, admin, initial, onClose }: { count: number; adm
     return <Bridge exchange={exchange} kind={kind} stage={stage} inserted={inserted} until={until} skipped={skipped} syncError={syncError} onClose={onClose} />
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3">
+    <form onSubmit={(e) => void submit(e)} className="connect-form flex flex-col gap-4">
       {!initial && (
         <SelectField label={c.exchange} value={exchange} disabled={finding} onChange={(e) => {
           changeKey('')
@@ -601,14 +602,8 @@ export function AddForm({ count, admin, initial, onClose }: { count: number; adm
         </SelectField>
       )}
 
-      <details className="text-xs text-muted" open>
-        <summary className="cursor-pointer text-text">{c.howTitle}</summary>
-        <ol className="mt-2 flex list-decimal flex-col gap-1 pl-4">
-          {(c.how as Record<string, readonly string[]>)[exchange].map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
-      </details>
+      <h3 className="text-base font-semibold">{c.howTitle}</h3>
+      <HowSteps steps={(c.how as Record<string, readonly HowStep[]>)[exchange]} />
 
       {exchange === 'polymarket' && (
         <>
@@ -623,6 +618,9 @@ export function AddForm({ count, admin, initial, onClose }: { count: number; adm
         <UpgradeLine text={upgradeText(t, block!, exchange, plan)} />
       ) : (
         <>
+          {kind === 'cex' && <SafeNote text={c.safeNote} />}
+          <StepHead n={(c.how as Record<string, readonly HowStep[]>)[exchange].length + 1} title={kind === 'cex' ? c.pasteKey : c.pasteWallet} />
+          <div className="connect-fields -mt-1 flex flex-col gap-4 sm:pl-[46px]">
           {kind === 'cex' ? (
             <>
               <TextField label={c.apiKey} value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" spellCheck={false} required />
@@ -680,11 +678,13 @@ export function AddForm({ count, admin, initial, onClose }: { count: number; adm
             </>
           )}
           <TextField label={c.label} value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} placeholder={c.labelPlaceholder} />
+          </div>
         </>
       )}
 
       {error && <Alert tone="error">{error}</Alert>}
-      <div className="flex justify-end gap-2">
+      {/* полоса кнопок прилипает к низу панели — «Подключить» видно, пока читаешь шаги */}
+      <div className="sticky bottom-0 -mx-5 mt-2 -mb-6 flex justify-end gap-2 border-t border-border bg-surface px-5 py-4 sm:-mx-7 sm:px-7">
         <Button type="button" variant="ghost" onClick={onClose}>
           {t.common.cancel}
         </Button>
@@ -693,6 +693,66 @@ export function AddForm({ count, admin, initial, onClose }: { count: number; adm
         </Button>
       </div>
     </form>
+  )
+}
+
+type HowStep = { t: string; d: string }
+
+/** «…» / “…” в тексте шага — названия кнопок биржи: плашкой, чтобы глаз сразу находил, куда нажать */
+function withChips(text: string): ReactNode[] {
+  return text.split(/([«“][^»”]+[»”])/).map((part, i) =>
+    /^[«“]/.test(part) ? (
+      <span key={i} className="mx-px inline-block rounded-md border border-border bg-surface-2 px-1.5 leading-snug font-medium whitespace-nowrap text-text">
+        {part.slice(1, -1)}
+      </span>
+    ) : (
+      part
+    ),
+  )
+}
+
+function StepHead({ n, title }: { n: number; title: string }) {
+  return (
+    <div className="flex items-center gap-3.5">
+      <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-primary bg-surface text-sm font-semibold text-primary-ink">
+        {n}
+      </span>
+      <span className="text-base font-semibold">{title}</span>
+    </div>
+  )
+}
+
+/** Шаги «как подключить» (вариант B владельца, 25.12.2026): номер в кружке, линия между шагами, заголовок и пояснение для новичка */
+function HowSteps({ steps }: { steps: readonly HowStep[] }) {
+  return (
+    <ol data-how-steps className="flex flex-col">
+      {steps.map((s, i) => (
+        <li key={s.t} className="relative flex gap-3.5 pb-5">
+          {/* линия к следующему шагу (и к полям ключа — они последний шаг) */}
+          <span aria-hidden className="absolute top-9 bottom-1 left-[15px] w-0.5 rounded-full bg-border" />
+          <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-primary bg-surface text-sm font-semibold text-primary-ink">
+            {i + 1}
+          </span>
+          <div className="min-w-0 pt-1">
+            <p className="text-base leading-snug font-semibold">{s.t}</p>
+            <p className="mt-1.5 text-[0.9375rem] leading-relaxed text-muted">{withChips(s.d)}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** Плашка со щитом: ключ «только чтение» — деньги в безопасности (главный страх при подключении) */
+function SafeNote({ text }: { text: string }) {
+  return (
+    <p data-safe-note className="-mt-1 flex items-start gap-3 rounded-xl border border-accent/30 bg-accent/8 px-4 py-3 text-[0.9375rem] leading-relaxed">
+      <svg viewBox="0 0 24 24" className="mt-0.5 size-5 shrink-0 text-accent" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" />
+        <path d="M8.5 12l2.5 2.5 4.5-5" />
+      </svg>
+      <span>{text}</span>
+    </p>
   )
 }
 
