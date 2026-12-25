@@ -1542,9 +1542,11 @@ test('сделка из файла: у плеча подсказка «в фай
   db.trades = [makeTrade(1, { source: 'import', leverage: 1 }), makeTrade(2, { source: 'manual', leverage: 1 })]
   await fakeSupabase(page, db)
   await page.goto(`trades/${db.trades[0].id}`)
+  await page.getByRole('button', { name: 'Изменить', exact: true }).click()
   await expect(page.getByText('В файле биржи плеча нет')).toBeVisible()
   await page.goto(`trades/${db.trades[1].id}`)
-  await expect(page.getByRole('button', { name: 'Сохранить сделку' })).toBeVisible()
+  await page.getByRole('button', { name: 'Изменить', exact: true }).click()
+  await expect(page.getByLabel('Плечо')).toBeVisible()
   await expect(page.getByText('В файле биржи плеча нет')).toHaveCount(0)
 })
 

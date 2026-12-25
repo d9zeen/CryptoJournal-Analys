@@ -73,7 +73,7 @@ test('таблиц своих групп нет (миграция не прим�
   await expect(page.locator('[data-tag-chips="setups"]')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Своя группа' })).toHaveCount(0)
   await page.goto(`trades/${db.trades[0].id}`)
-  await expect(page.getByRole('button', { name: 'Сохранить сделку' }).first()).toBeVisible()
+  await expect(page.getByLabel('Заметка')).toBeVisible()
   await expect(page.locator('[data-group-pickers]')).toHaveCount(0)
   await page.goto('analysis')
   await expect(page.locator('[data-analysis-tab]')).toHaveCount(5)

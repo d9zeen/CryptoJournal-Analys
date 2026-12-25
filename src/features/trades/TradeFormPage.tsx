@@ -3,13 +3,13 @@ import { LoadError } from '@/components/LoadError'
 import { SaveButton, type SaveState } from '@/components/SaveButton'
 import { FormError } from '@/components/FormError'
 import { pause, useShake } from '@/lib/motion'
-import { Suspense, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { lazyPart } from '@/components/lazyPart'
 import { Link, useNavigate, useParams } from 'react-router'
 import { fmt, useT } from '@/i18n'
 import { useHiddenTrades } from './pendingDelete'
 import { PartialSaveError, useDeleteTrades, useSaveTrade, useTrade } from './api'
-import { buildTrade, changedFields, computeDerived, emptyForm, formFromTrade, mergeFresh, type FormDefaults, type FormErrors, type FormState } from './formLogic'
+import { buildTrade, changedFields, computeDerived, emptyForm, formFromTrade, isEdited, mergeFresh, type FormDefaults, type FormErrors, type FormState } from './formLogic'
 import { ListSelect } from './ListSelect'
 import { MistakePicker } from './MistakePicker'
 import { GroupTagPickers } from './GroupTagPickers'
@@ -23,6 +23,9 @@ import { defaultFeeRatePct, priceAtPct, riskPerTradeUsd } from '@/lib/calc/tradi
 import { parseDecimal, toInput } from '@/lib/parse'
 import { RuleBadge } from './RuleBadge'
 import { ReceiptDialog } from './ReceiptDialog'
+import { TradePaper } from './TradePaper'
+import { hasTradeChart } from '@/lib/candles'
+import { Skeleton } from '@/components/Skeleton'
 import type { Profile } from '@/types/db'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -151,6 +154,10 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [formRef, shake] = useShake<HTMLFormElement>()
   const [receipt, setReceipt] = useState(false)
+  // записанную сделку сначала показываем (чек и график), поля — по «Изменить»; новая — сразу форма
+  const [editing, setEditing] = useState(false)
+  const fieldsRef = useRef<HTMLDivElement>(null)
+  const dirty = !base || isEdited(form, base.form) || addShots.length > 0 || removeShots.length > 0
 
   const save = useSaveTrade()
   const del = useDeleteTrades()
@@ -175,6 +182,22 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
   const stopWrong = d.entryPrice ? isStopOnWrongSide(form.side, d.entryPrice, d.stopLoss) : false
   const err = (k: keyof FormState) => (errors[k] ? t.tradeForm.errors[errors[k]!] : undefined)
 
+  function startEdit() {
+    setEditing(true)
+    requestAnimationFrame(() => fieldsRef.current?.querySelector<HTMLElement>('select, input')?.focus())
+  }
+  /** «Отмена»: у новой — к списку, у записанной — всё как было */
+  function cancel() {
+    if (!base) return navigate('/trades')
+    setForm(base.form)
+    setAddShots([])
+    setRemoveShots([])
+    setErrors({})
+    setSubmitError(null)
+    setEditing(false)
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-trade-edit]')?.focus())
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setSubmitError(null)
@@ -191,6 +214,7 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
     const { trade, errors } = build(form)
     setErrors(errors)
     if (!trade) {
+      setEditing(true) // ошибка в поле, которое сейчас спрятано за чеком
       setSubmitError(t.tradeForm.errors.form)
       shake()
       return
@@ -230,64 +254,8 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
     navigate('/trades', { replace: true })
   }
 
-  return (
-    <form ref={formRef} onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
-      {confirmDialog}
-      {receipt && existing && <ReceiptDialog trade={existing} onClose={() => setReceipt(false)} />}
-      {/* на телефоне «Сохранить» — здесь, справа от заголовка (нижней полосы и нижнего меню на этой странице нет — они закрывали поля) */}
-      <div className="flex items-center justify-between gap-2 md:gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          {/* зона нажатия ~40px, значок 20px — вид тот же */}
-          <Link to="/trades" className="-m-2.5 shrink-0 rounded-lg p-2.5 text-muted transition-colors hover:text-text" aria-label={t.common.back}>
-            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M19 12H5M11 6l-6 6 6 6" />
-            </svg>
-          </Link>
-          <h1 className="flex min-w-0 items-center gap-2 truncate text-xl font-semibold">
-            {isNew ? (
-              t.tradeForm.titleNew
-            ) : existing!.title ? (
-              `${t.tradeForm.titleEdit} ${existing!.title}`
-            ) : (
-              <>
-                {/* на телефоне слова «Сделка» нет: рядом «Удалить» и «Сохранить», и плашка пары сжималась до «B B.» (аудит телефона 22.12.2026) */}
-                <span className="hidden shrink-0 sm:inline">{t.tradeForm.titleEdit}</span>
-                <CoinChip symbol={existing!.symbol} size="md" />
-              </>
-            )}
-          </h1>
-        </div>
-        <div className="flex shrink-0 items-center gap-1 md:gap-3">
-          {/* чек — у закрытой сделки, по сохранённым данным. На телефоне — значком, на самом узком (до 390px) не помещается — нет */}
-          {existing?.exit_at && (
-            <Button type="button" variant="ghost" data-share-trade onClick={() => setReceipt(true)} aria-label={t.receipt.share} className="max-md:!px-2 max-[389px]:hidden">
-              <svg viewBox="0 0 24 24" className="size-4.5" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" />
-              </svg>
-              <span className="max-md:hidden">{t.receipt.share}</span>
-            </Button>
-          )}
-          {!isNew && (
-            <Button type="button" variant="ghost" onClick={onDelete} className="text-loss hover:text-loss max-md:!px-2">
-              {t.common.delete}
-            </Button>
-          )}
-          <SaveButton state={saveState} disabled={limitReached} aria-label={t.tradeForm.save} className="md:hidden">
-            {t.common.save}
-          </SaveButton>
-        </div>
-      </div>
-
-      {existing && <RuleBadge trade={existing} full />}
-
-      {limitReached && (
-        <div className="flex flex-col gap-1">
-          <Alert tone="error">{fmt(t.tradeForm.limitBanner, { used: usage!.trades_created, limit: usage!.trade_limit! })}</Alert>
-          <UpgradeLine text={t.plans.upgrade.trades} />
-        </div>
-      )}
-
-      <div className="grid gap-4 xl:grid-cols-2 xl:items-start">
+  const fields = (
+      <div ref={fieldsRef} data-trade-fields className={`grid gap-4 ${isNew ? 'xl:grid-cols-2 xl:items-start' : '2xl:grid-cols-2 2xl:items-start'}`}>
         <div className="flex min-w-0 flex-col gap-4">
           <Section title={t.tradeForm.sections.main}>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -471,55 +439,157 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
           </Section>
         </div>
       </div>
+  )
+  const tagFields = (
+    <>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <ListSelect kind="setups" label={t.tradeForm.setup} value={form.setupId} onChange={(v) => set('setupId', v)} />
+        <ListSelect kind="emotions" label={t.tradeForm.emotion} value={form.emotionId} onChange={(v) => set('emotionId', v)} />
+      </div>
+      <MistakePicker value={form.tagIds} onChange={(v) => set('tagIds', v)} />
+      <GroupTagPickers value={form.groupTagIds} onChange={(v) => set('groupTagIds', v)} />
+    </>
+  )
+  const note = (
+    <TextArea
+      label={t.tradeForm.note}
+      placeholder={t.tradeForm.notePlaceholder}
+      maxLength={5000}
+      value={form.note}
+      onChange={(e) => set('note', e.target.value)}
+      className={isNew ? undefined : 'min-h-40'}
+    />
+  )
+  // демо без регистрации: скриншоты (файлы в Storage) — только в своём аккаунте
+  const shots = guest ? (
+    <GuestLine text={t.demo.noScreenshots} />
+  ) : (
+    <ScreenshotsField
+      compact={!isNew}
+      saved={savedShots}
+      pending={addShots}
+      onAdd={(blobs) => setAddShots((a) => [...a, ...blobs])}
+      onRemoveSaved={(s) => setRemoveShots((r) => [...r, s])}
+      onRemovePending={(i) => setAddShots((a) => a.filter((_, j) => j !== i))}
+    />
+  )
 
-      {/* график сделки — по сохранённой сделке (свечи биржи, MAE / MFE); у новой — после сохранения */}
-      {existing && (
-        <Suspense fallback={null}>
-          <TradeChart trade={existing} />
-        </Suspense>
+  return (
+    <form ref={formRef} onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      {confirmDialog}
+      {receipt && existing && <ReceiptDialog trade={existing} onClose={() => setReceipt(false)} />}
+      {/* на телефоне «Сохранить» — здесь, справа от заголовка (нижней полосы и нижнего меню на этой странице нет — они закрывали поля) */}
+      <div className="flex items-center justify-between gap-2 md:gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          {/* зона нажатия ~40px, значок 20px — вид тот же */}
+          <Link to="/trades" className="-m-2.5 shrink-0 rounded-lg p-2.5 text-muted transition-colors hover:text-text" aria-label={t.common.back}>
+            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M19 12H5M11 6l-6 6 6 6" />
+            </svg>
+          </Link>
+          <h1 className="flex min-w-0 items-center gap-2 truncate text-xl font-semibold">
+            {isNew ? (
+              t.tradeForm.titleNew
+            ) : existing!.title ? (
+              `${t.tradeForm.titleEdit} ${existing!.title}`
+            ) : (
+              <>
+                {/* на телефоне слова «Сделка» нет: рядом «Удалить» и «Сохранить», и плашка пары сжималась до «B B.» (аудит телефона 22.12.2026) */}
+                <span className="hidden shrink-0 sm:inline">{t.tradeForm.titleEdit}</span>
+                <CoinChip symbol={existing!.symbol} size="md" />
+              </>
+            )}
+          </h1>
+        </div>
+        <div className="flex shrink-0 items-center gap-1 md:gap-3">
+          {/* чек — у закрытой сделки, по сохранённым данным. На телефоне — значком, на самом узком (до 390px) не помещается — нет */}
+          {existing?.exit_at && (
+            <Button type="button" variant="ghost" data-share-trade onClick={() => setReceipt(true)} aria-label={t.receipt.share} className="max-md:!px-2 max-[389px]:hidden">
+              <svg viewBox="0 0 24 24" className="size-4.5" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" />
+              </svg>
+              <span className="max-md:hidden">{t.receipt.share}</span>
+            </Button>
+          )}
+          {!isNew && (
+            <Button type="button" variant="ghost" onClick={onDelete} className="text-loss hover:text-loss max-md:!px-2">
+              {t.common.delete}
+            </Button>
+          )}
+          {!isNew && !editing && (
+            <Button type="button" data-trade-edit variant="secondary" onClick={startEdit} className="max-md:hidden">
+              {t.common.edit}
+            </Button>
+          )}
+          <SaveButton state={saveState} disabled={limitReached} aria-label={t.tradeForm.save} className="md:hidden">
+            {t.common.save}
+          </SaveButton>
+        </div>
+      </div>
+
+      {existing && <RuleBadge trade={existing} full />}
+
+      {limitReached && (
+        <div className="flex flex-col gap-1">
+          <Alert tone="error">{fmt(t.tradeForm.limitBanner, { used: usage!.trades_created, limit: usage!.trade_limit! })}</Alert>
+          <UpgradeLine text={t.plans.upgrade.trades} />
+        </div>
       )}
 
-      <Section title={t.tradeForm.sections.review}>
-        <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-          <div className="flex min-w-0 flex-col gap-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <ListSelect kind="setups" label={t.tradeForm.setup} value={form.setupId} onChange={(v) => set('setupId', v)} />
-              <ListSelect kind="emotions" label={t.tradeForm.emotion} value={form.emotionId} onChange={(v) => set('emotionId', v)} />
-            </div>
-            <MistakePicker value={form.tagIds} onChange={(v) => set('tagIds', v)} />
-            <GroupTagPickers value={form.groupTagIds} onChange={(v) => set('groupTagIds', v)} />
-            <TextArea
-              label={t.tradeForm.note}
-              placeholder={t.tradeForm.notePlaceholder}
-              maxLength={5000}
-              value={form.note}
-              onChange={(e) => set('note', e.target.value)}
-            />
+      {existing ? (
+        <div className="grid gap-6 lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start lg:gap-8 xl:grid-cols-[23rem_minmax(0,1fr)] xl:gap-10 2xl:grid-cols-[27rem_minmax(0,1fr)] 2xl:gap-12">
+          <div className="mx-auto w-full max-w-[27rem]">
+            <TradePaper form={form} derived={d} title={existing.title ?? null} />
+            {/* на телефоне в шапке для «Изменить» нет места */}
+            <Button type="button" variant="secondary" onClick={editing ? cancel : startEdit} className="mt-4 w-full md:hidden">
+              {editing ? t.common.cancel : t.common.edit}
+            </Button>
           </div>
-          <div className="min-w-0">
-            {/* демо без регистрации: скриншоты (файлы в Storage) — только в своём аккаунте */}
-            {guest ? <GuestLine text={t.demo.noScreenshots} /> : <ScreenshotsField
-              saved={savedShots}
-              pending={addShots}
-              onAdd={(blobs) => setAddShots((a) => [...a, ...blobs])}
-              onRemoveSaved={(s) => setRemoveShots((r) => [...r, s])}
-              onRemovePending={(i) => setAddShots((a) => a.filter((_, j) => j !== i))}
-            />}
+          <div className="flex min-w-0 flex-col gap-7">
+            {editing ? (
+              fields
+            ) : hasTradeChart(existing) ? (
+              // по сохранённой сделке: свечи биржи, MAE / MFE
+              <Suspense fallback={<Skeleton className="h-[320px] 2xl:h-[370px]" />}>
+                <TradeChart trade={existing} />
+              </Suspense>
+            ) : null}
+            <section aria-label={t.tradeForm.sections.review} className="grid gap-6 not-first:border-t not-first:border-border not-first:pt-6 xl:grid-cols-2 xl:gap-8 2xl:grid-cols-3">
+              <div className="flex min-w-0 flex-col gap-4">{tagFields}</div>
+              {note}
+              <div className="min-w-0 xl:col-span-2 2xl:col-span-1">{shots}</div>
+            </section>
           </div>
         </div>
-      </Section>
+      ) : (
+        <>
+          {fields}
+          <Section title={t.tradeForm.sections.review}>
+            <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+              <div className="flex min-w-0 flex-col gap-4">
+                {tagFields}
+                {note}
+              </div>
+              <div className="min-w-0">{shots}</div>
+            </div>
+          </Section>
+        </>
+      )}
 
       <FormError message={submitError} />
 
-      {/* компьютер и планшет: панель действий прилипает к низу экрана, пока форма длиннее экрана; на телефоне её нет — «Сохранить» в заголовке */}
-      <div data-trade-actions className="sticky bottom-4 z-10 hidden items-center justify-end gap-3 rounded-lg border border-border bg-surface/95 px-4 py-3 backdrop-blur md:flex">
-        <Button type="button" variant="secondary" onClick={() => navigate('/trades')}>
-          {t.common.cancel}
-        </Button>
-        <SaveButton state={saveState} disabled={limitReached} className="sm:px-6">
-          {t.tradeForm.save}
-        </SaveButton>
-      </div>
+      {/* компьютер и планшет: панель действий прилипает к низу экрана; у записанной сделки — только когда есть что сохранять.
+          На телефоне её нет — «Сохранить» в заголовке */}
+      {(isNew || editing || dirty || saveState !== 'idle') && (
+        <div data-trade-actions className="sticky bottom-4 z-10 hidden items-center justify-end gap-3 rounded-lg border border-border bg-surface/95 px-4 py-3 backdrop-blur md:flex">
+          <Button type="button" variant="secondary" onClick={cancel}>
+            {t.common.cancel}
+          </Button>
+          <SaveButton state={saveState} disabled={limitReached} className="sm:px-6">
+            {t.tradeForm.save}
+          </SaveButton>
+        </div>
+      )}
     </form>
   )
 }
