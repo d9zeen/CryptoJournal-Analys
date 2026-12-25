@@ -28,6 +28,8 @@ export type EyeDriver = {
   look: (x: number | null, y?: number) => void
   lid: (v: number) => void
   poke: () => void
+  /** быстрые рывки взгляда */
+  quick: (on: boolean) => void
 }
 type Control = { at: { x: number; y: number } | null }
 
@@ -137,8 +139,10 @@ export function EyeMark({ className = 'h-10 w-15', driver }: { className?: strin
     const resize = () => {
       const { width, height } = canvas.getBoundingClientRect()
       if (!width || !height) return
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      const over = dpr < 1.5 ? 2 : 1
+      // большой управляемый глаз заставки — точка в точку по CSS-пикселям: каждая точка считается на процессоре,
+      // и с запасом ×2 кадр выходил 40–70 мс (рывки вместо 60 кадров/с, владелец 25.12.2026)
+      const dpr = driver ? 1 : Math.min(window.devicePixelRatio || 1, 2)
+      const over = !driver && dpr < 1.5 ? 2 : 1
       canvas.width = Math.round(width * dpr)
       canvas.height = Math.round(height * dpr)
       buffer.width = canvas.width * over
@@ -160,6 +164,9 @@ export function EyeMark({ className = 'h-10 w-15', driver }: { className?: strin
           start()
         },
         poke: () => eye.poke(),
+        quick: (on) => {
+          eye.quick = on
+        },
       }
     }
     resize()

@@ -7,7 +7,7 @@
  *   3. глаз щурится и быстро «ищет» по сторонам — подпись «Ищем ошибки…»;
  *   4. нашёл: широко открыт, смотрит прямо на человека, зрачок змеиный, ещё кольцо — «Найдите свои ошибки раньше рынка»;
  *   5. глаз смотрит на логотип шапки и улетает в него, страница проявляется и начинает свои анимации (до этого они на паузе).
- * Нажатие, клавиша, колесо, свайп — сразу улетает. Нет: по ссылке на раздел (#pricing), при «уменьшить движение».
+ * Нажатие, клавиша, колесо, свайп — сразу улетает. С #разделом в адресе — тоже показывается (страница под ней уже на разделе). Нет: при «уменьшить движение».
  * Глазом управляет EyeDriver (EyeMark). Только transform и opacity. CSS — .intro-* в theme.css;
  * e2e — landing-intro.spec.ts (в остальных тестах выключена: sessionStorage cj-intro-off, db.landingIntro = true — показать).
  */
@@ -16,7 +16,7 @@ import { EyeMark, type EyeDriver } from '@/components/EyeMark'
 import { useT } from '@/i18n'
 
 /** шаги, мс от начала */
-const AT = { eye: 1100, squint: 2050, search: 2350, found: 4050, glance: 5350, fly: 5750 }
+const AT = { eye: 1100, squint: 2050, search: 2300, found: 4000, glance: 5300, fly: 5700 }
 const FLY_MS = 900
 const SKIP_MS = 450
 /** куда «бегает» взгляд, пока ищет: доли от размаха (вбок, вниз) */
@@ -29,13 +29,18 @@ const DARTS: [number, number][] = [
   [0.35, 0.9],
   [1, -0.2],
   [-0.6, 0.55],
+  [0.15, -1],
+  [-0.8, 0.85],
+  [0.85, 0.3],
+  [-0.25, 0.7],
+  [0.55, -0.85],
 ]
 
 /** уже показали в этой загрузке страницы — после перехода внутри сайта не повторять */
 let played = false
 
 function shouldPlay() {
-  if (played || window.location.hash) return false
+  if (played) return false
   try {
     if (sessionStorage.getItem('cj-intro-off')) return false
   } catch {
@@ -89,9 +94,12 @@ export function LandingIntro() {
       driver.current?.look(c.x + dx * c.w, c.y + dy * c.w * 0.5)
     }
     let flown = false
+    let unlisten = () => {}
     const fly = (fast: boolean) => {
       if (flown) return
       flown = true
+      // обработчики — сразу прочь: колесо, перехваченное заставкой, иначе так и не крутило страницу (владелец 25.12.2026)
+      unlisten()
       const box = root.current
       const e = eye.current
       if (!box || !e) return setDone(true)
@@ -123,6 +131,7 @@ export function LandingIntro() {
     // щурится — и ищет
     at(AT.squint, () => {
       driver.current?.lid(0.42)
+      driver.current?.quick(true)
       look(0, 0)
     })
     at(AT.search, () => step('search'))
@@ -137,6 +146,7 @@ export function LandingIntro() {
     // нашёл: смотрит прямо на человека, зрачок змеиный
     at(AT.found, () => {
       step('found')
+      driver.current?.quick(false)
       driver.current?.lid(1)
       look(0, 0)
       driver.current?.poke()
@@ -156,12 +166,15 @@ export function LandingIntro() {
     window.addEventListener('keydown', skip)
     window.addEventListener('touchmove', skip, { passive: true })
     window.addEventListener('wheel', wheel, { passive: false })
-    return () => {
-      timers.forEach(clearTimeout)
+    unlisten = () => {
       window.removeEventListener('pointerdown', skip)
       window.removeEventListener('keydown', skip)
       window.removeEventListener('touchmove', skip)
       window.removeEventListener('wheel', wheel)
+    }
+    return () => {
+      timers.forEach(clearTimeout)
+      unlisten()
     }
   }, [play])
 
