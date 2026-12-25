@@ -1590,7 +1590,7 @@ html.landing-intro:not(.landing-intro-out) :is(.animate-word, .animate-rise) {
   animation-play-state: paused;
 }
 .intro-bg {
-  transition: opacity 0.75s var(--ease-snap);
+  transition: opacity 0.8s var(--ease-snap);
 }
 [data-landing-intro]:not([data-phase='in']) .intro-bg {
   opacity: 0;
@@ -1598,14 +1598,31 @@ html.landing-intro:not(.landing-intro-out) :is(.animate-word, .animate-rise) {
 [data-landing-intro][data-phase='skip'] .intro-bg {
   transition-duration: 0.4s;
 }
+/* 1. название по буквам */
+.intro-letter {
+  animation: intro-letter 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes intro-letter {
+  from { opacity: 0; transform: translateY(0.5em); }
+  to { opacity: 1; transform: none; }
+}
+.intro-name,
+.intro-caps {
+  transition: opacity 0.35s, transform 0.45s var(--ease-snap);
+}
+/* 2. полоска света — и из неё глаз */
 .intro-slit {
   position: absolute;
-  width: 130%;
+  width: 125%;
   height: 2px;
   border-radius: 2px;
   background: var(--color-primary);
   box-shadow: 0 0 18px 3px color-mix(in oklab, var(--color-primary) 45%, transparent);
-  animation: intro-slit 0.95s cubic-bezier(0.22, 1, 0.36, 1) both;
+  opacity: 0;
+  transform: scaleX(0);
+}
+[data-landing-intro]:not([data-step='name']) .intro-slit {
+  animation: intro-slit 1s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @keyframes intro-slit {
   0% { transform: scaleX(0); opacity: 1; }
@@ -1613,11 +1630,18 @@ html.landing-intro:not(.landing-intro-out) :is(.animate-word, .animate-rise) {
   100% { transform: scaleX(1.15) scaleY(0.5); opacity: 0; }
 }
 .intro-eye {
-  animation: intro-eye 0.8s 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  opacity: 0;
+  transform: scale(0.85);
+  transition: opacity 0.6s 0.1s, transform 0.9s 0.1s cubic-bezier(0.22, 1, 0.36, 1);
 }
-@keyframes intro-eye {
-  from { opacity: 0; transform: scale(0.82); }
-  to { opacity: 1; transform: none; }
+[data-landing-intro]:not([data-step='name']) .intro-eye {
+  opacity: 1;
+  transform: none;
+}
+/* нашёл — глаз чуть «подаётся вперёд» */
+[data-landing-intro][data-step='found'] .intro-eye {
+  transform: scale(1.06);
+  transition: opacity 0.6s, transform 0.5s var(--ease-spring);
 }
 .intro-glow {
   position: absolute;
@@ -1625,11 +1649,21 @@ html.landing-intro:not(.landing-intro-out) :is(.animate-word, .animate-rise) {
   aspect-ratio: 1;
   border-radius: 50%;
   background: radial-gradient(closest-side, color-mix(in oklab, var(--color-primary) 26%, transparent), transparent);
-  animation: intro-glow 1.2s 0.25s var(--ease-snap) both;
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 1s, transform 1.3s var(--ease-snap);
 }
-@keyframes intro-glow {
-  from { opacity: 0; transform: scale(0.4); }
-  to { opacity: 1; transform: none; }
+[data-landing-intro]:not([data-step='name']) .intro-glow {
+  opacity: 1;
+  transform: none;
+}
+/* пока ищет — свечение тише, нашёл — ярче */
+[data-landing-intro][data-step='search'] .intro-glow {
+  opacity: 0.55;
+  transform: scale(0.85);
+}
+[data-landing-intro][data-step='found'] .intro-glow {
+  transform: scale(1.12);
 }
 .intro-ring {
   position: absolute;
@@ -1638,36 +1672,45 @@ html.landing-intro:not(.landing-intro-out) :is(.animate-word, .animate-rise) {
   border-radius: 50%;
   border: 1.5px solid color-mix(in oklab, var(--color-primary) 55%, transparent);
   opacity: 0;
-  animation: intro-ring 1.5s 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
-.intro-ring-2 {
-  animation-delay: 0.8s;
+[data-landing-intro]:not([data-step='name']) .intro-ring {
+  animation: intro-ring 1.5s 0.25s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+[data-landing-intro]:not([data-step='name']) .intro-ring-2 {
+  animation-delay: 0.6s;
+}
+[data-landing-intro] .intro-ring-found {
+  animation: none;
+}
+[data-landing-intro][data-step='found'] .intro-ring-found {
+  animation: intro-ring 1.3s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 @keyframes intro-ring {
   from { opacity: 0.9; transform: scale(0.45); }
   to { opacity: 0; transform: scale(2.3); }
 }
-.intro-letter {
-  animation: intro-letter 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-@keyframes intro-letter {
-  from { opacity: 0; transform: translateY(0.55em); }
-  to { opacity: 1; transform: none; }
-}
-.intro-name {
-  transition: opacity 0.3s, transform 0.4s var(--ease-snap);
-}
-[data-landing-intro]:not([data-phase='in']) .intro-name {
+/* 3–4. подписи: «Ищем ошибки…» → «Найдите свои ошибки раньше рынка» */
+.intro-cap {
+  position: absolute;
+  inset: 0;
   opacity: 0;
-}
-/* у свечения своя анимация появления (fill: both держит прозрачность) — гаснет тоже анимацией */
-[data-landing-intro]:not([data-phase='in']) .intro-glow {
-  animation: intro-glow-out 0.45s var(--ease-snap) both;
-}
-@keyframes intro-glow-out {
-  from { opacity: 1; }
-  to { opacity: 0; transform: scale(1.25); }
-}
-[data-landing-intro]:not([data-phase='in']) .intro-name {
   transform: translateY(8px);
+  transition: opacity 0.4s, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-landing-intro][data-step='search'] .intro-cap-search,
+[data-landing-intro][data-step='found'] .intro-cap-found {
+  opacity: 1;
+  transform: none;
+}
+[data-landing-intro][data-step='found'] .intro-cap-search {
+  transform: translateY(-8px);
+}
+/* 5. улетает в логотип */
+[data-landing-intro]:not([data-phase='in']) :is(.intro-name, .intro-caps) {
+  opacity: 0;
+  transform: translateY(8px);
+}
+[data-landing-intro]:not([data-phase='in']) .intro-glow {
+  opacity: 0;
+  transition-duration: 0.45s;
 }

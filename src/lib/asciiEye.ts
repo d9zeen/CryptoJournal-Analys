@@ -98,6 +98,7 @@ export class AsciiEye {
     nextLook: 1,
     open: 1,
     wake: 0,
+    lid: 1,
     blink: -1,
     nextBlink: 2.4,
     pupil: 0.27,
@@ -108,6 +109,9 @@ export class AsciiEye {
     slitUntil: 0,
     nextSlit: 9,
   }
+
+  /** Насколько открыто веко сверх моргания: 1 — как обычно, 0.4 — прищур, 0 — закрыто (заставка главной; плавно) */
+  lid = 1
 
   constructor(colors: EyeColors) {
     this.c = paint(colors)
@@ -169,6 +173,7 @@ export class AsciiEye {
       }
     }
     s.wake += ((awake ? 1 : 0) - s.wake) * Math.min(1, dt * (awake ? 7 : 2.6))
+    s.lid += (this.lid - s.lid) * Math.min(1, dt * 9)
     // змеиный зрачок — сам раз в 12–20 с, во сне — нет
     if (awake && t > s.nextSlit) this.poke()
     if (t < s.slitUntil) s.nextSlit = t + 12 + Math.random() * 8
@@ -182,7 +187,7 @@ export class AsciiEye {
   draw(out: Uint8ClampedArray, w: number, h: number, line: number) {
     const { s, c } = this
     out.fill(0)
-    const open = s.open * s.wake
+    const open = s.open * s.wake * s.lid
     const px = s.gx
     const py = s.gy - 0.02
     const rx = s.pupil * (1 - 0.76 * s.slit)
