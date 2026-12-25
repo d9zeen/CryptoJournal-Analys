@@ -1615,15 +1615,13 @@ html.landing-intro:not(.landing-intro-out) :is(.animate-word, .animate-rise) {
   0%, 100% { transform: translateY(0) rotate(0deg); }
   50% { transform: translateY(-5px) rotate(-0.6deg); }
 }
-/* эффект за глазом, пока ищет (варианты a — радар, b — прицел, c — сканер) */
+/* эффект за глазом, пока ищет: радар (владелец 25.12.2026 выбрал из трёх — прицел и сканер отклонены) */
 .intro-fx {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  --fx-x: 0px;
-  --fx-y: 0px;
 }
-/* a. радар: луч обходит глаз по кругу, там, куда глаз глянул, вспыхивают отметки */
+/* радар: луч обходит глаз по кругу, там, куда глаз глянул, вспыхивают отметки */
 .fx-radar {
   position: absolute;
   left: 50%;
@@ -1673,87 +1671,6 @@ html.landing-intro:not(.landing-intro-out) :is(.animate-word, .animate-rise) {
   100% { opacity: 0.35; transform: scale(0.8); }
 }
 [data-landing-intro][data-step='found'] .fx-blip {
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-/* b. прицел: рамка-уголки прыгает туда, куда смотрит глаз; нашёл — обхватывает глаз */
-.fx-reticle {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 118%;
-  height: 128%;
-  margin: -64% 0 0 -59%;
-  opacity: 0;
-  transform: translate(var(--fx-x), var(--fx-y)) scale(0.32);
-  transition: transform 0.22s cubic-bezier(0.3, 1.3, 0.4, 1), opacity 0.35s;
-}
-.fx-reticle i {
-  position: absolute;
-  width: 22%;
-  height: 22%;
-  border: 0 solid var(--color-primary);
-  filter: drop-shadow(0 0 6px color-mix(in oklab, var(--color-primary) 60%, transparent));
-}
-.fx-reticle i:nth-child(1) { left: 0; top: 0; border-width: 3px 0 0 3px; border-top-left-radius: 10px; }
-.fx-reticle i:nth-child(2) { right: 0; top: 0; border-width: 3px 3px 0 0; border-top-right-radius: 10px; }
-.fx-reticle i:nth-child(3) { left: 0; bottom: 0; border-width: 0 0 3px 3px; border-bottom-left-radius: 10px; }
-.fx-reticle i:nth-child(4) { right: 0; bottom: 0; border-width: 0 3px 3px 0; border-bottom-right-radius: 10px; }
-[data-landing-intro][data-step='search'] .fx-reticle {
-  opacity: 1;
-}
-[data-landing-intro][data-step='found'] .fx-reticle {
-  opacity: 1;
-  transform: none;
-  transition: transform 0.55s cubic-bezier(0.3, 1.25, 0.4, 1), opacity 0.35s;
-  animation: fx-lock 0.9s 0.45s both;
-}
-@keyframes fx-lock {
-  0%, 30%, 60% { opacity: 1; }
-  15%, 45% { opacity: 0.25; }
-  100% { opacity: 0.85; }
-}
-[data-landing-intro]:not([data-phase='in']) .fx-reticle {
-  opacity: 0;
-  transition-duration: 0.3s;
-}
-/* c. сканер: сетка точек проявляется, полоса света ходит сверху вниз */
-.fx-grid {
-  position: absolute;
-  left: -40%;
-  right: -40%;
-  top: -30%;
-  bottom: -30%;
-  background-image: radial-gradient(circle, color-mix(in oklab, var(--color-primary) 45%, transparent) 1.2px, transparent 1.6px);
-  background-size: 18px 18px;
-  -webkit-mask: radial-gradient(closest-side, #000 40%, transparent);
-  mask: radial-gradient(closest-side, #000 40%, transparent);
-  opacity: 0;
-  transition: opacity 0.6s;
-}
-[data-landing-intro][data-step='search'] .fx-grid {
-  opacity: 0.7;
-}
-.fx-beam {
-  position: absolute;
-  left: -30%;
-  right: -30%;
-  top: -10%;
-  bottom: -10%;
-  background: linear-gradient(to bottom, transparent 62%, color-mix(in oklab, var(--color-primary) 20%, transparent) 92%, var(--color-primary) 97.5%, transparent 99%);
-  -webkit-mask: linear-gradient(to right, transparent, #000 25%, #000 75%, transparent);
-  mask: linear-gradient(to right, transparent, #000 25%, #000 75%, transparent);
-  opacity: 0;
-}
-[data-landing-intro][data-step='search'] .fx-beam {
-  opacity: 1;
-  animation: fx-scan 0.85s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
-}
-@keyframes fx-scan {
-  from { transform: translateY(-88%); }
-  to { transform: translateY(4%); }
-}
-[data-landing-intro][data-step='found'] .fx-beam {
   opacity: 0;
   transition: opacity 0.3s;
 }
@@ -1864,9 +1781,4 @@ html.landing-intro:not(.landing-intro-out) :is(.animate-word, .animate-rise) {
 [data-landing-intro]:not([data-phase='in']) .intro-glow {
   opacity: 0;
   transition-duration: 0.45s;
-}
-/* прицел и сканер — поверх глаза */
-.intro-fx[data-fx='b'],
-.intro-fx[data-fx='c'] {
-  z-index: 3;
 }

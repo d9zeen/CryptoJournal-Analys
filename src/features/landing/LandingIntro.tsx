@@ -58,13 +58,6 @@ export function LandingIntro() {
   const eye = useRef<HTMLDivElement>(null)
   const driver = useRef<EyeDriver | null>(null)
   const fxBox = useRef<HTMLDivElement>(null)
-  const [fx] = useState(() => {
-    try {
-      return sessionStorage.getItem('cj-intro-fx') || 'a'
-    } catch {
-      return 'a'
-    }
-  })
 
   // до первого кадра: глаз шапки спрятан, анимации первого экрана — на паузе
   useLayoutEffect(() => {
@@ -94,9 +87,6 @@ export function LandingIntro() {
       const c = center()
       if (!c) return
       driver.current?.look(c.x + dx * c.w, c.y + dy * c.w * 0.5)
-      // прицел едет туда же, куда смотрит глаз
-      fxBox.current?.style.setProperty('--fx-x', `${dx * c!.w * 0.62}px`)
-      fxBox.current?.style.setProperty('--fx-y', `${dy * c!.w * 0.3}px`)
     }
     let flown = false
     const fly = (fast: boolean) => {
@@ -185,29 +175,12 @@ export function LandingIntro() {
           <span className="intro-ring" />
           <span className="intro-ring intro-ring-2" />
           <span className="intro-ring intro-ring-found" />
-          <div ref={fxBox} data-fx={fx} className="intro-fx">
-            {fx === 'a' && (
-              <>
-                <span className="fx-radar" />
-                {DARTS.map(([dx, dy], i) => (
-                  <span key={i} data-blip={i} className="fx-blip" style={{ left: `${50 + dx * 62}%`, top: `${50 + dy * 45}%` }} />
-                ))}
-              </>
-            )}
-            {fx === 'b' && (
-              <span className="fx-reticle">
-                <i />
-                <i />
-                <i />
-                <i />
-              </span>
-            )}
-            {fx === 'c' && (
-              <>
-                <span className="fx-grid" />
-                <span className="fx-beam" />
-              </>
-            )}
+          {/* радар: луч обходит глаз по кругу, там, куда глаз глянул, вспыхивают отметки */}
+          <div ref={fxBox} className="intro-fx">
+            <span className="fx-radar" />
+            {DARTS.map(([dx, dy], i) => (
+              <span key={i} data-blip={i} className="fx-blip" style={{ left: `${50 + dx * 62}%`, top: `${50 + dy * 45}%` }} />
+            ))}
           </div>
           <span className="intro-slit" />
           <div ref={eye} className="intro-eye relative">
