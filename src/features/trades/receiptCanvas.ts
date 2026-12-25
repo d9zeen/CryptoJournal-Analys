@@ -34,28 +34,34 @@ export type ReceiptText = {
 }
 
 /** Процент со знаком: +34,9 % · −15 % · 0 % (знак — по уже округлённому числу) */
-function signedPct(pct: number): string {
+export function signedPct(pct: number): string {
   const digits = pctDigits(pct)
   const zero = Math.round(Math.abs(pct) * 10 ** digits) === 0
   return (zero ? '' : pct > 0 ? '+' : '−') + formatPercent(Math.abs(pct) / 100, digits)
 }
 
+/** Шапка чека: монета, котировка (у опциона — дата и страйк), сторона с плечом. Она же — у чека на странице сделки (TradePaper) */
+export function receiptHead(symbol: string, side: Trade['side'], leverage: number | null, t: Dict) {
+  const opt = OPTION_SYMBOL.exec(symbol.trim().toUpperCase())
+  const quote = quoteCoin(symbol)
+  return {
+    coin: baseCoin(symbol),
+    rest: opt ? ` ${optionDateLabel(opt[2])} ${opt[3]} ${opt[4]}` : quote ? `/${quote}` : '',
+    side: leverage ? `${t.side[side]} ×${formatNumber(leverage, 1)}` : t.side[side],
+  }
+}
+
 /** Что написано в чеке. Долларов и комиссии здесь нет — и быть не должно */
 export function receiptText(trade: Trade, t: Dict): ReceiptText {
   const n = receiptNumbers(trade)
-  const opt = OPTION_SYMBOL.exec(trade.symbol.trim().toUpperCase())
-  const quote = quoteCoin(trade.symbol)
-  const side = t.side[trade.side]
   const rows: [string, string][] = [
     [t.receipt.entry, formatPrice(trade.entry_price)],
     [t.receipt.exit, formatPrice(trade.exit_price)],
   ]
   if (n.r !== null) rows.push([t.receipt.r, formatR(n.r)])
   return {
-    coin: baseCoin(trade.symbol),
-    rest: opt ? ` ${optionDateLabel(opt[2])} ${opt[3]} ${opt[4]}` : quote ? `/${quote}` : '',
+    ...receiptHead(trade.symbol, trade.side, n.leverage, t),
     title: trade.title ?? null,
-    side: n.leverage ? `${side} ×${formatNumber(n.leverage, 1)}` : side,
     rows,
     totalLabel: t.receipt.total,
     total: n.pct === null ? '—' : signedPct(n.pct),

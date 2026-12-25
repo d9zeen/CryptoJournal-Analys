@@ -19,6 +19,9 @@ export type Interval = '1m' | '5m' | '15m' | '1h' | '4h' | '1d' | '1w'
 const MIN = 60_000
 export const INTERVAL_MS: Record<Interval, number> = { '1m': MIN, '5m': 5 * MIN, '15m': 15 * MIN, '1h': 60 * MIN, '4h': 240 * MIN, '1d': 1440 * MIN, '1w': 10080 * MIN }
 export const INTERVALS = Object.keys(INTERVAL_MS) as Interval[]
+/** Есть ли у сделки график: у Polymarket — цены исхода, у опционов — премия, у Trading 212 — акции; свечей криптобирж для них нет */
+export const hasTradeChart = (t: { market_type: MarketType; exchange: string }) => t.market_type !== 'prediction' && t.market_type !== 'option' && t.exchange !== 'trading212'
+
 /** Больше свечей на графике не рисуем: тонкие свечи не читаются, а запросов к бирже больше */
 export const MAX_CANDLES = 300
 

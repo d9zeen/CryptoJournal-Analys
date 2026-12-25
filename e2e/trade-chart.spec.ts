@@ -23,9 +23,8 @@ test('Pro Plus: свечи своей биржи, вход и выход, MFE / 
   await expect(chart.locator('.recharts-reference-area')).toHaveCount(1)
   // у выхода — результат сделки
   await expect(chart.locator('[data-price-chart]')).toContainText('+10,00 $')
-  // одна строка вместо легенды: вход, выход, стоп, тейк
-  await expect(chart).toContainText('Вход 100')
-  await expect(chart).toContainText('Тейк 103')
+  // вход, выход, стоп и тейк — на чеке рядом
+  await expect(page.locator('[data-trade-paper]')).toContainText('Тейк103')
   // MFE в плюс, MAE в минус, в R — от стопа (риск 2)
   await expect(chart.locator('[data-metric="mfe"]')).toContainText('+')
   await expect(chart.locator('[data-metric="mae"]')).toContainText('−')

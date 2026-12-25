@@ -17,10 +17,12 @@ type Props = {
   onAdd: (blobs: Blob[]) => void
   onRemoveSaved: (s: TradeScreenshot) => void
   onRemovePending: (index: number) => void
+  /** узкая колонка рядом с заметкой (страница сделки): без длинной подсказки, кнопки тихие */
+  compact?: boolean
 }
 
 /** Скриншоты сделки: несколько штук, перетаскивание, выбор файлов, вставка Ctrl+V, просмотр на весь экран. */
-export function ScreenshotsField({ saved, pending, onAdd, onRemoveSaved, onRemovePending }: Props) {
+export function ScreenshotsField({ saved, pending, onAdd, onRemoveSaved, onRemovePending, compact = false }: Props) {
   const t = useT()
   const inputRef = useRef<HTMLInputElement>(null)
   const [processing, setProcessing] = useState(false)
@@ -114,7 +116,7 @@ export function ScreenshotsField({ saved, pending, onAdd, onRemoveSaved, onRemov
       <span className="text-sm text-muted">{t.tradeForm.screenshot}</span>
 
       {items.length > 0 && (
-        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <ul className={`grid grid-cols-2 gap-2 ${compact ? '' : 'sm:grid-cols-3'}`}>
           {items.map((it, i) => (
             <li key={it.key} className="relative overflow-hidden rounded-lg border border-border bg-surface-2">
               <button
@@ -153,7 +155,7 @@ export function ScreenshotsField({ saved, pending, onAdd, onRemoveSaved, onRemov
             void handleFiles(Array.from(e.dataTransfer.files))
           }}
           data-shot="screenshot-drop"
-          className={`flex flex-col items-center gap-3 rounded-lg border border-dashed p-5 text-center text-sm text-muted transition-colors ${dragOver || added ? 'border-primary bg-primary/5' : 'border-border'}`}
+          className={`flex flex-col items-center gap-3 rounded-lg border border-dashed ${compact ? 'p-4' : 'p-5'} text-center text-sm text-muted transition-colors ${dragOver || added ? 'border-primary bg-primary/5' : 'border-border'}`}
         >
           {processing ? (
             <p>{t.tradeForm.screenshotProcessing}</p>
@@ -167,12 +169,12 @@ export function ScreenshotsField({ saved, pending, onAdd, onRemoveSaved, onRemov
                 <kbd className="rounded-md border border-border bg-surface-2 px-2 py-0.5 font-sans text-sm font-semibold">V</kbd>
                 <span>— {t.tradeForm.screenshotPasteTitle}</span>
               </p>
-              <p className="max-w-md text-xs pointer-coarse:hidden">{fmt(t.tradeForm.screenshotHint, { max })}</p>
+              {!compact && <p className="max-w-md text-xs pointer-coarse:hidden">{fmt(t.tradeForm.screenshotHint, { max })}</p>}
             </>
           )}
           <div className="flex flex-wrap justify-center gap-2">
             {canRead && (
-              <Button type="button" onClick={() => void pasteFromClipboard()} loading={processing}>
+              <Button type="button" variant={compact ? 'secondary' : 'primary'} onClick={() => void pasteFromClipboard()} loading={processing}>
                 {t.tradeForm.screenshotPasteBtn}
               </Button>
             )}
