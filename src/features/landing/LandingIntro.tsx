@@ -57,6 +57,7 @@ export function LandingIntro() {
   const root = useRef<HTMLDivElement>(null)
   const eye = useRef<HTMLDivElement>(null)
   const driver = useRef<EyeDriver | null>(null)
+  const seek = useRef<HTMLSpanElement>(null)
 
   // до первого кадра: глаз шапки спрятан, анимации первого экрана — на паузе
   useLayoutEffect(() => {
@@ -85,6 +86,8 @@ export function LandingIntro() {
     const look = (dx: number, dy: number) => {
       const c = center()
       if (c) driver.current?.look(c.x + dx * c.w, c.y + dy * c.w * 0.5)
+      // пятно света за глазом бежит туда же, куда смотрит
+      if (seek.current) seek.current.style.transform = `translate(${dx * 38}%, ${-dy * 22}%)`
     }
     let flown = false
     const fly = (fast: boolean) => {
@@ -167,9 +170,12 @@ export function LandingIntro() {
           <span className="intro-ring" />
           <span className="intro-ring intro-ring-2" />
           <span className="intro-ring intro-ring-found" />
+          <span ref={seek} className="intro-seek" />
           <span className="intro-slit" />
           <div ref={eye} className="intro-eye relative">
-            <EyeMark driver={driver} className="h-[min(24vw,210px)] w-[min(36vw,315px)]" />
+            <div className="intro-float">
+              <EyeMark driver={driver} className="h-[min(24vw,210px)] w-[min(36vw,315px)]" />
+            </div>
           </div>
         </div>
         <div className="intro-name mt-7 font-display text-3xl font-semibold tracking-tight sm:text-5xl">
@@ -179,7 +185,7 @@ export function LandingIntro() {
             </span>
           ))}
         </div>
-        <div className="intro-caps relative mt-4 h-9 w-full text-lg text-muted sm:text-xl">
+        <div className="intro-caps relative mt-4 h-16 w-[min(92vw,44rem)] text-lg text-muted sm:h-9 sm:text-xl">
           <span className="intro-cap intro-cap-search">{t.landing.intro.searching}</span>
           <span className="intro-cap intro-cap-found text-text">{t.landing.intro.found}</span>
         </div>

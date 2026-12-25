@@ -1600,11 +1600,33 @@ html.landing-intro:not(.landing-intro-out) :is(.animate-word, .animate-rise) {
 }
 /* 1. название по буквам */
 .intro-letter {
-  animation: intro-letter 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: intro-letter 0.75s cubic-bezier(0.34, 1.45, 0.64, 1) both;
 }
 @keyframes intro-letter {
-  from { opacity: 0; transform: translateY(0.5em); }
-  to { opacity: 1; transform: none; }
+  0% { opacity: 0; transform: translateY(0.6em) scale(0.7); }
+  45% { opacity: 1; }
+  100% { opacity: 1; transform: none; }
+}
+/* глаз всё время чуть «парит» — живой, не картинка */
+.intro-float {
+  animation: intro-float 3.2s ease-in-out infinite;
+}
+@keyframes intro-float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-5px) rotate(-0.6deg); }
+}
+/* пятно света за глазом: пока ищет — бегает за взглядом */
+.intro-seek {
+  position: absolute;
+  width: 120%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--color-primary) 30%, transparent), transparent);
+  opacity: 0;
+  transition: transform 0.2s cubic-bezier(0.3, 0.9, 0.3, 1), opacity 0.4s;
+}
+[data-landing-intro][data-step='search'] .intro-seek {
+  opacity: 1;
 }
 .intro-name,
 .intro-caps {
