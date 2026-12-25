@@ -1661,6 +1661,8 @@ export const en: Dict = {
     noScreenshots: 'Screenshots cannot be uploaded in the demo.',
   },
   landing: {
+    /** заставка при открытии главной (LandingIntro): пока глаз ищет — первая, когда нашёл — вторая */
+    intro: { searching: 'Hunting for mistakes…', found: 'Find your mistakes before the market does' },
     nav: { features: 'How it works', pricing: 'Pricing', faq: 'FAQ', support: 'Support' },
     login: 'Log in',
     register: 'Sign up',

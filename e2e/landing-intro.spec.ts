@@ -1,8 +1,8 @@
 import { test, expect, fakeSupabase } from './fixtures'
 
-// Главная: заставка с глазом (раз за сеанс) и меню-капсула с лампой (владелец 24.12.2026)
+// Главная: заставка с глазом (при каждой загрузке главной) и меню-капсула с лампой (владелец 24.12.2026)
 test.describe('главная: заставка и меню', () => {
-  test('заставка: глаз по центру, улетает в логотип, второй раз — нет', async ({ page, db }) => {
+  test('заставка: название, глаз ищет, подпись, улетает в логотип; после обновления — снова', async ({ page, db }) => {
     db.landingIntro = true
     await fakeSupabase(page, db, { signedIn: false })
     await page.goto('')
@@ -11,11 +11,22 @@ test.describe('главная: заставка и меню', () => {
     await expect(intro.locator('canvas')).toHaveCount(1)
     // пока идёт — глаз шапки спрятан
     await expect(page.locator('html')).toHaveClass(/landing-intro/)
+    await expect(intro).toHaveAttribute('data-step', 'search', { timeout: 4000 })
+    await expect(intro.getByText('Ищем ошибки…')).toBeVisible()
+    await expect(intro).toHaveAttribute('data-step', 'found', { timeout: 4000 })
+    await expect(intro.getByText('Найдите свои ошибки раньше рынка')).toBeVisible()
     await expect(intro).toHaveCount(0, { timeout: 5000 })
     await expect(page.locator('html')).not.toHaveClass(/landing-intro/)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    // тот же сеанс — сразу страница
+    // обновили страницу — заставка снова
     await page.reload()
+    await expect(intro).toBeVisible()
+    await page.mouse.click(10, 500)
+    await expect(intro).toHaveCount(0, { timeout: 1500 })
+    // ушли на вход и вернулись внутри сайта — сразу страница
+    await page.locator('header').getByRole('link', { name: 'Войти' }).first().click()
+    await expect(page).toHaveURL(/login/)
+    await page.goBack()
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(intro).toHaveCount(0)
   })
@@ -28,7 +39,6 @@ test.describe('главная: заставка и меню', () => {
     await expect(page.locator('[data-landing-intro]')).toHaveCount(0)
     // ссылка на раздел открывает сразу его
     await expect.poll(() => page.evaluate(() => Math.abs(document.getElementById('pricing')!.getBoundingClientRect().top) < 200)).toBe(true)
-    await page.evaluate(() => sessionStorage.removeItem('cj-intro-seen'))
     await page.goto(page.url().split('#')[0])
     const intro = page.locator('[data-landing-intro]')
     await expect(intro).toBeVisible()

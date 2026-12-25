@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import { AsciiEye, parseHex, type EyeColors, type Gaze, type Rgb } from '@/lib/asciiEye'
 
 /**
@@ -20,7 +20,16 @@ const DOZE_FRAME_MS = 250
  * 60 кадров без остановки на каждой странице занимали треть слабого процессора и сажали батарею) */
 const TOUCH_IDLE_FRAME_MS = 1000 / 15
 
-type Instance = { eye: AsciiEye; canvas: HTMLCanvasElement; visible: boolean; paint: () => void }
+type Instance = { eye: AsciiEye; canvas: HTMLCanvasElement; visible: boolean; paint: () => void; ctl: Control | null }
+
+/** Ручное управление глазом (заставка главной, landing/LandingIntro): куда смотреть, веко, змеиный зрачок. Управляемый глаз не засыпает */
+export type EyeDriver = {
+  /** смотреть в точку экрана (null — снова сам по сторонам) */
+  look: (x: number | null, y?: number) => void
+  lid: (v: number) => void
+  poke: () => void
+}
+type Control = { at: { x: number; y: number } | null }
 
 const instances = new Set<Instance>()
 const pointer = { x: 0, y: 0, has: false, last: typeof performance !== 'undefined' ? performance.now() : 0 }
@@ -68,9 +77,9 @@ function stepOne(inst: Instance, dt: number, now: number) {
   const touch = isTouch()
   const fresh = now - pointer.last
   let gaze: Gaze = null
-  if (pointer.has && (!touch || fresh < TOUCH_LOOK_MS))
-    gaze = { dx: pointer.x - r.left - r.width / 2, dy: -(pointer.y - r.top - r.height / 2) }
-  inst.eye.step(dt, gaze, touch || fresh < SLEEP_MS)
+  const at = inst.ctl ? inst.ctl.at : pointer.has && (!touch || fresh < TOUCH_LOOK_MS) ? pointer : null
+  if (at) gaze = { dx: at.x - r.left - r.width / 2, dy: -(at.y - r.top - r.height / 2) }
+  inst.eye.step(dt, gaze, !!inst.ctl || touch || fresh < SLEEP_MS)
   inst.paint()
 }
 
@@ -87,7 +96,8 @@ function loop(now: number) {
   for (const inst of instances) if (inst.visible) stepOne(inst, dt, now)
   // спит (мышь стоит, веко закрыто) или телефон без касаний — следующий кадр по таймеру, а не 60 раз в секунду:
   // пустые кадры requestAnimationFrame сами по себе съедали процессор телефона (аудит 22.12.2026)
-  const wait = !touch && idle > SLEEP_MS + DOZE_AFTER_MS ? DOZE_FRAME_MS : touch && idle > TOUCH_LOOK_MS ? TOUCH_IDLE_FRAME_MS : 0
+  const driven = [...instances].some((i) => i.visible && i.ctl)
+  const wait = driven ? 0 : !touch && idle > SLEEP_MS + DOZE_AFTER_MS ? DOZE_FRAME_MS : touch && idle > TOUCH_LOOK_MS ? TOUCH_IDLE_FRAME_MS : 0
   if (wait) timer = window.setTimeout(() => {
     timer = 0
     start()
@@ -104,7 +114,7 @@ function start() {
 }
 
 /** Размер — классами, пропорция 3 : 2 (h-10 w-15 = 60 × 40) */
-export function EyeMark({ className = 'h-10 w-15' }: { className?: string }) {
+export function EyeMark({ className = 'h-10 w-15', driver }: { className?: string; driver?: RefObject<EyeDriver | null> }) {
   const ref = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -137,7 +147,21 @@ export function EyeMark({ className = 'h-10 w-15' }: { className?: string }) {
       line = over === 2 ? 4 : 3
       paint() // сразу кадр, не дожидаясь цикла (и на случай, если вкладка в фоне)
     }
-    const inst: Instance = { eye, canvas, visible: false, paint }
+    const inst: Instance = { eye, canvas, visible: false, paint, ctl: driver ? { at: null } : null }
+    if (driver && inst.ctl) {
+      const ctl = inst.ctl
+      driver.current = {
+        look: (x, y = 0) => {
+          ctl.at = x === null ? null : { x, y }
+          start()
+        },
+        lid: (v) => {
+          eye.lid = v
+          start()
+        },
+        poke: () => eye.poke(),
+      }
+    }
     resize()
 
     const ro = new ResizeObserver(resize)
@@ -161,12 +185,13 @@ export function EyeMark({ className = 'h-10 w-15' }: { className?: string }) {
     start()
     return () => {
       instances.delete(inst)
+      if (driver) driver.current = null
       ro.disconnect()
       io.disconnect()
       mo.disconnect()
       canvas.removeEventListener('pointerdown', poke)
     }
-  }, [])
+  }, [driver])
 
   return <canvas ref={ref} aria-hidden className={`${className} block shrink-0`} />
 }
