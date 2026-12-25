@@ -114,6 +114,9 @@ export function mergeFresh(form: FormState, base: FormState, fresh: FormState): 
   return out
 }
 
+/** Человек что-то поправил (форма отличается от той, что пришла из базы) */
+export const isEdited = (form: FormState, base: FormState) => (Object.keys(form) as (keyof FormState)[]).some((k) => !sameValue(form[k], base[k]))
+
 /** Только изменённые поля: их и отправляем в базу — остальное не перезаписываем тем, что форма запомнила при открытии */
 export function changedFields(next: TradeInput, base: TradeInput): Partial<TradeInput> {
   return Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== base[k as keyof TradeInput]))

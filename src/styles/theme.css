@@ -918,6 +918,20 @@
     linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth) + 1px) no-repeat,
     conic-gradient(from -45deg at bottom, #000 90deg, #0000 0) bottom center / calc(var(--tooth) * 2) var(--tooth) repeat-x;
 }
+/* штамп ошибки на чеке сделки (TradePaper): отметил ошибку — «ставится» на бумагу */
+.receipt-stamp {
+  transform: rotate(-3deg);
+  animation: receipt-stamp 0.22s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+.receipt-stamp:nth-child(even) {
+  transform: rotate(2deg);
+}
+@keyframes receipt-stamp {
+  from {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
 [data-receipts='wait'] .receipt-feed {
   transform: translateY(-104%);
 }
