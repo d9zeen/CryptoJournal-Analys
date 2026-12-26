@@ -2,14 +2,13 @@
  * «График сделки» на странице сделки (17.11.2026, план — п. 6 «Повтор сделки на графике» + «MAE / MFE»; функция Pro Plus).
  * Вид — как кривая капитала «Статистики» (владелец 17.11.2026: «вот пример нормальный»; первая версия со свечами и пунктирами — отклонена):
  * одна фиолетовая линия цены с заливкой, пунктир только по цене входа, бледная полоса времени сделки, точки входа и выхода (у выхода — PnL).
- * Цены — свечи с публичных API бирж (lib/candles.ts), без ключа. Над графиком — одна строка «Вход · Выход · Стоп · Тейк» и «Повтор» (линия рисуется заново).
- * Справа (на xl) / снизу — MFE, MAE и эффективность выхода (lib/calc/excursion.ts).
+ * Цены — свечи с публичных API бирж (lib/candles.ts), без ключа. «Повтор» — линия рисуется заново.
+ * Без карточки, рядом с чеком (вход, выход, стоп и тейк написаны на нём); снизу строкой — MFE, MAE и эффективность выхода (lib/calc/excursion.ts).
  */
 import { useId, useMemo, useState } from 'react'
 import { Area, AreaChart, CartesianGrid, ReferenceArea, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useQuery } from '@tanstack/react-query'
 import { fmt, useT } from '@/i18n'
-import { Card } from '@/components/ui/Card'
 import { Skeleton } from '@/components/Skeleton'
 import { UpgradeLine } from '@/components/UpgradeLine'
 import { useUsage } from '@/features/settings/api'
@@ -25,22 +24,21 @@ import type { Trade } from '@/types/db'
 import { radioKeys } from '@/lib/radioKeys'
 
 export type ChartTrade = Pick<Trade, 'id' | 'exchange' | 'symbol' | 'market_type' | 'side' | 'entry_at' | 'exit_at' | 'entry_price' | 'exit_price' | 'stop_loss' | 'take_profit' | 'size_usd' | 'pnl'>
-/** высота графика на странице сделки: на широком экране — вровень с чеком */
-const PAGE_HEIGHT = 'h-[260px] sm:h-[320px] 2xl:h-[370px]'
+/** высота графика: на широком экране — вровень с чеком */
+const HEIGHT = 'h-[260px] sm:h-[320px] 2xl:h-[370px]'
 type Choice = 'auto' | Interval
 const CHOICES: Choice[] = ['auto', ...INTERVALS.filter((i) => i !== '1w')]
 const SOURCE_NAMES: Record<CandleSource, string> = { bybit: 'Bybit', binance: 'Binance', okx: 'OKX', hyperliquid: 'Hyperliquid' }
 
 export function TradeChart({ trade }: { trade: ChartTrade }) {
   const { data: usage } = useUsage()
-  return <TradeChartCard trade={trade} allowed={usage?.plan === 'pro_plus'} load={loadTradeCandles} page />
+  return <TradeChartCard trade={trade} allowed={usage?.plan === 'pro_plus'} load={loadTradeCandles} />
 }
 
 type Loaded = { source: CandleSource; candles: Candle[]; from: number; to: number } | null
 
 /**
- * Сама карточка графика: свечи даёт load (на странице сделки — с бирж, на главной — выдуманный ход цены, landing/diary/data.ts).
- * page — на странице сделки: без карточки, рядом с чеком (вход, выход, стоп и тейк написаны на нём — строки над графиком нет), MFE / MAE — строкой под графиком.
+ * Сам график: свечи даёт load (на странице сделки — с бирж, на главной — выдуманный ход цены, landing/diary/data.ts).
  * sourceNote — своя подпись под графиком вместо «Свечи Bybit · 1м» (на главной цена не настоящая — так и пишем).
  */
 export function TradeChartCard({
@@ -48,13 +46,11 @@ export function TradeChartCard({
   allowed,
   load,
   sourceNote,
-  page = false,
 }: {
   trade: ChartTrade
   allowed: boolean
   load: (trade: ChartTrade, iv: Interval) => Promise<Loaded>
   sourceNote?: (iv: string) => string
-  page?: boolean
 }) {
   const t = useT()
   const c = t.tradeForm.chart
@@ -64,7 +60,8 @@ export function TradeChartCard({
   const iv: Interval = choice === 'auto' ? autoInterval(entryMs, exitMs ?? Date.now()) : choice
 
   const q = useQuery({
-    queryKey: ['candles', sourceNote ? 'demo' : 'market', trade.id, trade.exchange, trade.symbol, trade.market_type, trade.entry_at, trade.exit_at, iv],
+    // в примере цену входа и выхода меняют прямо в форме — ход цены строится заново
+    queryKey: ['candles', sourceNote ? `demo|${trade.entry_price}|${trade.exit_price}` : 'market', trade.id, trade.exchange, trade.symbol, trade.market_type, trade.entry_at, trade.exit_at, iv],
     queryFn: () => load(trade, iv),
     enabled: allowed && hasTradeChart(trade),
     staleTime: exitMs === null ? 60_000 : Infinity,
@@ -72,32 +69,20 @@ export function TradeChartCard({
   })
   const ex = useMemo(() => (q.data ? excursion(q.data.candles, INTERVAL_MS[iv], trade) : null), [q.data, iv, trade])
   const [drawKey, setDrawKey] = useState(0)
-  // одна тихая строка вместо легенды: вход, выход, стоп, тейк
-  const lineSummary = [
-    `${c.entry} ${formatPrice(trade.entry_price)}`,
-    trade.exit_price && exitMs !== null ? `${c.exit} ${formatPrice(trade.exit_price)}` : null,
-    trade.stop_loss ? `${c.stopLoss} ${formatPrice(trade.stop_loss)}` : null,
-    trade.take_profit ? `${c.takeProfit} ${formatPrice(trade.take_profit)}` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-
-  const replay = (
-    <button type="button" onClick={() => setDrawKey((k) => k + 1)} data-replay className="flex shrink-0 items-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs pointer-coarse:py-2 font-medium text-muted transition-colors hover:border-primary hover:text-text">
-      <span aria-hidden>↻</span>
-      {c.replay}
-    </button>
-  )
 
   if (!hasTradeChart(trade)) return null
-  const Box = page ? 'div' : Card
   return (
-    <Box className="flex min-w-0 flex-col gap-4" data-trade-chart>
+    <div className="flex min-w-0 flex-col gap-4" data-trade-chart>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-medium">{c.title}</h2>
         {allowed && (
           <div className="flex min-w-0 items-center gap-2">
-            {page && q.data && replay}
+            {q.data && (
+              <button type="button" onClick={() => setDrawKey((k) => k + 1)} data-replay className="flex shrink-0 items-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs pointer-coarse:py-2 font-medium text-muted transition-colors hover:border-primary hover:text-text">
+                <span aria-hidden>↻</span>
+                {c.replay}
+              </button>
+            )}
             <div role="radiogroup" aria-label={c.intervalLabel} onKeyDown={radioKeys} className="flex overflow-x-auto rounded-full border border-border bg-surface-2 p-0.5">
               {CHOICES.map((o) => {
                 const active = o === choice
@@ -123,9 +108,9 @@ export function TradeChartCard({
       {!allowed ? (
         <UpgradeLine text={c.upgrade} />
       ) : q.isLoading ? (
-        <div className={page ? 'grid gap-4' : 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_260px]'}>
-          <Skeleton className={page ? PAGE_HEIGHT : 'h-[260px] sm:h-[320px]'} />
-          <Skeleton className={page ? 'h-20' : 'h-40 xl:h-[320px]'} />
+        <div className="grid gap-4">
+          <Skeleton className={HEIGHT} />
+          <Skeleton className="h-20" />
           <span className="sr-only">{c.loading}</span>
         </div>
       ) : !q.data ? (
@@ -133,38 +118,32 @@ export function TradeChartCard({
           {trade.exchange === 'hyperliquid' ? c.noneHl : c.none}
         </p>
       ) : (
-        <div className={page ? 'grid gap-5' : 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_260px] xl:items-start'}>
+        <div className="grid gap-5">
           <div className="flex min-w-0 flex-col gap-2">
-            {!page && (
-              <div className="flex items-center justify-between gap-3">
-                <span className="num text-xs text-muted">{lineSummary}</span>
-                {replay}
-              </div>
-            )}
-            <PriceChart key={`${iv}-${q.data.from}`} candles={q.data.candles} from={q.data.from} to={q.data.to} iv={iv} trade={trade} drawKey={drawKey} page={page} />
+            <PriceChart key={`${iv}-${q.data.from}`} candles={q.data.candles} from={q.data.from} to={q.data.to} iv={iv} trade={trade} drawKey={drawKey} />
             <p className="text-xs text-muted" data-chart-source={sourceNote ? 'demo' : q.data.source}>
               {sourceNote ? sourceNote(c.intervals[iv]) : fmt(c.source, { exchange: SOURCE_NAMES[q.data.source], interval: c.intervals[iv] })}
             </p>
           </div>
-          {ex && <ExcursionPanel ex={ex} open={exitMs === null} row={page} />}
+          {ex && <ExcursionPanel ex={ex} open={exitMs === null} />}
         </div>
       )}
-    </Box>
+    </div>
   )
 }
 
-/** row — на странице сделки: три показателя строкой под графиком, без плашек; пояснения — в подсказках */
-function ExcursionPanel({ ex, open, row }: { ex: Excursion; open: boolean; row: boolean }) {
+/** Три показателя строкой под графиком, без плашек; пояснения — в подсказках */
+function ExcursionPanel({ ex, open }: { ex: Excursion; open: boolean }) {
   const c = useT().tradeForm.chart
   const money = (usd: number | null, sign: 1 | -1) => (usd === null ? null : `${sign > 0 ? '+' : '−'}${formatUsd(usd)}`)
   const r = (v: number | null, sign: 1 | -1) => (v === null ? null : `${sign > 0 ? '+' : '−'}${formatR(v).replace(/^[+−-]/, '')}`)
   return (
-    <div className={row ? 'grid gap-x-6 gap-y-4 border-t border-border pt-5 sm:grid-cols-3' : 'grid gap-3 sm:grid-cols-3 xl:grid-cols-1'} data-excursion>
-      {open && <p className={`text-xs text-muted sm:col-span-3 ${row ? '' : 'xl:col-span-1'}`}>{c.openNow}</p>}
-      <Metric label={c.mfe} hint={c.mfeHint} tone="up" data="mfe" row={row} main={money(ex.mfeUsd, 1) ?? `+${formatPercent(ex.mfePct, 2)}`} sub={[`+${formatPercent(ex.mfePct, 2)}`, r(ex.mfeR, 1)]} />
-      <Metric label={c.mae} hint={c.maeHint} tone="down" data="mae" row={row} main={money(ex.maeUsd, -1) ?? formatPercent(-ex.maePct, 2)} sub={[formatPercent(-ex.maePct, 2), ex.maeR === null ? null : `${r(ex.maeR, -1)} · ${formatPercent(ex.maeR, 0)} ${c.ofStop}`]} />
+    <div className="grid gap-x-6 gap-y-4 border-t border-border pt-5 sm:grid-cols-3" data-excursion>
+      {open && <p className="text-xs text-muted sm:col-span-3">{c.openNow}</p>}
+      <Metric label={c.mfe} hint={c.mfeHint} tone="up" data="mfe" main={money(ex.mfeUsd, 1) ?? `+${formatPercent(ex.mfePct, 2)}`} sub={[`+${formatPercent(ex.mfePct, 2)}`, r(ex.mfeR, 1)]} />
+      <Metric label={c.mae} hint={c.maeHint} tone="down" data="mae" main={money(ex.maeUsd, -1) ?? formatPercent(-ex.maePct, 2)} sub={[formatPercent(-ex.maePct, 2), ex.maeR === null ? null : `${r(ex.maeR, -1)} · ${formatPercent(ex.maeR, 0)} ${c.ofStop}`]} />
       {!open && (
-        <div className={row ? '' : METRIC_BOX} data-efficiency title={c.efficiencyHint}>
+        <div data-efficiency title={c.efficiencyHint}>
           <div className="text-xs text-muted">{c.efficiency}</div>
           {ex.efficiency === null ? (
             <div className="mt-1 text-sm">{c.efficiencyNone}</div>
@@ -172,23 +151,20 @@ function ExcursionPanel({ ex, open, row }: { ex: Excursion; open: boolean; row: 
             <>
               <div className={`num mt-1 text-lg font-semibold ${ex.efficiency < 0 ? 'text-loss' : 'text-text'}`}>{formatPercent(ex.efficiency, 0)}</div>
               {/* шкала: сколько лучшего движения забрано */}
-              <div className={`mt-2 h-1.5 overflow-hidden rounded-full bg-border ${row ? 'max-w-56' : ''}`}>
+              <div className="mt-2 h-1.5 max-w-56 overflow-hidden rounded-full bg-border">
                 <div className="h-full origin-left rounded-full bg-primary" style={{ transform: `scaleX(${Math.max(0, ex.efficiency)})` }} />
               </div>
             </>
           )}
-          {!row && <p className="mt-2 text-xs text-muted">{c.efficiencyHint}</p>}
         </div>
       )}
     </div>
   )
 }
 
-const METRIC_BOX = 'rounded-lg border border-border bg-surface-2/60 p-3'
-
-function Metric({ label, hint, main, sub, tone, data, row }: { row: boolean; label: string; hint: string; main: string; sub: (string | null)[]; tone: 'up' | 'down'; data: string }) {
+function Metric({ label, hint, main, sub, tone, data }: { label: string; hint: string; main: string; sub: (string | null)[]; tone: 'up' | 'down'; data: string }) {
   return (
-    <div className={row ? '' : METRIC_BOX} data-metric={data} title={hint}>
+    <div data-metric={data} title={hint}>
       <div className="flex items-center gap-1.5 text-xs text-muted">
         <span aria-hidden className={`size-2 rounded-full ${tone === 'up' ? 'bg-up' : 'bg-down'}`} />
         {label}
@@ -204,7 +180,7 @@ function Metric({ label, hint, main, sub, tone, data, row }: { row: boolean; lab
  * один пунктир — цена входа (как «0 $» у кривой капитала: выше — плюс для long), бледная полоса — время сделки,
  * точки входа и выхода с подписями. Без свечей, ценников и лишних пунктиров. «Повтор» — линия заново открывается слева направо (.eq-draw / .eq-curtain).
  */
-function PriceChart({ candles, from, to, iv, trade, drawKey, page }: { page: boolean; candles: Candle[]; from: number; to: number; iv: Interval; trade: ChartTrade; drawKey: number }) {
+function PriceChart({ candles, from, to, iv, trade, drawKey }: { candles: Candle[]; from: number; to: number; iv: Interval; trade: ChartTrade; drawKey: number }) {
   const c = useT().tradeForm.chart
   const id = useId().replace(/:/g, '')
   const wide = useMediaQuery('(min-width: 640px)')
@@ -221,11 +197,11 @@ function PriceChart({ candles, from, to, iv, trade, drawKey, page }: { page: boo
     return new Intl.DateTimeFormat(intlLocale(), { ...opts, timeZone: displayTimeZone() })
   }, [from, to, ms])
   const color = 'var(--color-chart)'
-  const right = !wide ? 16 : page ? 48 : 104
+  const right = wide ? 48 : 16
   const pnl = trade.pnl
   const exitLabel = pnl !== null && pnl !== undefined ? formatPnl(pnl) : exitPrice !== null ? formatPrice(exitPrice) : ''
   return (
-    <div key={drawKey} className={`eq-draw relative ${page ? PAGE_HEIGHT : 'h-[260px] sm:h-[320px]'}`} data-price-chart>
+    <div key={drawKey} className={`eq-draw relative ${HEIGHT}`} data-price-chart>
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 22, right, bottom: 0, left: 0 }}>
           <defs>
@@ -285,7 +261,7 @@ function PriceChart({ candles, from, to, iv, trade, drawKey, page }: { page: boo
       </ResponsiveContainer>
       {/* шторка: слева ось Y (64px), снизу ось X */}
       <div aria-hidden className="pointer-events-none absolute top-0 bottom-[30px] left-[64px] overflow-hidden" style={{ right }}>
-        <div className={`eq-curtain size-full ${page ? 'bg-bg' : 'bg-surface'}`} />
+        <div className="eq-curtain size-full bg-bg" />
       </div>
     </div>
   )

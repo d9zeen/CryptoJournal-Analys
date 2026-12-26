@@ -2,18 +2,19 @@
  * «Как выглядит дневник изнутри» на главной (вариант А владельца, 19.11.2026; образцы — 21st.dev shadcnblocks feature108, Refero · Linear):
  * капсула вкладок по центру (как вкладки «Разбора») → строка о выбранном экране → одно большое окно, как превью дашборда на первом экране.
  * С 01.12.2026 в окне не снимки, а живой пример (владелец: «сделай так, чтобы я мог взаимодействовать, а то просто фотки»):
- * настоящие экраны дневника на 60 демо-сделках (landing/diary) — фильтры и сортировка списка, форма с пересчётом PnL и R,
- * «Разбор» с вкладками, график сделки с таймфреймами. Экраны связаны: строка списка → сделка, строка «Разбора» → список с фильтром,
- * «Сохранить» меняет сделку в примере. Всё в памяти страницы — без базы и сети; перезагрузка возвращает как было.
+ * настоящие экраны дневника на 60 демо-сделках (landing/diary) — сделка чеком с графиком рядом и полями по «Изменить», фильтры и сортировка списка,
+ * «Разбор» с лентой и вкладками. Экраны связаны: строка списка и карточка «Разбора» → сделка, «Сохранить» меняет сделку в примере.
+ * Чек, график, лента, таблица и заголовок «Разбора» — те же компоненты, что в дневнике (26.12.2026, владелец: «поменяй на то, как теперь выглядит на самом сайте»):
+ * меняется страница — меняется и пример. Отдельной вкладки «График сделки» нет: график теперь на странице сделки.
+ * Всё в памяти страницы — без базы и сети; перезагрузка возвращает как было.
  * Вкладки переключаются только по нажатию (сами не листаются); стрелки ← → — по правилам ARIA (lib/radioKeys).
  */
-import { Suspense, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { lazyPart } from '@/components/lazyPart'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useT } from '@/i18n'
 import { radioKeys } from '@/lib/radioKeys'
 import { useMediaQuery } from '@/lib/useMediaQuery'
-import { Skeleton } from '@/components/Skeleton'
+import { prefersReducedMotion } from '@/lib/motion'
 import { EMPTY_FILTERS, type TradeFilters } from '@/features/trades/filters'
 import type { TradeWithTags } from '@/types/db'
 import { CoinIconsOverride } from '@/features/portfolio/CoinChip'
@@ -21,13 +22,10 @@ import { DIARY_COIN_ICONS } from './coins'
 import { diaryTrades } from './diary/data'
 import { useDiaryNames } from './diary/names'
 import { DiaryList } from './diary/DiaryList'
-import { DiaryForm } from './diary/DiaryForm'
+import { DiaryTrade, loadDiaryChart } from './diary/DiaryTrade'
 import { DiaryAnalysis } from './diary/DiaryAnalysis'
 
-const loadChart = () => import('./diary/DiaryChart')
-const DiaryChart = lazyPart(loadChart)
-
-const SCREENS = ['trade', 'list', 'analysis', 'chart'] as const
+const SCREENS = ['trade', 'list', 'analysis'] as const
 
 /**
  * Масштаб экранов в окне (владелец 02.12.2026: «плашка занимает слишком много места — сделай меньше или адаптируй под разрешения»):
@@ -38,6 +36,7 @@ const SCALE_LG = 0.85
 /**
  * Уменьшает содержимое через transform (ширина 1/scale, высота — по ResizeObserver), а не zoom:
  * Recharts 3 сам пересчитывает координаты мыши при transform (getRelativeCoordinate), подсказки графика стоят под курсором.
+ * Не ниже окна: иначе на пустом периоде «Разбора» календарь обрезался бы по короткому содержимому.
  */
 function Scaled({ scale, children }: { scale: number; children: ReactNode }) {
   const inner = useRef<HTMLDivElement>(null)
@@ -52,13 +51,14 @@ function Scaled({ scale, children }: { scale: number; children: ReactNode }) {
   }, [scale])
   if (scale === 1) return <>{children}</>
   return (
-    <div style={{ height }} className="overflow-hidden" data-diary-scale={scale}>
+    <div style={{ height }} className="min-h-full overflow-hidden" data-diary-scale={scale}>
       <div ref={inner} style={{ width: `${100 / scale}%`, transform: `scale(${scale})`, transformOrigin: '0 0' }}>
         {children}
       </div>
     </div>
   )
 }
+
 type Screen = (typeof SCREENS)[number]
 
 /** С какой сделки начинается пример: убыточная, со стопом и отмеченной ошибкой — видно, что дневник считает и что ты отметил */
@@ -76,13 +76,27 @@ export function DiaryTabs() {
   // форма пересоздаётся только когда открыли другую сделку (не после «Сохранить» — иначе пропала бы строка «Сохранено»)
   const [formKey, setFormKey] = useState(0)
   const [filters, setFilters] = useState<TradeFilters>(EMPTY_FILTERS)
-  const [fromAnalysis, setFromAnalysis] = useState<string | null>(null)
   const id = useId()
   const body = useRef<HTMLDivElement>(null)
   const scale = useMediaQuery('(min-width: 1024px)') ? SCALE_LG : 1
+  // чек печатается и линия графика рисуется, когда окно на экране (блок собирается заранее, за 800px)
+  const [shown, setShown] = useState(() => prefersReducedMotion() || typeof IntersectionObserver === 'undefined')
+  const [bar, setBar] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    loadDiaryChart().catch(() => {}) // не вышло — попробует ещё раз сам график (lazyPart)
+    const el = body.current
+    if (shown || !el) return
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting) setShown(true)
+      },
+      { threshold: 0.25 },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [shown])
 
   const current = useMemo(() => trades.find((x) => x.id === currentId) ?? null, [trades, currentId])
-  const chartIndex = Math.max(0, trades.findIndex((x) => x.id === (current ?? trades[0]).id))
 
   const go = (s: Screen) => {
     setCur(s)
@@ -100,8 +114,6 @@ export function DiaryTabs() {
         role="tablist"
         aria-label={d.tabsLabel}
         onKeyDown={radioKeys}
-        onPointerEnter={loadChart}
-        onFocus={loadChart}
         className="flex max-w-full items-center gap-0.5 overflow-x-auto overflow-y-hidden rounded-full border border-border bg-surface p-1 shadow-sm"
       >
         {SCREENS.map((s) => (
@@ -142,57 +154,30 @@ export function DiaryTabs() {
         {/* высота — по экрану: заголовок блока, вкладки и окно помещаются на один экран (от 420 до 640px; на телефоне 560px) */}
         <div ref={body} data-diary-body className="h-[560px] overflow-y-auto rounded-lg border border-border bg-bg p-3 sm:h-[clamp(420px,calc(100svh-24rem),640px)] sm:p-4">
           <Scaled scale={scale}>
-          <CoinIconsOverride.Provider value={DIARY_COIN_ICONS}>
-          {cur === 'list' && (
-            <DiaryList
-              trades={trades}
-              names={names}
-              filters={filters}
-              onFilters={(f) => {
-                setFilters(f)
-                setFromAnalysis(null)
-              }}
-              fromAnalysis={fromAnalysis}
-              onOpen={open}
-              onNew={() => open(null)}
-            />
-          )}
-          {cur === 'trade' && (
-            <DiaryForm
-              key={formKey}
-              trade={current}
-              names={names}
-              onBack={() => go('list')}
-              onSave={(saved) => {
-                setTrades((all) => (all.some((x) => x.id === saved.id) ? all.map((x) => (x.id === saved.id ? saved : x)) : [saved, ...all]))
-                setCurrentId(saved.id)
-              }}
-            />
-          )}
-          {cur === 'analysis' && (
-            <DiaryAnalysis
-              trades={trades}
-              names={names}
-              onPick={(f, label) => {
-                setFilters(f)
-                setFromAnalysis(label)
-                go('list')
-              }}
-            />
-          )}
-          {cur === 'chart' && (
-            <Suspense fallback={<Skeleton className="h-[420px]" />}>
-              <DiaryChart
-                trade={trades[chartIndex]}
-                index={chartIndex}
-                total={trades.length}
-                onStep={(dir) => setCurrentId(trades[(chartIndex + dir + trades.length) % trades.length].id)}
-                onOpen={() => open(trades[chartIndex].id)}
-              />
-            </Suspense>
-          )}
-          </CoinIconsOverride.Provider>
+            <CoinIconsOverride.Provider value={DIARY_COIN_ICONS}>
+              {cur === 'list' && <DiaryList trades={trades} names={names} filters={filters} onFilters={setFilters} onOpen={open} onNew={() => open(null)} />}
+              {cur === 'trade' && (
+                <DiaryTrade
+                  key={formKey}
+                  trade={current}
+                  names={names}
+                  shown={shown}
+                  bar={bar}
+                  onBack={() => go('list')}
+                  onSave={(saved) => {
+                    setTrades((all) => (all.some((x) => x.id === saved.id) ? all.map((x) => (x.id === saved.id ? saved : x)) : [saved, ...all]))
+                    setCurrentId(saved.id)
+                    body.current?.scrollTo({ top: 0 })
+                  }}
+                />
+              )}
+              {cur === 'analysis' && <DiaryAnalysis trades={trades} names={names} onOpen={open} />}
+            </CoinIconsOverride.Provider>
           </Scaled>
+          {/* сюда DiaryTrade ставит полосу «Отмена / Сохранить» (портал): внутри Scaled sticky не работает — там overflow и transform */}
+          <div className="sticky bottom-0 overflow-hidden">
+            <div ref={setBar} className="origin-bottom-left" style={scale === 1 ? undefined : { width: `calc(${100 / scale}% - 2px)`, transform: `scale(${scale})` }} />
+          </div>
         </div>
       </div>
     </div>

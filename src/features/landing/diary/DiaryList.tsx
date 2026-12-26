@@ -1,7 +1,8 @@
 /**
- * «Список сделок» в живом примере на главной: та же раскладка, что у features/trades/TradesPage (период, быстрые фильтры,
+ * «Список сделок» в живом примере на главной: та же раскладка, что у features/trades/TradesPage (рынки, период, быстрые фильтры,
  * «Фильтры», итог, сортировка по заголовкам; на телефоне — карточки), но сделки — из памяти, а не из базы.
- * Строка / карточка открывает сделку в форме примера (onOpen). Фильтры живут в DiaryTabs: «Разбор» умеет открыть список уже отфильтрованным.
+ * Строка / карточка открывает сделку примера (onOpen). Фильтры живут в DiaryTabs: открыл сделку и вернулся — список тот же.
+ * Без галочек, наборов фильтров и загрузки файла: им нужен свой аккаунт.
  */
 import { SearchField } from '@/components/SearchField'
 import { useMemo, useState } from 'react'
@@ -12,7 +13,8 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { SelectField } from '@/components/ui/Field'
 import { CoinChip } from '@/features/portfolio/CoinChip'
-import { applyFilters, durationMs, EMPTY_FILTERS, hasActiveFilters, hiddenFiltersCount, sortTrades, type Sort, type SortKey, type TradeFilters } from '@/features/trades/filters'
+import { applyFilters, durationMs, EMPTY_FILTERS, hasActiveFilters, hiddenFiltersCount, marketTabOf, sortTrades, type Sort, type SortKey, type TradeFilters } from '@/features/trades/filters'
+import { MarketTabs } from '@/features/trades/MarketTabs'
 import { rangeFor, type CustomRange, type PeriodPreset } from '@/lib/period'
 import { formatDateTime, formatDuration, formatPnl, formatPrice, formatR, formatUsd, pnlClass } from '@/lib/format'
 import { inRange, tradeDate } from '@/lib/tradeDate'
@@ -25,16 +27,13 @@ type Props = {
   names: DiaryNames
   filters: TradeFilters
   onFilters: (f: TradeFilters) => void
-  /** подпись фильтра, пришедшего из «Разбора» (сетап, пара, ошибка…) */
-  fromAnalysis: string | null
   onOpen: (id: string) => void
   onNew: () => void
 }
 
-export function DiaryList({ trades, names, filters, onFilters, fromAnalysis, onOpen, onNew }: Props) {
+export function DiaryList({ trades, names, filters, onFilters, onOpen, onNew }: Props) {
   const t = useT()
   const f = t.trades.filters
-  const demo = t.landing.inside.demo
   const [preset, setPreset] = useState<PeriodPreset>('all')
   const [custom, setCustom] = useState<CustomRange>({ from: '', to: '' })
   const [sort, setSort] = useState<Sort>({ key: 'date', dir: 'desc' })
@@ -48,6 +47,11 @@ export function DiaryList({ trades, names, filters, onFilters, fromAnalysis, onO
   const range = useMemo(() => rangeFor(preset, custom, new Date(), 'UTC'), [preset, custom])
   const inPeriod = useMemo(() => trades.filter((tr) => inRange(tr, range)), [trades, range])
   const filtered = useMemo(() => applyFilters(inPeriod, filters), [inPeriod, filters])
+  const marketCounts = useMemo(() => {
+    const c = { futures: 0, option: 0, spot: 0, prediction: 0 }
+    for (const tr of inPeriod) c[marketTabOf(tr.market_type)]++
+    return c
+  }, [inPeriod])
   const sorted = useMemo(() => sortTrades(filtered, sort), [filtered, sort])
   const total = filtered.reduce((s, tr) => s + Number(tr.pnl ?? 0), 0)
 
@@ -76,6 +80,8 @@ export function DiaryList({ trades, names, filters, onFilters, fromAnalysis, onO
         <h3 className="text-xl font-semibold">{t.trades.title}</h3>
         <Button onClick={onNew}>+ {t.trades.add}</Button>
       </div>
+
+      <MarketTabs value={filters.market} counts={marketCounts} total={inPeriod.length} onChange={(v) => set('market', v)} />
 
       <PeriodFilter preset={preset} custom={custom} onPreset={setPreset} onCustom={setCustom} />
 
@@ -107,7 +113,7 @@ export function DiaryList({ trades, names, filters, onFilters, fromAnalysis, onO
           {hiddenFiltersCount(filters) > 0 && <span className="num rounded-full bg-primary px-1.5 text-xs leading-5 text-on-primary">{hiddenFiltersCount(filters)}</span>}
         </Button>
         {hasActiveFilters(filters) && (
-          <Button variant="ghost" className="!h-9 !py-0" onClick={() => onFilters(EMPTY_FILTERS)}>
+          <Button variant="ghost" className="!h-9 !py-0" onClick={() => onFilters({ ...EMPTY_FILTERS, market: filters.market })}>
             {f.reset}
           </Button>
         )}
@@ -132,15 +138,6 @@ export function DiaryList({ trades, names, filters, onFilters, fromAnalysis, onO
             ))}
           </SelectField>
         </Card>
-      )}
-
-      {fromAnalysis && (
-        <p data-diary-filtered className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span className="rounded-full bg-primary/10 px-3 py-1 text-primary-ink">{fmt(demo.filtered, { name: fromAnalysis })}</span>
-          <button type="button" onClick={() => onFilters(EMPTY_FILTERS)} className="text-muted underline-offset-4 hover:text-text hover:underline">
-            {demo.showAll}
-          </button>
-        </p>
       )}
 
       {filtered.length === 0 ? (
