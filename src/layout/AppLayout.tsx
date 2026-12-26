@@ -15,7 +15,7 @@ import { UndoStrip } from '@/components/UndoStrip'
 import { LossLimitBanner } from '@/features/settings/LossLimitBanner'
 import { useThemeEditorOpen } from '@/features/settings/themeEditorStore'
 import { useProfile, useUsage } from '@/features/settings/api'
-import { applyPalette, canUsePalette, isPalette } from '@/lib/palette'
+import { applyPalette, chosenPalette } from '@/lib/palette'
 import { Suspense, useEffect } from 'react'
 import { Nothing, lazyPart } from '@/components/lazyPart'
 
@@ -119,7 +119,7 @@ export function AppLayout() {
       <UndoStrip />
       {themeEditor && (
         <Suspense fallback={null}>
-          <ThemeEditor />
+          <ThemeEditor kind={themeEditor.kind} back={themeEditor.back} />
         </Suspense>
       )}
 
@@ -280,6 +280,7 @@ function usePaletteSync() {
   const { data: usage } = useUsage()
   useEffect(() => {
     if (!profile || !usage) return
-    applyPalette(isPalette(profile.palette) && canUsePalette(profile.palette, usage.plan) ? profile.palette : 'classic')
+    const { palette, own } = chosenPalette(profile, usage.plan)
+    applyPalette(palette, own)
   }, [profile, usage])
 }

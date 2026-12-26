@@ -17,6 +17,8 @@ export type Profile = {
   locale: 'ru' | 'en'
   /** палитра прибыли / убытка (0015), см. src/lib/palette.ts */
   palette: string
+  /** своя пара «плюс / минус» (0051), вид — pairToText в src/lib/customTheme.ts; остаётся, даже если выбрана готовая палитра */
+  palette_own?: string | null
   /** «Настройки → Торговля» (0028): риск и дневной лимит — в % от депозита или в $ */
   risk_unit: 'pct' | 'usd'
   risk_per_trade: number | null

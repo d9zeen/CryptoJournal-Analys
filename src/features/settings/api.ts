@@ -20,7 +20,7 @@ export function useProfile() {
 export type ProfilePatch = Partial<
   Pick<
     Profile,
-    | 'display_name' | 'timezone' | 'starting_balance' | 'palette'
+    | 'display_name' | 'timezone' | 'starting_balance' | 'palette' | 'palette_own'
     | 'risk_unit' | 'risk_per_trade' | 'daily_loss_limit' | 'fee_maker' | 'fee_taker' | 'fee_entry' | 'fee_exit' | 'default_exchange' | 'default_leverage'
     | 'breakeven_usd' | 'max_loss_per_trade' | 'max_leverage' | 'default_stop_pct' | 'default_take_pct'
   >

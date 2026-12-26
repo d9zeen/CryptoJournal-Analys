@@ -8,6 +8,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import { customTokens, readCustom, themeFromTokens, writeCustom, type CustomTheme } from './customTheme'
+import { paintPalette } from './palette'
 
 export type Theme = 'dark' | 'light'
 
@@ -72,6 +73,7 @@ export function applyTheme(theme: Theme, draft?: CustomTheme) {
   else delete root.dataset.theme
   if (variant === DEFAULT_VARIANT[theme]) delete root.dataset.variant
   else root.dataset.variant = variant
+  paintPalette() // своя пара «плюс / минус» у светлой и тёмной — разной светлоты
   // цвет панели браузера на телефоне — как фон страницы (--color-bg из theme.css)
   const bg = getComputedStyle(root).getPropertyValue('--color-bg').trim()
   if (bg) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg)

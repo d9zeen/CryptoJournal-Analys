@@ -161,6 +161,10 @@ select pg_temp.expect_error($$update profiles set palette = 'cyan_wine'$$, 'PALE
 select pg_temp.check(true, 'на Basic платную палитру выбрать нельзя');
 update profiles set palette = 'sky_coral';
 select pg_temp.check((select palette from profiles) = 'sky_coral', 'на Basic бесплатная палитра сохраняется');
+-- «Зелёный и серый» и своя пара (0051) — тоже Pro
+select pg_temp.expect_error($$update profiles set palette = 'green_grey'$$, 'PALETTE_NEEDS_PRO');
+select pg_temp.expect_error($$update profiles set palette = 'own', palette_own = '155-80-50:20-80-50'$$, 'PALETTE_NEEDS_PRO');
+select pg_temp.check((select palette = 'sky_coral' and palette_own is null from profiles), 'на Basic новая пара и своя — под замком (0051)');
 -- Заметки дня (0017) — функция Pro Plus
 select pg_temp.expect_error($$insert into day_notes (day, text) values (current_date, 'план на день')$$, 'PLAN_FEATURE');
 select pg_temp.check(true, 'на Basic заметку дня записать нельзя');
@@ -245,6 +249,15 @@ select pg_temp.expect_error($$insert into day_notes (day, text) values (current_
 select pg_temp.check(true, 'на Pro заметку дня записать нельзя (только Pro Plus)');
 select pg_temp.expect_error($$update profiles set palette = 'rainbow'$$, 'check constraint');
 select pg_temp.check(true, 'неизвестная палитра отклоняется и на Pro');
+update profiles set palette = 'green_grey';
+update profiles set palette = 'tone_grey';
+update profiles set palette = 'quiet';
+select pg_temp.expect_error($$update profiles set palette = 'own'$$, 'profiles_palette_own_set');
+select pg_temp.expect_error($$update profiles set palette_own = 'red;}'$$, 'check constraint');
+update profiles set palette = 'own', palette_own = '155-80-50:20-80-50';
+select pg_temp.check((select palette = 'own' and palette_own = '155-80-50:20-80-50' from profiles), 'на Pro своя пара сохраняется, мусор — нет (0051)');
+update profiles set palette = 'cyan_wine';
+select pg_temp.check((select palette_own is not null from profiles), 'выбрал готовую пару — своя не потерялась (0051)');
 insert into trades (exchange, symbol, side, entry_at, entry_price, size_usd)
 select 'okx', 'SOLUSDT', 'long', now(), 150, 100 from generate_series(1, 19);
 select pg_temp.check((select trades_created from get_my_usage()) = 70, 'на Pro счётчик идёт дальше 50');

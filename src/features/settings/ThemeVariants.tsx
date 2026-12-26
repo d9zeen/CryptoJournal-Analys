@@ -10,7 +10,7 @@ import { fmt, useT } from '@/i18n'
 import { customTokens, readCustom } from '@/lib/customTheme'
 import { radioKeys } from '@/lib/radioKeys'
 import { CUSTOM, setVariant, useTheme, useVariant, VARIANTS, type Variant } from '@/lib/theme'
-import { setThemeEditorOpen } from './themeEditorStore'
+import { setThemeEditor } from './themeEditorStore'
 
 export function ThemeVariants() {
   const t = useT()
@@ -22,7 +22,7 @@ export function ThemeVariants() {
   const own = readCustom(theme)
   const ownOn = current === CUSTOM
   const edit = () => {
-    setThemeEditorOpen(true)
+    setThemeEditor({ kind: 'theme', back: '/settings#look' })
     navigate('/dashboard')
   }
   const frame = (on: boolean) => `rounded-lg p-0.5 outline-offset-2 transition-shadow focus-visible:outline-2 focus-visible:outline-primary ${on ? 'ring-2 ring-primary' : 'ring-1 ring-border hover:ring-muted'}`
