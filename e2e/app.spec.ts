@@ -786,7 +786,7 @@ test('палитра в «Настройки → Оформление» на Bas
   await fakeSupabase(page, db)
   await page.goto('settings#appearance')
   const strip = page.locator('[data-shot="palette"]')
-  await expect(strip.getByRole('link', { name: 'Ещё 6 пар и своя — в Pro' })).toBeVisible()
+  await expect(strip.getByRole('link', { name: 'Ещё 8 пар и своя — в Pro' })).toBeVisible()
   await expect(strip.getByRole('radio', { name: 'Зелёный и серый' })).toBeDisabled()
   await expect(strip.locator('[data-own-new]')).toBeDisabled()
   await expect(page.locator('html')).not.toHaveAttribute('data-palette', /.+/)

@@ -250,6 +250,8 @@ select pg_temp.check(true, 'на Pro заметку дня записать не
 select pg_temp.expect_error($$update profiles set palette = 'rainbow'$$, 'check constraint');
 select pg_temp.check(true, 'неизвестная палитра отклоняется и на Pro');
 update profiles set palette = 'green_grey';
+update profiles set palette = 'tone_grey';
+update profiles set palette = 'quiet';
 select pg_temp.expect_error($$update profiles set palette = 'own'$$, 'profiles_palette_own_set');
 select pg_temp.expect_error($$update profiles set palette_own = 'red;}'$$, 'check constraint');
 update profiles set palette = 'own', palette_own = '155-80-50:20-80-50';

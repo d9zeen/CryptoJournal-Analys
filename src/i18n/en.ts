@@ -856,6 +856,8 @@ export const en: Dict = {
       palettes: {
         classic: 'Classic',
         green_grey: 'Green and gray',
+        tone_grey: 'Theme color and gray',
+        quiet: 'Quiet green and red',
         teal_salmon: 'Teal and salmon',
         sky_coral: 'Sky and coral',
         cyan_wine: 'Cyan and wine',
@@ -1759,7 +1761,7 @@ export const en: Dict = {
     menuSub: 'latest — {date}',
     unseen: 'something new',
     items: {
-      ownPair: { title: 'Profit and loss colors', text: 'The new “Green and gray” pair adjusts to your theme, and you can make your own. The ones that suit your theme come first.' },
+      ownPair: { title: 'Profit and loss colors', text: 'Three new pairs adjust to your theme, and you can make your own. The ones that suit your theme come first.' },
       tradePaper: { title: 'Trades as receipts', text: 'A trade page is now a receipt: entry, exit and what the result is made of. The chart, note and screenshots sit next to it; press Edit to change the fields.' },
       newTrade: { title: 'New trade pop-up', text: 'When a trade arrives from a connected exchange, a small window in the corner shows the coin, side and result. Click it to open the trade.' },
       spotTrades: { title: 'Spot in Trades', text: 'Spot sales on connected exchanges now become trades: the entry price is the average of your buys, fees included.' },

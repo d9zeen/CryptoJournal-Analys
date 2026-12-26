@@ -26,7 +26,7 @@ export function PaletteStrip({ inline = false }: { inline?: boolean }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const mode = useTheme()
-  const fits = useThemePalettes()
+  const { fits, twins } = useThemePalettes()
   const [all, setAll] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const plan = usage?.plan
@@ -61,10 +61,13 @@ export function PaletteStrip({ inline = false }: { inline?: boolean }) {
 
   if (!usage) return null
   // доступные на тарифе — первыми; выбранная (а на Basic и все бесплатные) видна всегда, даже если к этой теме подходит хуже
-  const order = [...PALETTES].sort((x, y) => Number(canUsePalette(y, plan)) - Number(canUsePalette(x, plan)))
+  // две пары с одинаковыми цветами на этой теме — одна плашка: выбранная, а если не выбрана ни одна — первая
+  const hidden = new Set([...twins].map(([twin, first]) => (twin === current ? first : twin)))
+  const shown = PALETTES.filter((p) => !hidden.has(p))
+  const order = [...shown].sort((x, y) => Number(canUsePalette(y, plan)) - Number(canUsePalette(x, plan)))
   const main = order.filter((p) => fits.has(p) || p === current || (!paid && canUsePalette(p, plan)))
   const rest = order.filter((p) => !main.includes(p))
-  const locked = PALETTES.filter((p) => !canUsePalette(p, plan)).length
+  const locked = shown.filter((p) => !canUsePalette(p, plan)).length
   const lockedText = fmt(a.paletteLocked, { n: locked })
   const grid = inline ? 'flex flex-wrap gap-1.5' : 'grid grid-cols-4 gap-2 sm:grid-cols-5'
   const frame = (on: boolean) =>

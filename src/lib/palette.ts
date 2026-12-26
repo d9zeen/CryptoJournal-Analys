@@ -2,7 +2,7 @@
  * Палитра «плюса» и «минуса» — цвета прибыли и убытка по всему сайту (PnL, календарь, W / L).
  * По умолчанию 'classic' (зелёный и красный). Три палитры (FREE_PALETTES) — всем, остальные и своя пара — Pro / Pro Plus (проверка и в базе, миграции 0015, 0051).
  * Сами цвета — в src/styles/theme.css (:root[data-palette='…'], для обеих тем); здесь — список, переключение и что подходит к теме.
- * green_grey (владелец 26.12.2026: «должно сходиться с темами, которые уже есть») — как и classic, у каждой темы своя: в тон её краскам.
+ * green_grey, tone_grey, quiet (владелец 26.12.2026: «должно сходиться с темами, которые уже есть») — как и classic, у каждой темы свои: в тон её краскам.
  * Своя пара ('own') — краски в profiles.palette_own, цвета считает lib/customTheme.ts (pairTokens) и ставит прямо на <html>.
  * Выбор хранится в профиле (profiles.palette) и копией в браузере — чтобы ставить его до первой отрисовки, без мигания.
  */
@@ -11,7 +11,7 @@ import { colorDistance, contrast, pairFromText, pairToText, pairTokens, type Pai
 
 /** Порядок показа (на Basic доступные — первыми, см. PaletteStrip) */
 export const PALETTES = [
-  'classic', 'green_grey',
+  'classic', 'green_grey', 'tone_grey', 'quiet',
   'teal_salmon', 'sky_coral', 'cyan_wine', 'gold_indigo', 'emerald_ruby', 'aqua_tangerine', 'sage_terracotta',
 ] as const
 export type Palette = (typeof PALETTES)[number]
@@ -97,7 +97,7 @@ export type Colors = { up: string; down: string }
 
 /**
  * Подходит ли пара к нынешней теме: плюс и минус читаются на карточке (≥ 4,5) и не сливаются с цветом кнопок
- * (на янтаре золото и мандарин — как кнопка, винный почти не виден). classic и green_grey подходят ко всем оттенкам.
+ * (на янтаре золото и мандарин — как кнопка, винный почти не виден). classic, green_grey, tone_grey и quiet подходят ко всем оттенкам.
  * Классика подходит всегда: у каждого оттенка она своя.
  */
 export function suitsTheme(p: PaletteChoice, c: Colors, theme: { surface: string; primary: string }): boolean {
@@ -107,22 +107,33 @@ export function suitsTheme(p: PaletteChoice, c: Colors, theme: { surface: string
 }
 
 const HEX = /^#[0-9a-f]{6}$/i
-/** Палитры, которые подходят к теме, стоящей на странице сейчас. Цвета берём из theme.css — через невидимый элемент с data-palette */
-export function palettesForTheme(): ReadonlySet<Palette> {
+export type ThemePalettes = {
+  /** подходят к нынешней теме */
+  fits: ReadonlySet<Palette>
+  /** двойник → первая пара с теми же цветами: у чернил «Цвет темы и серый» = «Зелёный и серый» (своего цвета у темы нет) */
+  twins: ReadonlyMap<Palette, Palette>
+}
+/** Палитры и тема, стоящая на странице сейчас. Цвета берём из theme.css — через невидимый элемент с data-palette */
+export function themePalettes(): ThemePalettes {
   const root = document.documentElement
   const css = getComputedStyle(root)
   const read = (s: CSSStyleDeclaration, k: string) => s.getPropertyValue(k).trim()
   const theme = { surface: read(css, '--color-surface'), primary: read(css, '--color-primary') }
-  if (!HEX.test(theme.surface) || !HEX.test(theme.primary)) return new Set(PALETTES)
+  if (!HEX.test(theme.surface) || !HEX.test(theme.primary)) return { fits: new Set(PALETTES), twins: new Map() }
   const probe = document.createElement('i')
   probe.hidden = true
   document.body.append(probe)
-  const out = PALETTES.filter((p) => {
+  const first = new Map<string, Palette>()
+  const twins = new Map<Palette, Palette>()
+  const fits = PALETTES.filter((p) => {
     probe.dataset.palette = p
     const s = getComputedStyle(probe)
     const c = { up: read(s, '--color-profit'), down: read(s, '--color-loss') }
+    const same = first.get(c.up + c.down)
+    if (same) twins.set(p, same)
+    else first.set(c.up + c.down, p)
     return !HEX.test(c.up) || !HEX.test(c.down) || suitsTheme(p, c, theme)
   })
   probe.remove()
-  return new Set(out)
+  return { fits: new Set(fits), twins }
 }

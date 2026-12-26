@@ -1,4 +1,4 @@
-/** Цвета плюса и минуса (26.12.2026): пары «как на проф-сайтах», «подходят к теме» и своя пара */
+/** Цвета плюса и минуса (26.12.2026): пары в тон темам, «подходят к теме» и своя пара */
 import { test, expect, fakeSupabase, makeTrade } from './fixtures'
 import type { Page } from '@playwright/test'
 
@@ -27,10 +27,10 @@ test('сверху — пары, которые подходят к теме; с
   await page.goto('settings#look')
   const s = strip(page)
   // на янтаре золото и мандарин сливаются с кнопками, винный и рубиновый минус почти не видны
-  await expect(s.getByRole('radio')).toHaveCount(4)
+  await expect(s.getByRole('radio')).toHaveCount(6)
   await expect(s.getByRole('radio', { name: 'Циан и вино' })).toHaveCount(0)
   await s.getByRole('button', { name: 'Ещё 5 — к этой теме подходят хуже' }).click()
-  await expect(s.getByRole('radio')).toHaveCount(9)
+  await expect(s.getByRole('radio')).toHaveCount(11)
   // с клавиатуры: пара переезжает наверх, фокус — за ней
   await s.getByRole('radio', { name: 'Циан и вино' }).press('Enter')
   await expect.poll(() => db.palette).toBe('cyan_wine')
@@ -46,6 +46,15 @@ test('сверху — пары, которые подходят к теме; с
   expect(await pair()).toEqual(['#a5d989', '#a09383'])
   await page.locator('[data-variant-choice="ink"]').click()
   await expect.poll(pair).toEqual(['#72e2a1', '#939290'])
+  // у чернил «Цвет темы и серый» — те же цвета: двух одинаковых плашек нет
+  await expect(s.getByRole('radio', { name: 'Цвет темы и серый' })).toHaveCount(0)
+  await page.locator('[data-variant-choice="cobalt"]').click()
+  await s.getByRole('radio', { name: 'Цвет темы и серый' }).click()
+  await expect.poll(() => db.palette).toBe('tone_grey')
+  await expect.poll(pair).toEqual(['#93cffe', '#8897a9'])
+  await page.locator('[data-variant-choice="ink"]').click()
+  await expect(s.getByRole('radio', { name: 'Цвет темы и серый' })).toHaveAttribute('aria-checked', 'true')
+  await expect(s.getByRole('radio', { name: 'Зелёный и серый' })).toHaveCount(0)
   await expect(s.getByRole('radio', { name: 'Золото и индиго' })).toBeVisible()
   await expect(s.getByRole('radio', { name: 'Циан и вино' })).toHaveCount(0)
 })

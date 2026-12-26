@@ -694,6 +694,95 @@
   --color-profit: #4e7f38;
   --color-loss: #594e42;
 }
+/* «Цвет темы и серый» — плюс цвета самой темы (кобальт — голубой, янтарь — светлое золото, фиолетовый — сиреневый), минус — тот же серый.
+   У чернил и своей темы цвета нет, там плюс — зелёный: пара совпадает с «Зелёным и серым», двойник не показываем (lib/palette.ts themePalettes) */
+[data-palette='tone_grey'] {
+  --color-profit: #d2c3ff;
+  --color-loss: #9090a4;
+}
+[data-theme='light'][data-palette='tone_grey'],
+[data-theme='light'] [data-palette='tone_grey'] {
+  --color-profit: #9640a3;
+  --color-loss: #53483b;
+}
+:root:not([data-theme='light'])[data-variant='cobalt'][data-palette='tone_grey'],
+:root:not([data-theme='light'])[data-variant='cobalt'] [data-palette='tone_grey'] {
+  --color-profit: #93cffe;
+  --color-loss: #8897a9;
+}
+:root[data-theme='light'][data-variant='cobalt'][data-palette='tone_grey'],
+:root[data-theme='light'][data-variant='cobalt'] [data-palette='tone_grey'] {
+  --color-profit: #037ea7;
+  --color-loss: #485462;
+}
+:root:not([data-theme='light'])[data-variant='custom'][data-palette='tone_grey'],
+:root:not([data-theme='light'])[data-variant='custom'] [data-palette='tone_grey'],
+:root:not([data-theme='light'])[data-variant='ink'][data-palette='tone_grey'],
+:root:not([data-theme='light'])[data-variant='ink'] [data-palette='tone_grey'] {
+  --color-profit: #72e2a1;
+  --color-loss: #939290;
+}
+:root[data-theme='light'][data-variant='custom'][data-palette='tone_grey'],
+:root[data-theme='light'][data-variant='custom'] [data-palette='tone_grey'],
+:root[data-theme='light'][data-variant='ink'][data-palette='tone_grey'],
+:root[data-theme='light'][data-variant='ink'] [data-palette='tone_grey'] {
+  --color-profit: #08864f;
+  --color-loss: #50504e;
+}
+:root:not([data-theme='light'])[data-variant='honey'][data-palette='tone_grey'],
+:root:not([data-theme='light'])[data-variant='honey'] [data-palette='tone_grey'] {
+  --color-profit: #efe8a1;
+  --color-loss: #a09383;
+}
+:root[data-theme='light'][data-variant='honey'][data-palette='tone_grey'],
+:root[data-theme='light'][data-variant='honey'] [data-palette='tone_grey'] {
+  --color-profit: #886f02;
+  --color-loss: #594e42;
+}
+/* «Тихие зелёный и красный» — та же зелень, а красный приглушён и наклонён к краскам темы */
+[data-palette='quiet'] {
+  --color-profit: #70dbc4;
+  --color-loss: #cb7c9b;
+}
+[data-theme='light'][data-palette='quiet'],
+[data-theme='light'] [data-palette='quiet'] {
+  --color-profit: #327b46;
+  --color-loss: #7d2c21;
+}
+:root:not([data-theme='light'])[data-variant='cobalt'][data-palette='quiet'],
+:root:not([data-theme='light'])[data-variant='cobalt'] [data-palette='quiet'] {
+  --color-profit: #6bdcbc;
+  --color-loss: #d27a8b;
+}
+:root[data-theme='light'][data-variant='cobalt'][data-palette='quiet'],
+:root[data-theme='light'][data-variant='cobalt'] [data-palette='quiet'] {
+  --color-profit: #038369;
+  --color-loss: #892a43;
+}
+:root:not([data-theme='light'])[data-variant='custom'][data-palette='quiet'],
+:root:not([data-theme='light'])[data-variant='custom'] [data-palette='quiet'],
+:root:not([data-theme='light'])[data-variant='ink'][data-palette='quiet'],
+:root:not([data-theme='light'])[data-variant='ink'] [data-palette='quiet'] {
+  --color-profit: #72e2a1;
+  --color-loss: #d5766f;
+}
+:root[data-theme='light'][data-variant='custom'][data-palette='quiet'],
+:root[data-theme='light'][data-variant='custom'] [data-palette='quiet'],
+:root[data-theme='light'][data-variant='ink'][data-palette='quiet'],
+:root[data-theme='light'][data-variant='ink'] [data-palette='quiet'] {
+  --color-profit: #08864f;
+  --color-loss: #872c2a;
+}
+:root:not([data-theme='light'])[data-variant='honey'][data-palette='quiet'],
+:root:not([data-theme='light'])[data-variant='honey'] [data-palette='quiet'] {
+  --color-profit: #a5d989;
+  --color-loss: #cf8166;
+}
+:root[data-theme='light'][data-variant='honey'][data-palette='quiet'],
+:root[data-theme='light'][data-variant='honey'] [data-palette='quiet'] {
+  --color-profit: #4e7f38;
+  --color-loss: #82381c;
+}
 /* 'own' — своя пара: цвета считает lib/customTheme.ts (pairTokens) и ставит прямо на <html> и на плашку в настройках */
 
 /* Цифры: тем же шрифтом, что текст, но одной ширины — столбцы стоят ровно */
