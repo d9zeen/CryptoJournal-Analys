@@ -732,12 +732,12 @@ test('/welcome — главная для гостя открывается и п
   await expect(page).toHaveURL(/\/dashboard$/)
 })
 
-test('первый вход: без сделок — шаги и живой пример; «Подключить биржу» ведёт к подключениям', async ({ page, db }) => {
+test('первый вход: без сделок — пустая статистика и шаги; «Подключить биржу» ведёт к подключениям', async ({ page, db }) => {
   db.trades = []
   await fakeSupabase(page, db)
   await page.goto('dashboard')
   await expect(page.getByText('Начните за 2 минуты')).toBeVisible()
-  await expect(page.getByText('Так будет выглядеть ваша статистика')).toBeVisible()
+  await expect(page.getByText('Здесь появится ваша статистика')).toBeVisible()
   // депозит в профиле уже указан — шаг отмечен; выбирать период пока не из чего
   await expect(page.getByLabel('Готово')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Всё время' })).toHaveCount(0)

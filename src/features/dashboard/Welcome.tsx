@@ -1,312 +1,238 @@
 /**
- * Первый вход: сделок ещё нет. Слева — три шага, как начать; справа — «живой» пример статистики:
- * выдуманные сделки приходят по одной, кривая капитала дорисовывается, показатели пересчитываются.
- * Порядок сделок — welcomeTrades (demo.ts): сразу в плюс, без ухода в минус, итог ~+2 400 $ и ~55 %.
- * Оси растут вместе со сделками: линия всегда на всю ширину графика.
- * Анимация — один requestAnimationFrame (плавно на любом компьютере), вне экрана не считается;
- * при «уменьшить движение» сразу показываем готовый пример.
+ * Первый вход: сделок ещё нет (вариант B владельца 26.12.2026 — «Пустая статистика»).
+ * Человек сразу видит свою страницу «Статистики», только пустую: показатели с прочерками,
+ * депозит — настоящий (или кнопка «Указать депозит»), на месте кривой капитала — бледная кривая-набросок,
+ * поверх неё окошко «Здесь появится ваша статистика»: биржи, три способа начать, ключ только для чтения
+ * и три шага настройки (отмечаются по-настоящему: биржа подключена, депозит указан).
+ * Ниже (от 1024px) — пустые «Последние сделки» и настоящий мини-календарь месяца.
+ * Выдуманных цифр нет — только форма будущей статистики. Кривая рисуется один раз (.welcome-draw),
+ * при «уменьшить движение» — сразу готовая.
  */
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { fmt, useT } from '@/i18n'
-import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import { formatDayShort, formatPercent, formatPnl, formatRatio, formatUsd, formatUsdShort, pnlClass } from '@/lib/format'
-import { prefersReducedMotion } from '@/lib/motion'
-import { SideBadge } from '@/components/SideBadge'
-import { DEMO_TRADES, welcomeTrades } from '@/features/landing/demo'
+import { ExchangeLogo } from '@/components/ExchangeLogo'
+import { formatUsd } from '@/lib/format'
+import { welcomeTrades } from '@/features/landing/demo'
 import { useConnections } from '@/features/connections/api'
 import { useProfile } from '@/features/settings/api'
 import { exchangeName } from '@/lib/exchanges'
-import type { ClosedTrade } from '@/lib/calc/stats'
-import { big, Counts, gaugeRow, HalfGauge, PfCaption, Widget } from './Widgets'
-import { CoinChip } from '@/features/portfolio/CoinChip'
+import { useTimeZone } from '@/lib/useTimeZone'
+import { big, HalfGauge, Widget } from './Widgets'
+import { MiniCalendar } from './Blocks'
+
+/** Биржи, которые подключаются сами (ключ или адрес); остальные — файлом */
+const EXCHANGES = ['bybit', 'binance', 'okx', 'bingx', 'bitget', 'hyperliquid', 'polymarket'] as const
 
 export function Welcome() {
+  const t = useT()
+  const w = t.dashboard.welcome
+  const navigate = useNavigate()
+  const tz = useTimeZone()
+  const { data: conns } = useConnections()
+  const { data: profile } = useProfile()
+  const deposit = profile?.starting_balance && profile.starting_balance > 0 ? profile.starting_balance : null
+  // шаги отмечаются по-настоящему: биржа подключена (сделки ещё в пути) / депозит указан
+  const done = [Boolean(conns?.length), deposit !== null, false]
+  const connected = conns?.length ? [...new Set(conns.map((c) => exchangeName(c.exchange, t.exchange.other)))].join(', ') : null
+
   return (
-    <div className="grid gap-4 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[400px_minmax(0,1fr)] lg:items-start">
-      <div className="flex flex-col gap-4">
-        <StartSteps />
-        <KeySafety />
+    <div className="flex flex-col gap-4">
+      <EmptyKpis deposit={deposit} onDeposit={() => navigate('/settings#trading')} />
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_420px]">
+      <section data-welcome-stage className="rise relative isolate flex min-h-[480px] flex-col overflow-hidden rounded-xl border border-border bg-surface [--i:4]">
+        <div className="relative z-10 px-5 pt-4">
+          <h2 className="font-semibold">{t.dashboard.charts.equity}</h2>
+          <p className="mt-0.5 text-xs text-muted">{t.dashboard.charts.equityHintUsd}</p>
+        </div>
+        <GhostCurve />
+
+        <div className="relative z-10 grid flex-1 place-items-center px-4 pt-6 pb-8 sm:px-8">
+          <div
+            data-welcome-panel
+            className="w-full max-w-[620px] rounded-2xl border border-border bg-surface p-6 shadow-[0_28px_56px_-30px_color-mix(in_srgb,var(--color-text)_45%,transparent)] sm:p-8"
+          >
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <div className="flex">
+                {EXCHANGES.map((id) => (
+                  <ExchangeLogo key={id} id={id} className="-ml-2 size-9 rounded-xl ring-[3px] ring-surface first:ml-0" />
+                ))}
+              </div>
+              <span className="text-sm text-muted">{w.orFile}</span>
+            </div>
+
+            <h3 className="mt-6 text-2xl font-semibold tracking-tight text-balance sm:text-[1.875rem] sm:leading-tight">{w.stageTitle}</h3>
+            <p className="mt-2 max-w-[48ch] text-[0.9375rem] leading-relaxed text-muted">
+              {connected ? fmt(w.connected, { list: connected }) : w.stageText}
+            </p>
+
+            <div className="mt-6 flex flex-wrap gap-2">
+              {!connected && (
+                <Button className="w-full !px-5 !py-3 !text-[0.9375rem] sm:w-auto" onClick={() => navigate('/import#connections')}>
+                  {w.paths.api}
+                </Button>
+              )}
+              <Button variant="secondary" className="w-full !px-5 !py-3 !text-[0.9375rem] sm:w-auto" onClick={() => navigate('/import')}>
+                {w.paths.file}
+              </Button>
+              <Button variant="ghost" className="w-full !px-4 !py-3 !text-[0.9375rem] sm:w-auto" onClick={() => navigate('/trades/new')}>
+                {w.paths.manual}
+              </Button>
+            </div>
+
+            <p className="mt-5 flex items-start gap-2 text-sm text-accent">
+              <svg viewBox="0 0 24 24" className="mt-0.5 size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.4-7.5 9.5-4.3-1.1-7.5-4.9-7.5-9.5V6z" />
+                <path d="M8.75 12.25l2.25 2.25 4.25-4.75" />
+              </svg>
+              {w.safeShort}
+            </p>
+
+            <SetupSteps done={done} onDeposit={() => navigate('/settings#trading')} />
+          </div>
+        </div>
+      </section>
+
+      {/* как на настоящей «Статистике»: последние сделки и месяц — пока пустые; на телефоне не нужны */}
+      <div className="hidden gap-4 lg:grid lg:grid-cols-2 xl:grid-cols-1">
+        <EmptyRecent />
+        <MiniCalendar timeZone={tz} i={6} />
       </div>
-      <LiveExample />
+      </div>
     </div>
   )
 }
 
-/* ───────── Слева: три шага ───────── */
+/* ───────── Показатели: форма настоящих карточек, вместо чисел — прочерк ───────── */
 
-function StartSteps() {
+function EmptyKpis({ deposit, onDeposit }: { deposit: number | null; onDeposit: () => void }) {
+  const t = useT()
+  const k = t.dashboard.kpi
+  const g = t.dashboard.welcome.empty
+  // место будущего числа: спокойная плашка той же высоты, что цифра (без мерцания — это не загрузка)
+  const dash = <div aria-hidden className="h-7 w-28 rounded-md bg-surface-2 sm:h-8" />
+  return (
+    <div data-welcome-kpis className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Widget label={k.totalPnl} hint={k.hints.totalPnl} i={0}>
+        {dash}
+        <Note>{g.pnl}</Note>
+      </Widget>
+      <Widget label={k.tradeWinrate} hint={k.hints.tradeWinrate} i={1}>
+        <div className="flex items-start justify-between gap-2">
+          <div className="h-7 w-20 rounded-md bg-surface-2 sm:h-8" aria-hidden />
+          <HalfGauge a={0} b={0} />
+        </div>
+        <Note>{g.winrate}</Note>
+      </Widget>
+      <Widget label={k.profitFactor} hint={k.hints.profitFactor} i={2}>
+        {dash}
+        <Note>{g.pf}</Note>
+      </Widget>
+      <Widget label={g.deposit} hint={g.depositHint} i={3}>
+        {deposit !== null ? (
+          <>
+            <div className={`${big} leading-7 sm:leading-8`}>{formatUsd(deposit)}</div>
+            <p className="mt-auto flex items-center gap-1.5 text-xs text-accent">
+              <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden>
+                <path d="M3.5 8.5l3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              {g.depositSet}
+            </p>
+          </>
+        ) : (
+          <>
+            {dash}
+            <button type="button" onClick={onDeposit} className="mt-auto self-start text-xs font-semibold text-primary hover:underline">
+              {g.depositAdd} →
+            </button>
+          </>
+        )}
+      </Widget>
+    </div>
+  )
+}
+
+const Note = ({ children }: { children: ReactNode }) => <p className="mt-auto text-xs text-muted">{children}</p>
+
+/* ───────── Три шага настройки — внизу окошка ───────── */
+
+function SetupSteps({ done, onDeposit }: { done: boolean[]; onDeposit: () => void }) {
   const t = useT()
   const w = t.dashboard.welcome
-  const navigate = useNavigate()
-  const { data: conns } = useConnections()
-  const { data: profile } = useProfile()
-  // шаги отмечаются по-настоящему: биржа подключена (сделки ещё в пути) / депозит указан
-  const done = [Boolean(conns?.length), Boolean(profile?.starting_balance && profile.starting_balance > 0), false]
   const current = done.indexOf(false)
-  const steps = [
-    {
-      ...w.steps.connect,
-      actions: (
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button onClick={() => navigate('/import#connections')}>{w.paths.api}</Button>
-          <Button variant="secondary" onClick={() => navigate('/import')}>
-            {w.paths.file}
-          </Button>
-          <Button variant="ghost" className="!px-2" onClick={() => navigate('/trades/new')}>
-            {w.paths.manual}
-          </Button>
-        </div>
-      ),
-    },
-    {
-      ...w.steps.balance,
-      actions: (
-        <div className="mt-3">
-          <Button variant="secondary" onClick={() => navigate('/settings#trading')}>
-            {w.settings}
-          </Button>
-        </div>
-      ),
-    },
-    { ...w.steps.review, actions: null },
+  const items = [
+    { label: w.stepShort.connect, title: w.steps.connect.title },
+    { label: w.stepShort.balance, title: w.steps.balance.title, onClick: done[1] ? undefined : onDeposit },
+    { label: w.stepShort.review, title: w.steps.review.text },
   ]
   return (
-    <Card className="rise !p-5">
+    <div className="mt-7 border-t border-border pt-5">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="font-semibold">{w.start}</h2>
-        <span className="text-xs text-muted">{fmt(w.stepsDone, { n: current + 1 })}</span>
+        <p className="text-sm font-semibold">{w.start}</p>
+        <span className="num text-xs text-muted">{fmt(w.stepsDone, { n: current + 1 })}</span>
       </div>
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-2">
-        <div
-          className="h-full rounded-full bg-primary transition-[width] duration-500"
-          style={{ width: `${Math.max(8, (100 * done.filter(Boolean).length) / 3)}%` }}
-        />
-      </div>
-      <ol className="mt-5 flex flex-col">
-        {steps.map((s, i) => (
-          <li key={s.title} className="relative flex gap-3.5 pb-6 last:pb-0">
-            {i < steps.length - 1 && <span aria-hidden className="absolute top-9 bottom-1 left-[13px] w-px bg-border" />}
+      <ol className="mt-4 grid grid-cols-3">
+        {items.map((s, i) => {
+          const state = done[i] ? 'done' : i === current ? 'now' : 'next'
+          const dot = (
             <span
-              className={`num flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                done[i] ? 'bg-primary/15 text-primary-ink' : i === current ? 'bg-primary text-on-primary' : 'border border-border bg-surface-2 text-muted'
+              className={`num relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ring-4 ring-surface ${
+                state === 'done' ? 'bg-primary/15 text-primary-ink' : state === 'now' ? 'bg-primary text-on-primary' : 'border border-border bg-surface-2 text-muted'
               }`}
             >
-              {done[i] ? (
-                <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2.2} aria-label={w.done}>
+              {state === 'done' ? (
+                <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2.2} role="img" aria-label={w.done}>
                   <path d="M3.5 8.5l3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               ) : (
                 i + 1
               )}
             </span>
-            <div className="min-w-0 pt-0.5">
-              <p className={`font-semibold ${done[i] ? 'text-muted line-through decoration-1' : ''}`}>{s.title}</p>
-              {!done[i] && <p className="mt-0.5 text-sm text-text/80">{s.text}</p>}
-              {i === 0 && done[0] && (
-                <p className="mt-0.5 text-sm text-text/80">
-                  {fmt(w.connected, { list: [...new Set(conns!.map((c) => exchangeName(c.exchange, t.exchange.other)))].join(', ') })}
-                </p>
+          )
+          const text = <span className={`text-sm ${state === 'next' ? 'text-muted' : 'font-medium'}`}>{s.label}</span>
+          return (
+            <li key={s.label} data-step={state} title={s.title} className="relative flex flex-col items-start gap-2">
+              {i < items.length - 1 && (
+                <span aria-hidden className={`absolute top-3.5 right-0 left-0 h-0.5 -translate-y-1/2 ${done[i] ? 'bg-primary/40' : 'bg-border'}`} />
               )}
-              {i === current && s.actions}
-            </div>
-          </li>
-        ))}
+              {s.onClick ? (
+                <button type="button" onClick={s.onClick} className="group flex flex-col items-start gap-2 rounded-md text-left">
+                  {dot}
+                  <span className="group-hover:text-primary group-hover:underline">{text}</span>
+                </button>
+              ) : (
+                <>
+                  {dot}
+                  {text}
+                </>
+              )}
+            </li>
+          )
+        })}
       </ol>
-    </Card>
-  )
-}
-
-/** Частый вопрос до подключения: «а не украдут ли деньги по ключу?» — отвечаем сразу */
-function KeySafety() {
-  const t = useT()
-  const w = t.dashboard.welcome
-  return (
-    <Card className="rise flex gap-3 !p-4 [--i:1]">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-primary">
-        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
-          <rect x="5" y="10.5" width="14" height="10" rx="2" />
-          <path d="M8.5 10.5V7.5a3.5 3.5 0 017 0v3" strokeLinecap="round" />
-        </svg>
-      </span>
-      <div className="min-w-0">
-        <p className="text-sm font-semibold">{w.safeTitle}</p>
-        <p className="mt-0.5 text-sm text-text/80">{w.safeText}</p>
-      </div>
-    </Card>
-  )
-}
-
-/* ───────── Справа: живой пример ───────── */
-
-const PER_TRADE = 750 // мс на одну сделку
-const HOLD = 3000 // пауза на готовом примере перед повтором
-const START = 3 // сразу видно несколько сделок, а не пустой график
-const FADE = 400 // мс: затухание перед повтором и проявление
-
-/**
- * Позиция примера: сколько сделок «пришло» (дробное — следующая в пути).
- * Внутри каждой сделки движение с замедлением: быстро прилетает и мягко встаёт на место.
- */
-function useDemoPosition(total: number) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [state, setState] = useState(() => ({
-    pos: prefersReducedMotion() ? total : START,
-    alpha: 1,
-    cycle: 0,
-  }))
-  useEffect(() => {
-    if (prefersReducedMotion()) return
-    let visible = true
-    const io = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([e]) => (visible = e.isIntersecting))
-    if (io && ref.current) io.observe(ref.current)
-    const run = (total - START) * PER_TRADE
-    let start = -1
-    let frame = 0
-    const tick = (now: number) => {
-      if (start < 0) start = now
-      if (visible) {
-        const cycle = Math.floor((now - start) / (run + HOLD))
-        const el = (now - start) % (run + HOLD)
-        const raw = START + Math.min(run, el) / PER_TRADE
-        const k = Math.floor(raw)
-        const f = Math.min(1, (raw - k) * 1.5) // сделка «доезжает» за первые 2/3 своего времени
-        // в конце паузы пример мягко гаснет и проявляется заново — без резкого скачка назад
-        const end = run + HOLD - el
-        const alpha = Math.min(1, end / FADE, el / FADE)
-        setState({
-          pos: k >= total ? total : k + (1 - Math.pow(1 - f, 3)),
-          alpha,
-          cycle,
-        })
-      }
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => {
-      cancelAnimationFrame(frame)
-      io?.disconnect()
-    }
-  }, [total])
-  return { ref, ...state }
-}
-
-function LiveExample() {
-  const t = useT()
-  const w = t.dashboard.welcome
-  const k = t.dashboard.kpi
-  const { ref, pos, alpha, cycle } = useDemoPosition(DEMO_TRADES)
-  // зерно — своё при каждом открытии и новое на каждом круге: пары, направления и суммы не повторяются
-  const [seed] = useState(() => Math.floor(Math.random() * 1e9))
-  const trades = useMemo(() => welcomeTrades(seed + cycle * 7919), [seed, cycle])
-
-  const cum = useMemo(() => {
-    let c = 0
-    return [0, ...trades.map((tr) => (c += tr.pnl))]
-  }, [trades])
-
-  // показатели на текущий момент: пришедшие сделки целиком + следующая на долю пути (числа меняются плавно)
-  const n = Math.floor(pos)
-  const e = pos - n
-  const s = useMemo(() => {
-    let wins = 0
-    let losses = 0
-    let gw = 0
-    let gl = 0
-    for (let i = 0; i < n; i++) {
-      const p = trades[i].pnl
-      if (p > 0) (wins++, (gw += p))
-      else if (p < 0) (losses++, (gl -= p))
-    }
-    return { wins, losses, gw, gl }
-  }, [trades, n])
-  const next = trades[n]
-  const wins = s.wins + (next && next.pnl > 0 ? e : 0)
-  const losses = s.losses + (next && next.pnl < 0 ? e : 0)
-  const gw = s.gw + (next && next.pnl > 0 ? next.pnl * e : 0)
-  const gl = s.gl + (next && next.pnl < 0 ? -next.pnl * e : 0)
-  const pnl = cum[n] + (next ? (cum[n + 1] - cum[n]) * e : 0)
-  const count = Math.min(trades.length, Math.round(pos))
-
-  return (
-    <div ref={ref} className="relative">
-      <span className="absolute -top-2.5 left-4 z-10 rounded-md border border-border bg-surface-2 px-2 py-0.5 text-xs font-semibold text-muted">
-        {w.example}
-      </span>
-      <div inert className="flex select-none flex-col gap-3 rounded-xl border border-dashed border-border p-3 sm:p-4">
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 pt-1">
-          <div className="min-w-0">
-            <h2 className="font-semibold">{w.liveTitle}</h2>
-            <p className="mt-0.5 text-xs text-muted">{w.liveHint}</p>
-          </div>
-          <span className="num flex shrink-0 items-center gap-2 rounded-md bg-surface-2 px-2 py-1 text-xs text-muted">
-            <span className="size-1.5 rounded-full bg-primary" />
-            {w.sync}
-            <span className="text-text">
-              {count}/{trades.length}
-            </span>
-          </span>
-        </div>
-
-        <div className="flex flex-col gap-3" style={{ opacity: alpha }}>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)]">
-            <Widget
-              label={k.totalPnl}
-              hint={k.hints.totalPnl}
-              className="col-span-2 md:col-span-1"
-              aside={<span className="num shrink-0 rounded-md bg-surface-2 px-2 py-0.5 text-xs text-muted">{fmt(k.trades, { n: count })}</span>}
-            >
-              <div className={`${big} text-[30px]`}>{formatPnl(pnl)}</div>
-            </Widget>
-            <Widget label={k.tradeWinrate} hint={k.hints.tradeWinrate}>
-              <div className={gaugeRow}>
-                <div className={big}>{formatPercent(wins + losses ? wins / (wins + losses) : null, 0)}</div>
-                <HalfGauge a={wins} b={losses} live />
-              </div>
-              <Counts a={Math.round(wins)} b={Math.round(losses)} />
-            </Widget>
-            <Widget label={k.profitFactor} hint={k.hints.profitFactor}>
-              <div className={big}>{formatRatio(gl > 0 ? gw / gl : null)}</div>
-              <PfCaption pf={gl > 0 && gw > 0 ? gw / gl : null} />
-              <div className="num flex justify-between gap-2 text-xs">
-                <span className="whitespace-nowrap">{formatUsd(gw)}</span>
-                <span className="whitespace-nowrap text-muted">−{formatUsd(gl)}</span>
-              </div>
-            </Widget>
-          </div>
-
-          <div className="grid gap-3 2xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-            <section className="rounded-lg border border-border bg-surface p-4">
-              <h3 className="font-semibold">{t.dashboard.charts.equity}</h3>
-              <p className="mt-0.5 text-xs text-muted">{t.dashboard.charts.equityHintUsd}</p>
-              <LiveCurve cum={cum} trades={trades} pos={pos} />
-            </section>
-            <section className="rounded-lg border border-border bg-surface p-4">
-              <h3 className="font-semibold">{w.recent}</h3>
-              <RecentTrades trades={trades} pos={pos} />
-            </section>
-          </div>
-        </div>
-      </div>
     </div>
   )
 }
 
-/** Ширина элемента в пикселях — график рисуем в настоящих пикселях: точка круглая, подписи не растянуты */
-function useWidth<T extends HTMLElement>() {
+/* ───────── Кривая-набросок за окошком ───────── */
+
+/** Размер элемента в пикселях — рисуем в настоящих пикселях: точка круглая, линия ровной толщины */
+function useSize<T extends HTMLElement>() {
   const ref = useRef<T>(null)
-  const [w, setW] = useState(0)
+  const [size, setSize] = useState({ w: 0, h: 0 })
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    setW(el.clientWidth)
+    const read = () => setSize({ w: el.clientWidth, h: el.clientHeight })
+    read()
     if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => setW(el.clientWidth))
+    const ro = new ResizeObserver(read)
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  return { ref, w }
+  return { ref, ...size }
 }
 
 /** Плавная кривая через точки (как type="monotone" у настоящего графика, только проще) */
@@ -327,121 +253,81 @@ function smoothPath(pts: [number, number][]): string {
   return d
 }
 
-/** Кривая капитала примера в стиле настоящей: фиолетовая линия, мягкая заливка, пунктир нуля, точка с суммой на конце */
-function LiveCurve({ cum, trades, pos }: { cum: number[]; trades: ClosedTrade[]; pos: number }) {
-  const { ref, w: W } = useWidth<HTMLDivElement>()
+/** Форма кривой — сглаженный рост демо-сделок (каждые 4 сделки — точка); без осей и сумм: это набросок, не данные */
+function useGhostShape(): number[] {
+  return useMemo(() => {
+    let c = 0
+    const cum = [0, ...welcomeTrades(20261226).map((tr) => (c += tr.pnl))]
+    const pts = cum.filter((_, i) => i % 4 === 0 || i === cum.length - 1)
+    const max = Math.max(...pts)
+    const min = Math.min(0, ...pts)
+    return pts.map((v) => (v - min) / (max - min || 1))
+  }, [])
+}
+
+function GhostCurve() {
+  const { ref, w: W, h: H } = useSize<HTMLDivElement>()
   const id = useId().replace(/:/g, '')
-  const H = 240
-  const L = 52 // место под подписи оси Y
-  const R = W >= 480 ? 96 : 16 // место под сумму у последней точки
-  const T = 22
-  const B = 24 // подписи дат
-
-  const n = Math.floor(pos)
-  const e = pos - n
-  const endV = n + 1 < cum.length ? cum[n] + (cum[n + 1] - cum[n]) * e : cum[n]
-  // оси — только по уже пришедшим сделкам: линия всегда на всю ширину и высоту, растёт вместе с примером
-  const { lo, hi, ticks } = useMemo(() => {
-    const seen = [...cum.slice(0, n + 1), endV]
-    const min = Math.min(0, ...seen)
-    const max = Math.max(...seen)
-    const pad = (max - min) * 0.08 || 50
-    const lo = min < 0 ? min - pad : 0
-    const hi = max + pad
-    const step = niceStep((hi - lo) / 4)
-    const ticks: number[] = []
-    for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) ticks.push(v)
-    return { lo, hi, ticks }
-  }, [cum, n, endV])
-
-  if (W === 0) return <div ref={ref} className="mt-3" style={{ height: H }} />
-
-  const span = Math.max(pos, 1)
-  const x = (i: number) => L + (Math.min(i, span) / span) * (W - L - R)
-  const y = (v: number) => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B)
-  const pts: [number, number][] = cum.slice(0, n + 1).map((v, i) => [x(i), y(v)])
-  if (n + 1 < cum.length && e > 0) pts.push([x(n + e), y(endV)])
-  const [ex, ey] = pts[pts.length - 1]
-  const line = smoothPath(pts)
-  const area = `${line}L${ex.toFixed(1)} ${H - B}L${L} ${H - B}Z`
-  // подписи дат — по уже пришедшим сделкам (ось X растёт вместе с ними); не чаще, чем через 3 сделки
-  const shown = Math.max(1, Math.min(trades.length, Math.ceil(pos)))
-  const labels = [...new Set([0, 0.25, 0.5, 0.75, 1].map((k) => Math.round(k * (shown - 1))))].filter((i, j, all) => j === 0 || i - all[j - 1] >= 3)
-
+  const shape = useGhostShape()
+  const padL = 24
+  const padR = 40
+  const lines = [0.12, 0.37, 0.62, 0.87]
+  const pts: [number, number][] = shape.map((v, i) => [padL + (i / (shape.length - 1)) * (W - padL - padR), H - 28 - v * (H - 60)])
+  const line = W ? smoothPath(pts) : ''
+  const [ex, ey] = pts[pts.length - 1] ?? [0, 0]
   return (
-    <div ref={ref} className="mt-3">
-      <svg width={W} height={H} className="block overflow-visible" aria-hidden>
-        <defs>
-          <linearGradient id={`${id}f`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset={0} stopColor="var(--color-chart)" stopOpacity={0.26} />
-            <stop offset={1} stopColor="var(--color-chart)" stopOpacity={0} />
-          </linearGradient>
-        </defs>
-        {ticks.map((v) => (
-          <g key={v}>
-            <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="var(--color-border)" />
-            <text x={L - 8} y={y(v)} dy="0.32em" textAnchor="end" fontSize={11} fill="var(--color-muted)">
-              {formatUsdShort(v)}
-            </text>
-          </g>
-        ))}
-        <line x1={L} x2={W - R} y1={y(0)} y2={y(0)} stroke="var(--color-muted)" strokeOpacity={0.45} strokeDasharray="4 4" />
-        {labels.map((i) => (
-          <text key={i} x={x(i + 1)} y={H - 6} textAnchor="middle" fontSize={11} fill="var(--color-muted)">
-            {formatDayShort(trades[i].exit_at.slice(0, 10))}
-          </text>
-        ))}
-        <path d={area} fill={`url(#${id}f)`} />
-        <path d={line} fill="none" stroke="var(--color-chart)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-        <circle cx={ex} cy={ey} r={4.5} fill="var(--color-chart)" stroke="var(--color-surface)" strokeWidth={2} />
-        {R > 16 && (
-          <text x={ex + 10} y={ey} dy="0.32em" fontSize={12} fontWeight={600} fill="var(--color-text)">
-            {formatPnl(endV)}
-          </text>
-        )}
-      </svg>
+    <div ref={ref} aria-hidden className="pointer-events-none absolute inset-x-0 top-[22%] bottom-0 z-0">
+      {W > 0 && H > 0 && (
+        <svg width={W} height={H} className="welcome-draw block overflow-visible">
+          <defs>
+            <linearGradient id={`${id}f`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset={0} stopColor="var(--color-chart)" stopOpacity={0.18} />
+              <stop offset={1} stopColor="var(--color-chart)" stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          {lines.map((k) => (
+            <line key={k} x1={padL} x2={W - padL} y1={k * H} y2={k * H} stroke="var(--color-border)" strokeDasharray="3 6" />
+          ))}
+          <path className="welcome-fill" d={`${line}L${ex.toFixed(1)} ${H}L${padL} ${H}Z`} fill={`url(#${id}f)`} />
+          <path
+            className="welcome-line"
+            d={line}
+            pathLength={1}
+            fill="none"
+            stroke="var(--color-chart)"
+            strokeOpacity={0.6}
+            strokeWidth={2.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle className="welcome-dot" cx={ex} cy={ey} r={5} fill="var(--color-chart)" stroke="var(--color-surface)" strokeWidth={2.5} style={{ transformOrigin: `${ex}px ${ey}px` } as CSSProperties} />
+        </svg>
+      )}
     </div>
   )
 }
 
-/** «Круглый» шаг сетки: 1, 2, 2.5, 5 × 10ⁿ */
-function niceStep(raw: number): number {
-  if (!(raw > 0)) return 1
-  const p = Math.pow(10, Math.floor(Math.log10(raw)))
-  const m = raw / p
-  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p
-}
+/* ───────── Пустые «Последние сделки» ───────── */
 
-const ROW = 44 // высота строки списка, px
-const ROWS = 5
-
-/** Последние сделки, как в списке «Сделки»: новая въезжает сверху, остальные плавно сдвигаются вниз */
-function RecentTrades({ trades, pos }: { trades: ClosedTrade[]; pos: number }) {
-  const n = Math.floor(pos)
-  const e = pos - n
-  const arriving = n < trades.length && e > 0
-  const top = arriving ? n : n - 1 // индекс самой новой строки
-  const rows = []
-  for (let i = top; i >= 0 && i > top - ROWS - 1; i--) rows.push(trades[i])
-  const shift = arriving ? (1 - e) * ROW : 0
+function EmptyRecent() {
+  const t = useT()
+  const widths = ['w-24', 'w-20', 'w-28', 'w-16']
   return (
-    <div className="relative mt-3 overflow-hidden" style={{ height: ROW * ROWS }}>
-      <ul style={{ transform: `translateY(${-shift}px)` }}>
-        {rows.map((tr, j) => (
-          <li
-            key={tr.id}
-            style={{ height: ROW, opacity: j === 0 && arriving ? e : 1 }}
-            className={`flex items-center justify-between gap-3 border-b border-border px-1 text-sm last:border-0 ${j === 0 ? 'font-medium' : ''}`}
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="num w-11 shrink-0 text-xs text-muted">{formatDayShort(tr.exit_at.slice(0, 10))}</span>
-              <CoinChip symbol={tr.symbol} />
-              <SideBadge side={tr.side} />
+    <section data-welcome-recent className="rise flex h-full flex-col rounded-xl border border-border bg-surface p-4 [--i:5]">
+      <h2 className="font-semibold">{t.dashboard.recent.title}</h2>
+      <ul className="mt-2 flex-1 divide-y divide-border">
+        {widths.map((wd, i) => (
+          <li key={i} className="flex items-center justify-between gap-3 py-3" style={{ opacity: 1 - i * 0.2 }}>
+            <span className="flex items-center gap-3">
+              <span className="h-2.5 w-10 rounded-full bg-surface-2" />
+              <span className="size-6 rounded-full bg-surface-2" />
+              <span className={`h-2.5 rounded-full bg-surface-2 ${wd}`} />
             </span>
-            <span className={`num shrink-0 font-semibold ${pnlClass(tr.pnl)}`}>{formatPnl(tr.pnl)}</span>
+            <span className="h-2.5 w-16 rounded-full bg-surface-2" />
           </li>
         ))}
       </ul>
-    </div>
+      <p className="mt-2 text-sm text-muted">{t.dashboard.welcome.empty.recent}</p>
+    </section>
   )
 }
