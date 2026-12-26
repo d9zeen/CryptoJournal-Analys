@@ -14,16 +14,16 @@ const token = (selector: string, name: string) => {
   return css.slice(at, css.indexOf('}', at)).match(new RegExp(`--color-${name}:\\s*(#[0-9a-f]{6})`))![1]
 }
 const colors = (p: Palette, m: Mode, v?: string): Colors => {
-  const s = m === 'light' ? `[data-theme='light'] [data-palette='${p}']` : `[data-palette='${p}']`
-  const c = { up: token(s, 'profit'), down: token(s, 'loss') }
-  // на светлом кобальте у сине-оранжевой свой плюс
-  if (p === 'blue_orange' && m === 'light' && v === 'cobalt') c.up = token(`:root[data-theme='light'][data-variant='cobalt'] [data-palette='blue_orange']`, 'profit')
-  return c
+  // «Зелёный и серый» у каждой темы свой; основные warm и blue — без data-variant
+  const own = p === 'green_grey' && v && v !== 'warm' && v !== 'blue'
+  const theme = m === 'light' ? `:root[data-theme='light']` : `:root:not([data-theme='light'])`
+  const s = own ? `${theme}[data-variant='${v}'] [data-palette='${p}']` : m === 'light' ? `[data-theme='light'] [data-palette='${p}']` : `[data-palette='${p}']`
+  return { up: token(s, 'profit'), down: token(s, 'loss') }
 }
 const site = (m: Mode, v: string) => ({ surface: token(`.tv-${m}-${v}`, 'surface'), primary: token(`.tv-${m}-${v}`, 'primary') })
 const fits = (m: Mode, v: string) => PALETTES.filter((p) => suitsTheme(p, colors(p, m, v), site(m, v)))
-/** Пять пар по правилам оттенков (примерочная «Плюс и минус CryptoHex», 26.12.2026) */
-const NEW = ['teal_red', 'lime_orange', 'blue_orange', 'cyan_rose', 'green_grey'] as const
+/** Пары, посчитанные под каждую тему (26.12.2026) */
+const NEW = ['green_grey'] as const
 const channel = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
 const luminance = (hex: string) => channel(hex).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0)
 /** Как цвет видит человек с дальтонизмом: нет зелёных (deutan) или красных (protan) колбочек — матрицы Machado, 2009 */
@@ -43,9 +43,10 @@ describe('палитры плюса и минуса', () => {
     for (const p of [...PALETTES, 'own']) expect(list).toContain(`'${p}'`)
   })
 
-  it('новые пары — по правилам оттенков: на каждом читаются, плюс ярче минуса, различит и дальтоник, не сливаются с кнопкой', () => {
+  it('«Зелёный и серый» — в тон каждой теме: у каждой свои цвета, на каждой читаются, плюс ярче минуса, различит и дальтоник, не сливаются с кнопкой', () => {
     for (const p of NEW)
-      for (const m of MODES)
+      for (const m of MODES) {
+        expect(new Set(VARIANTS[m].map((v) => Object.values(colors(p, m, v)).join())).size, `${p} ${m}`).toBe(VARIANTS[m].length)
         for (const v of VARIANTS[m]) {
           const c = colors(p, m, v)
           const at = `${p} ${m} ${v}`
@@ -57,19 +58,20 @@ describe('палитры плюса и минуса', () => {
           expect(colorDistance(c.up, c.down), at).toBeGreaterThan(14)
           for (const eye of [BLIND.deutan, BLIND.protan]) expect(colorDistance(seen(c.up, eye), seen(c.down, eye)), at).toBeGreaterThan(7)
         }
+      }
   })
 
-  it('подходит к теме: новые и классика — ко всем, прежние — только где читаются и не сливаются с кнопкой', () => {
+  it('подходит к теме: «Зелёный и серый» и классика — ко всем, прежние — только где читаются и не сливаются с кнопкой', () => {
     for (const m of MODES) for (const v of VARIANTS[m]) expect(fits(m, v), `${m} ${v}`).toEqual(expect.arrayContaining(['classic', ...NEW]))
-    expect(fits('dark', 'honey').slice(6)).toEqual(['sky_coral', 'sage_terracotta'])
-    expect(fits('dark', 'cobalt').slice(6)).toEqual(['teal_salmon', 'sky_coral', 'gold_indigo', 'aqua_tangerine', 'sage_terracotta'])
+    expect(fits('dark', 'honey').slice(2)).toEqual(['sky_coral', 'sage_terracotta'])
+    expect(fits('dark', 'cobalt').slice(2)).toEqual(['teal_salmon', 'sky_coral', 'gold_indigo', 'aqua_tangerine', 'sage_terracotta'])
     // винный минус на тёмном не читается ни на одном оттенке
     for (const v of VARIANTS.dark) expect(fits('dark', v)).not.toContain('cyan_wine')
   })
 
   it('тариф: на Basic — три прежние, новые и своя — Pro', () => {
     expect(FREE_PALETTES).toEqual(['classic', 'teal_salmon', 'sky_coral'])
-    expect(canUsePalette('teal_red', 'free')).toBe(false)
+    expect(canUsePalette('green_grey', 'free')).toBe(false)
     expect(canUsePalette('own', 'free')).toBe(false)
     expect(canUsePalette('own', 'pro')).toBe(true)
     const own = '155-80-50:20-80-50'
@@ -99,13 +101,14 @@ describe('своя пара', () => {
   })
 
   it('начинается с цветов, которые стоят сейчас', () => {
-    for (const p of NEW)
-      for (const m of MODES) {
-        const c = colors(p, m)
-        const got = pairTokens(m, pairFromTokens(m, (k) => (k === '--color-profit' ? c.up : c.down)))
-        expect(colorDistance(got['--color-profit'], c.up), `${p} ${m} плюс`).toBeLessThan(3)
-        expect(colorDistance(got['--color-loss'], c.down), `${p} ${m} минус`).toBeLessThan(3)
-      }
+    const start = (m: Mode, c: Colors, at: string) => {
+      const got = pairTokens(m, pairFromTokens(m, (k) => (k === '--color-profit' ? c.up : c.down)))
+      expect(colorDistance(got['--color-profit'], c.up), `${at} плюс`).toBeLessThan(3)
+      expect(colorDistance(got['--color-loss'], c.down), `${at} минус`).toBeLessThan(3)
+    }
+    for (const m of MODES) for (const v of VARIANTS[m]) start(m, colors('green_grey', m, v), `green_grey ${m} ${v}`)
+    // прежние в светлой теме бледнее нормы — там расчёт делает их чуть темнее, поэтому сверяем в тёмной
+    for (const p of ['sky_coral', 'gold_indigo', 'aqua_tangerine', 'sage_terracotta'] as const) start('dark', colors(p, 'dark'), p)
   })
 
   it('предупреждает, когда плюс и минус почти одинаковые', () => {

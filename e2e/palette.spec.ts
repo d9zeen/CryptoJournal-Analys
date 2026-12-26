@@ -27,10 +27,10 @@ test('сверху — пары, которые подходят к теме; с
   await page.goto('settings#look')
   const s = strip(page)
   // на янтаре золото и мандарин сливаются с кнопками, винный и рубиновый минус почти не видны
-  await expect(s.getByRole('radio')).toHaveCount(8)
+  await expect(s.getByRole('radio')).toHaveCount(4)
   await expect(s.getByRole('radio', { name: 'Циан и вино' })).toHaveCount(0)
   await s.getByRole('button', { name: 'Ещё 5 — к этой теме подходят хуже' }).click()
-  await expect(s.getByRole('radio')).toHaveCount(13)
+  await expect(s.getByRole('radio')).toHaveCount(9)
   // с клавиатуры: пара переезжает наверх, фокус — за ней
   await s.getByRole('radio', { name: 'Циан и вино' }).press('Enter')
   await expect.poll(() => db.palette).toBe('cyan_wine')
@@ -39,14 +39,14 @@ test('сверху — пары, которые подходят к теме; с
   await s.getByRole('button', { name: /Ещё 4/ }).click()
   await expect(s.getByRole('radio', { name: 'Циан и вино' })).toHaveAttribute('aria-checked', 'true')
 
-  await s.getByRole('radio', { name: 'В духе TradingView' }).click()
-  await expect.poll(() => db.palette).toBe('teal_red')
-  expect([await token(page, '--color-profit'), await token(page, '--color-loss')]).toEqual(['#43cdba', '#ed655f'])
-
-  // чернила: золото видно, новые пары — на месте
+  // «Зелёный и серый» — в тон теме: сменил оттенок — у пары другие цвета
+  await s.getByRole('radio', { name: 'Зелёный и серый' }).click()
+  await expect.poll(() => db.palette).toBe('green_grey')
+  const pair = async () => [await token(page, '--color-profit'), await token(page, '--color-loss')]
+  expect(await pair()).toEqual(['#a5d989', '#a09383'])
   await page.locator('[data-variant-choice="ink"]').click()
+  await expect.poll(pair).toEqual(['#72e2a1', '#939290'])
   await expect(s.getByRole('radio', { name: 'Золото и индиго' })).toBeVisible()
-  await expect(s.getByRole('radio', { name: 'Циан и роза' })).toBeVisible()
   await expect(s.getByRole('radio', { name: 'Циан и вино' })).toHaveCount(0)
 })
 

@@ -649,57 +649,50 @@
   --color-profit: #3f8a5c;
   --color-loss: #c0552c;
 }
-/* Пары 26.12.2026 — по тем же правилам, что оттенки кобальт / чернила / янтарь: контраст на карточке ≥ 4,5, плюс ярче минуса (различит и дальтоник),
-   с цветом кнопок не сливаются, в тёмной теме свои, спокойные цвета. Правила держит palette.test.ts на всех оттенках */
-[data-palette='teal_red'] { /* бирюза и коралл — в духе TradingView */
-  --color-profit: #43cdba;
-  --color-loss: #ed655f;
-}
-[data-theme='light'][data-palette='teal_red'],
-[data-theme='light'] [data-palette='teal_red'] {
-  --color-profit: #087c6d;
-  --color-loss: #a80712;
-}
-[data-palette='lime_orange'] { /* лайм и апельсин — в духе Robinhood */
-  --color-profit: #8de16f;
-  --color-loss: #f16e48;
-}
-[data-theme='light'][data-palette='lime_orange'],
-[data-theme='light'] [data-palette='lime_orange'] {
-  --color-profit: #337f06;
-  --color-loss: #902a00;
-}
-[data-palette='blue_orange'] { /* синий и оранжевый — как режим для дальтоников на биржах */
-  --color-profit: #71c8ff;
-  --color-loss: #ee7244;
-}
-[data-theme='light'][data-palette='blue_orange'],
-[data-theme='light'] [data-palette='blue_orange'] {
-  --color-profit: #046fa8;
-  --color-loss: #913c01;
-}
-/* на светлом кобальте кнопки синие — плюс зеленее */
-:root[data-theme='light'][data-variant='cobalt'][data-palette='blue_orange'],
-:root[data-theme='light'][data-variant='cobalt'] [data-palette='blue_orange'] {
-  --color-profit: #027798;
-}
-[data-palette='cyan_rose'] { /* циан и роза — «Циан и вино», но минус читается */
-  --color-profit: #6de3f9;
-  --color-loss: #e86d90;
-}
-[data-theme='light'][data-palette='cyan_rose'],
-[data-theme='light'] [data-palette='cyan_rose'] {
-  --color-profit: #007984;
-  --color-loss: #95134a;
-}
-[data-palette='green_grey'] { /* зелёный и серый — убыток без красного */
-  --color-profit: #62e19c;
-  --color-loss: #94928e;
+/* «Зелёный и серый» (26.12.2026, выбор владельца) — в тон каждой теме, как классика: зелёный наклонён к её краскам, серый — из её же нейтральных
+   (кобальт — холодные, янтарь — тёплые, фиолетовый — сиреневатый, чернила и своя тема — чистые). Правила держит palette.test.ts */
+[data-palette='green_grey'] {
+  --color-profit: #70dbc4;
+  --color-loss: #9090a4;
 }
 [data-theme='light'][data-palette='green_grey'],
 [data-theme='light'] [data-palette='green_grey'] {
-  --color-profit: #01804f;
-  --color-loss: #585653;
+  --color-profit: #327b46;
+  --color-loss: #53483b;
+}
+:root:not([data-theme='light'])[data-variant='cobalt'][data-palette='green_grey'],
+:root:not([data-theme='light'])[data-variant='cobalt'] [data-palette='green_grey'] {
+  --color-profit: #6bdcbc;
+  --color-loss: #8897a9;
+}
+:root[data-theme='light'][data-variant='cobalt'][data-palette='green_grey'],
+:root[data-theme='light'][data-variant='cobalt'] [data-palette='green_grey'] {
+  --color-profit: #038369;
+  --color-loss: #485462;
+}
+:root:not([data-theme='light'])[data-variant='custom'][data-palette='green_grey'],
+:root:not([data-theme='light'])[data-variant='custom'] [data-palette='green_grey'],
+:root:not([data-theme='light'])[data-variant='ink'][data-palette='green_grey'],
+:root:not([data-theme='light'])[data-variant='ink'] [data-palette='green_grey'] {
+  --color-profit: #72e2a1;
+  --color-loss: #939290;
+}
+:root[data-theme='light'][data-variant='custom'][data-palette='green_grey'],
+:root[data-theme='light'][data-variant='custom'] [data-palette='green_grey'],
+:root[data-theme='light'][data-variant='ink'][data-palette='green_grey'],
+:root[data-theme='light'][data-variant='ink'] [data-palette='green_grey'] {
+  --color-profit: #08864f;
+  --color-loss: #50504e;
+}
+:root:not([data-theme='light'])[data-variant='honey'][data-palette='green_grey'],
+:root:not([data-theme='light'])[data-variant='honey'] [data-palette='green_grey'] {
+  --color-profit: #a5d989;
+  --color-loss: #a09383;
+}
+:root[data-theme='light'][data-variant='honey'][data-palette='green_grey'],
+:root[data-theme='light'][data-variant='honey'] [data-palette='green_grey'] {
+  --color-profit: #4e7f38;
+  --color-loss: #594e42;
 }
 /* 'own' — своя пара: цвета считает lib/customTheme.ts (pairTokens) и ставит прямо на <html> и на плашку в настройках */
 

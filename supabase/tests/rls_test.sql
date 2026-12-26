@@ -161,10 +161,10 @@ select pg_temp.expect_error($$update profiles set palette = 'cyan_wine'$$, 'PALE
 select pg_temp.check(true, 'на Basic платную палитру выбрать нельзя');
 update profiles set palette = 'sky_coral';
 select pg_temp.check((select palette from profiles) = 'sky_coral', 'на Basic бесплатная палитра сохраняется');
--- Своя пара и пары «как на проф-сайтах» (0051) — тоже Pro
-select pg_temp.expect_error($$update profiles set palette = 'teal_red'$$, 'PALETTE_NEEDS_PRO');
+-- «Зелёный и серый» и своя пара (0051) — тоже Pro
+select pg_temp.expect_error($$update profiles set palette = 'green_grey'$$, 'PALETTE_NEEDS_PRO');
 select pg_temp.expect_error($$update profiles set palette = 'own', palette_own = '155-80-50:20-80-50'$$, 'PALETTE_NEEDS_PRO');
-select pg_temp.check((select palette = 'sky_coral' and palette_own is null from profiles), 'на Basic новые пары и своя — под замком (0051)');
+select pg_temp.check((select palette = 'sky_coral' and palette_own is null from profiles), 'на Basic новая пара и своя — под замком (0051)');
 -- Заметки дня (0017) — функция Pro Plus
 select pg_temp.expect_error($$insert into day_notes (day, text) values (current_date, 'план на день')$$, 'PLAN_FEATURE');
 select pg_temp.check(true, 'на Basic заметку дня записать нельзя');

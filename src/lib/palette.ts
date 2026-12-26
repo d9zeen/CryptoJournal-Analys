@@ -2,8 +2,7 @@
  * Палитра «плюса» и «минуса» — цвета прибыли и убытка по всему сайту (PnL, календарь, W / L).
  * По умолчанию 'classic' (зелёный и красный). Три палитры (FREE_PALETTES) — всем, остальные и своя пара — Pro / Pro Plus (проверка и в базе, миграции 0015, 0051).
  * Сами цвета — в src/styles/theme.css (:root[data-palette='…'], для обеих тем); здесь — список, переключение и что подходит к теме.
- * Пять новых (владелец 26.12.2026: «как на проф-сайтах», «по таким же правилам», что оттенки): идея — от TradingView, Robinhood и других,
- * а сами цвета посчитаны под наши темы (контраст, яркость, дальтонизм, цвет кнопок) — примерочная «Плюс и минус CryptoHex».
+ * green_grey (владелец 26.12.2026: «должно сходиться с темами, которые уже есть») — как и classic, у каждой темы своя: в тон её краскам.
  * Своя пара ('own') — краски в profiles.palette_own, цвета считает lib/customTheme.ts (pairTokens) и ставит прямо на <html>.
  * Выбор хранится в профиле (profiles.palette) и копией в браузере — чтобы ставить его до первой отрисовки, без мигания.
  */
@@ -12,7 +11,7 @@ import { colorDistance, contrast, pairFromText, pairToText, pairTokens, type Pai
 
 /** Порядок показа (на Basic доступные — первыми, см. PaletteStrip) */
 export const PALETTES = [
-  'classic', 'teal_red', 'lime_orange', 'blue_orange', 'cyan_rose', 'green_grey',
+  'classic', 'green_grey',
   'teal_salmon', 'sky_coral', 'cyan_wine', 'gold_indigo', 'emerald_ruby', 'aqua_tangerine', 'sage_terracotta',
 ] as const
 export type Palette = (typeof PALETTES)[number]
@@ -98,7 +97,7 @@ export type Colors = { up: string; down: string }
 
 /**
  * Подходит ли пара к нынешней теме: плюс и минус читаются на карточке (≥ 4,5) и не сливаются с цветом кнопок
- * (на янтаре золото и мандарин — как кнопка, винный почти не виден). Новые пять подходят ко всем оттенкам.
+ * (на янтаре золото и мандарин — как кнопка, винный почти не виден). classic и green_grey подходят ко всем оттенкам.
  * Классика подходит всегда: у каждого оттенка она своя.
  */
 export function suitsTheme(p: PaletteChoice, c: Colors, theme: { surface: string; primary: string }): boolean {
