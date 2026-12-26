@@ -7,11 +7,11 @@ import { useT } from '@/i18n'
 import type { CustomRange, PeriodPreset } from '@/lib/period'
 import { DateRangePicker, formatRange } from '@/components/DateRangePicker'
 
-type Props = { title: string; preset: PeriodPreset; custom: CustomRange; onPreset: (p: PeriodPreset) => void; onCustom: (c: CustomRange) => void }
+type Props = { title: string; /** уровень заголовка: на главной h1 уже есть */ as?: 'h1' | 'h3'; preset: PeriodPreset; custom: CustomRange; onPreset: (p: PeriodPreset) => void; onCustom: (c: CustomRange) => void }
 
 const OPTIONS: PeriodPreset[] = ['week', 'month', 'all', 'custom']
 
-export function PeriodTitle({ title, preset, custom, onPreset, onCustom }: Props) {
+export function PeriodTitle({ title, as: Heading = 'h1', preset, custom, onPreset, onCustom }: Props) {
   const t = useT()
   const [open, setOpen] = useState<'menu' | 'dates' | null>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -46,7 +46,7 @@ export function PeriodTitle({ title, preset, custom, onPreset, onCustom }: Props
 
   return (
     <div ref={box} data-analysis-controls className="relative flex flex-wrap items-baseline gap-x-2 self-start text-xl font-semibold sm:text-2xl">
-      <h1>{title}</h1>
+      <Heading>{title}</Heading>
       <div className="relative">
         <button
           ref={button}

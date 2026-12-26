@@ -392,9 +392,6 @@ export const en: Dict = {
       intervalLabel: 'Timeframe',
       replay: 'Replay',
       entry: 'Entry',
-      exit: 'Exit',
-      stopLoss: 'Stop',
-      takeProfit: 'Take',
       source: '{exchange} candles · {interval} · accurate to one candle',
       loading: 'Loading candles…',
       none: 'No candles for this pair on Binance, Bybit or OKX — the coin may not trade there, or the trade is older than their history.',
@@ -676,8 +673,6 @@ export const en: Dict = {
     /** период словами — продолжение заголовка: «Разбор сделок за всё время» */
     period: { week: 'this week', month: 'this month', all: 'for all time' },
     hint: 'Where you make money and where you lose it: setups, mistakes, pairs, emotions, long and short.',
-    insightBest: 'Works best: {name} ({pnl}).',
-    insightWorst: 'Costs you the most: {name} ({pnl}).',
     /** вкладка своей группы тегов (0041): сделки без её тегов */
     groupNone: 'Not tagged',
     tabs: { setups: 'Setups', mistakes: 'Mistakes', pairs: 'Pairs', emotions: 'Emotions', side: 'Long / Short' },
@@ -1706,12 +1701,11 @@ export const en: Dict = {
     inside: {
       title: 'What the journal looks like inside',
       tabsLabel: 'Journal screens',
-      tabs: { trade: 'Logging a trade', list: 'Trade list', analysis: 'Review', chart: 'Trade chart' },
+      tabs: { trade: 'Trade', list: 'Trade list', analysis: 'Review' },
       lines: {
-        trade: 'Pair, entry, exit and stop. Change the price or size and PnL and R update at once. Setup, emotion and mistakes take one click.',
+        trade: 'The receipt shows what the result is made of, with the trade chart next to it. Press Edit, change a price and the receipt updates at once.',
         list: 'Every trade in one table: filter by pair, side and setup, sort by PnL and R. Click a row to open the trade.',
         analysis: 'Which pairs and setups make money and which mistakes cost you the most. Click a row to see its trades.',
-        chart: 'Entry and exit on the exchange price, the best and worst point of the trade, and how much of the move you kept. Hover the line.',
       },
       demo: {
         window: 'Live example on 60 demo trades',
@@ -1722,13 +1716,7 @@ export const en: Dict = {
         newTrade: 'New trade',
         back: 'Back to trades',
         saved: 'Saved in the example: the list and the review are already recalculated. Reload the page and everything goes back.',
-        prev: 'Previous trade',
-        next: 'Next trade',
-        position: 'Trade {n} of {total}',
         chartNote: 'The price in this example is made up · {interval}. The journal uses exchange candles.',
-        filtered: 'From the review: {name}',
-        showAll: 'Show all',
-        pickHint: 'Click a row to open the list of its trades.',
       },
     },
     pricingTitle: 'Pricing',

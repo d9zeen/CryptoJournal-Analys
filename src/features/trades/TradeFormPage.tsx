@@ -17,7 +17,7 @@ import { ScreenshotsField } from './ScreenshotsField'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { GuestLine } from '@/features/demo/DemoBanner'
 import type { TradeScreenshot } from '@/types/db'
-import { useProfile, useUsage } from '@/features/settings/api'
+import { useList, useProfile, useUsage } from '@/features/settings/api'
 import { useCapitalProfile } from '@/features/settings/cashflowApi'
 import { defaultFeeRatePct, priceAtPct, riskPerTradeUsd } from '@/lib/calc/tradingSettings'
 import { parseDecimal, toInput } from '@/lib/parse'
@@ -162,6 +162,7 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
   const save = useSaveTrade()
   const del = useDeleteTrades()
   const { data: usage } = useUsage()
+  const { data: mistakes = [] } = useList('mistake_tags')
   const limitReached = isNew && !created && usage?.trade_limit != null && usage.trades_created >= usage.trade_limit
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
@@ -539,7 +540,7 @@ function TradeForm({ existing }: { existing: ReturnType<typeof useTrade>['data']
       {existing ? (
         <div className="grid gap-6 lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start lg:gap-8 xl:grid-cols-[23rem_minmax(0,1fr)] xl:gap-10 2xl:grid-cols-[27rem_minmax(0,1fr)] 2xl:gap-12">
           <div className="mx-auto w-full max-w-[27rem]">
-            <TradePaper form={form} derived={d} title={existing.title ?? null} />
+            <TradePaper form={form} derived={d} title={existing.title ?? null} mistakes={mistakes} />
             {/* на телефоне в шапке для «Изменить» нет места */}
             <Button type="button" variant="secondary" onClick={editing ? cancel : startEdit} className="mt-4 w-full md:hidden">
               {editing ? t.common.cancel : t.common.edit}

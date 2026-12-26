@@ -10,8 +10,7 @@ import { Button } from '@/components/ui/Button'
 import { CheckMark } from '@/components/CheckMark'
 import { useReturnFocus } from '@/lib/focus'
 import { coinKey } from '@/lib/coin'
-import { coinIconUrl } from '@/lib/coinIconUrl'
-import { useCoinLooks } from '@/features/portfolio/coinIcons'
+import { useTradeIconUrl } from '@/features/portfolio/CoinChip'
 import type { Trade } from '@/types/db'
 import { loadCoinImage, loadReceiptFonts, paintReceipt, receiptAlt, receiptFileName, receiptPng, receiptText } from './receiptCanvas'
 
@@ -30,7 +29,7 @@ export function ReceiptDialog({ trade, onClose }: { trade: Trade; onClose: () =>
 
   // логотип: undefined — ещё ждём, null — нет или не загрузился
   const key = trade.title ? '' : coinKey(trade.symbol)
-  const url = coinIconUrl(useCoinLooks(key ? [key] : [])(key)?.icon ?? null)
+  const url = useTradeIconUrl(trade.symbol, trade.title)
   const [icon, setIcon] = useState<HTMLImageElement | null | undefined>(key ? undefined : null)
   useEffect(() => {
     if (!url) return

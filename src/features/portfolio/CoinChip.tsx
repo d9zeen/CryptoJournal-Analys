@@ -7,6 +7,7 @@
 import { createContext, useContext } from 'react'
 import { OPTION_SYMBOL, baseCoin, coinKey, optionDateLabel, quoteCoin } from '@/lib/coin'
 import { useAuth } from '@/features/auth/AuthProvider'
+import { coinIconUrl } from '@/lib/coinIconUrl'
 import { useCoinLooks } from './coinIcons'
 import { CoinIcon } from './CoinIcon'
 
@@ -16,6 +17,14 @@ import { CoinIcon } from './CoinIcon'
  * Кэш ['coins'] для этого не трогаем — иначе после входа портфель остался бы с одиннадцатью монетами.
  */
 export const CoinIconsOverride = createContext<ReadonlyMap<string, string> | null>(null)
+
+/** Адрес логотипа монеты сделки (чеки); вопрос Polymarket или нет в базе — null */
+export function useTradeIconUrl(symbol: string, title?: string | null): string | null {
+  const own = useContext(CoinIconsOverride)
+  const key = title ? '' : coinKey(symbol)
+  const look = useCoinLooks(key ? [key] : [], !own)(key)
+  return coinIconUrl(own ? (own.get(key) ?? null) : (look?.icon ?? null))
+}
 
 type Props = {
   /** тикер пары как в сделке: BTCUSDT, ETH-USDT-SWAP… */

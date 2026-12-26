@@ -6,7 +6,7 @@
  * Ни у одной сделки нет скриншота — карточки без места под картинку (иначе ряд «Нет скриншота» уводит таблицу ниже экрана).
  * Образцы (правило 8): 21st.dev/@prebuiltui/components/image-gallery, 21st.dev/@ruixen.ui/components/card-stack.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { fmt, useT } from '@/i18n'
@@ -26,6 +26,8 @@ type Props = {
   onReset: () => void
   /** подсказка «нажми на строку» — только когда под лентой есть таблица */
   canPick?: boolean
+  /** открыть сделку на месте (живой пример на главной); нет — карточка ведёт на страницу сделки */
+  onOpen?: (id: string) => void
 }
 
 /** первый скриншот сделки (по порядку) */
@@ -34,7 +36,7 @@ const firstShot = (tr: TradeWithTags) => [...(tr.trade_screenshots ?? [])].sort(
 /** сколько карточек дорисовывать за раз */
 export const CHUNK = 24
 
-export function GroupTrades({ name, trades, onReset, canPick = true }: Props) {
+export function GroupTrades({ name, trades, onReset, canPick = true, onOpen }: Props) {
   const t = useT()
   const a = t.analysis.trades
   const [order, setOrder] = useState<'new' | 'loss'>('new')
@@ -150,11 +152,7 @@ export function GroupTrades({ name, trades, onReset, canPick = true }: Props) {
           const pnl = tr.pnl === null ? null : Number(tr.pnl)
           return (
             <li key={tr.id} className="w-[78%] shrink-0 snap-start sm:w-[320px] xl:w-[360px]">
-              <Link
-                to={`/trades/${tr.id}`}
-                data-trade-card
-                className="group flex h-full flex-col gap-1.5 rounded-xl border border-border bg-surface-2/40 p-1.5 transition-colors hover:border-primary/60 focus-visible:outline-2 focus-visible:outline-primary"
-              >
+              <CardLink id={tr.id} onOpen={onOpen}>
                 {withShots && (
                   // на компьютере картинка ниже (160 px, обрезается по краям): ряд со скриншотами не уводит таблицу под экран на 1440 × 900 (аудит 04.12.2026)
                   <div className="relative aspect-[16/10] overflow-hidden rounded-lg bg-surface-2 lg:aspect-auto lg:h-40">
@@ -183,11 +181,25 @@ export function GroupTrades({ name, trades, onReset, canPick = true }: Props) {
                   <SideBadge side={tr.side} />
                   <span>{formatDateShort(tradeDate(tr))}</span>
                 </div>
-              </Link>
+              </CardLink>
             </li>
           )
         })}
       </ul>
     </Card>
+  )
+}
+
+function CardLink({ id, onOpen, children }: { id: string; onOpen: Props['onOpen']; children: ReactNode }) {
+  const cls =
+    'group flex h-full flex-col gap-1.5 rounded-xl border border-border bg-surface-2/40 p-1.5 transition-colors hover:border-primary/60 focus-visible:outline-2 focus-visible:outline-primary'
+  return onOpen ? (
+    <button type="button" data-trade-card onClick={() => onOpen(id)} className={`${cls} w-full text-left`}>
+      {children}
+    </button>
+  ) : (
+    <Link to={`/trades/${id}`} data-trade-card className={cls}>
+      {children}
+    </Link>
   )
 }

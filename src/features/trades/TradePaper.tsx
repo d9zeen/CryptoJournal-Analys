@@ -5,26 +5,31 @@
  */
 import type { CSSProperties, ReactNode } from 'react'
 import { fmt, useT } from '@/i18n'
-import { coinKey } from '@/lib/coin'
-import { coinIconUrl } from '@/lib/coinIconUrl'
 import { exchangeName } from '@/lib/exchanges'
 import { formatDateTime, formatDuration, formatPercent, formatPnl, formatPrice, formatR, formatUsd, localInputToIso } from '@/lib/format'
 import { parseDecimal } from '@/lib/parse'
 import { receiptNumbers } from '@/lib/calc/receipt'
 import { tradeBill } from '@/lib/calc/tradePaper'
-import { useCoinLooks } from '@/features/portfolio/coinIcons'
-import { useList } from '@/features/settings/api'
+import { useTradeIconUrl } from '@/features/portfolio/CoinChip'
 import type { computeDerived, FormState } from './formLogic'
 import { receiptHead, signedPct } from './receiptCanvas'
 
 const PRINT = { '--print': '0.9s', '--print-delay': '0s', '--sway': 'receipt-swing', '--sway-time': 1.3 } as CSSProperties
 
-export function TradePaper({ form, derived: d, title }: { form: FormState; derived: ReturnType<typeof computeDerived>; title: string | null }) {
+type Props = {
+  form: FormState
+  derived: ReturnType<typeof computeDerived>
+  title: string | null
+  /** теги ошибок: из списков человека, на главной — из примера */
+  mistakes: { id: string; name: string }[]
+  /** false — чек ещё в прорези: на главной печатается, когда до него доехали */
+  print?: boolean
+}
+
+export function TradePaper({ form, derived: d, title, mistakes, print = true }: Props) {
   const t = useT()
   const p = t.tradeForm.paper
-  const { data: mistakes = [] } = useList('mistake_tags')
-  const key = title ? '' : coinKey(form.symbol)
-  const icon = coinIconUrl(useCoinLooks(key ? [key] : [])(key)?.icon ?? null)
+  const icon = useTradeIconUrl(form.symbol, title)
 
   const exitPrice = form.isClosed ? parseDecimal(form.exitPrice) : null
   const n = receiptNumbers({ market_type: form.marketType, leverage: parseDecimal(form.leverage) ?? 1, size_usd: d.sizeUsd ?? 0, pnl: d.pnl, r_multiple: d.r })
@@ -48,7 +53,7 @@ export function TradePaper({ form, derived: d, title }: { form: FormState; deriv
   const priceLine = (move: number) => (move === 0 ? p.priceSame : fmt(move > 0 ? p.priceUp : p.priceDown, { pct: formatPercent(Math.abs(move), 2) }))
 
   return (
-    <section aria-label={t.receipt.title} data-trade-paper data-receipts="print">
+    <section aria-label={t.receipt.title} data-trade-paper data-receipts={print ? 'print' : 'wait'}>
       <div aria-hidden className="relative z-10 h-3 rounded-full border border-border bg-surface-2" />
       <div className="receipt-clip mx-3 -mt-3" style={PRINT}>
         <div className="receipt-sway">
