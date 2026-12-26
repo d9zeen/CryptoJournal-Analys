@@ -1,11 +1,11 @@
 /**
- * Палитра меню «Своя тема» (23.12.2026, выбор владельца: «просто обычная палитра», но красивая; образец — 21st.dev apple-color-picker):
+ * Палитра меню «Своя тема» и «Свои цвета» (23.12.2026, выбор владельца: «просто обычная палитра», но красивая; образец — 21st.dev apple-color-picker):
  * клетки — вбок цвет, вниз спокойнее, первый столбик серый; под ними полоса «Темнее — Светлее». Обе — нажать или вести с зажатой кнопкой.
  * Клетки под мышкой подрастают (только transform). Клавиатура: в палитре — стрелки, на полосе — стрелки, Home / End.
  */
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { fmt, useT } from '@/i18n'
-import { isSurface, partColor, rightIsDarker, swatchColor, type Mode, type Paint, type Part } from '@/lib/customTheme'
+import { isSurface, partColor, rightIsDarker, swatchColor, type AnyPart, type Mode, type Paint } from '@/lib/customTheme'
 
 const COLS = 13
 const SATS = [1, 0.84, 0.68, 0.52, 0.36]
@@ -13,11 +13,11 @@ const ROWS = SATS.length
 const STEPS = 16
 const hueOf = (x: number) => ((x - 1) * 30 + 15) % 360
 /** серый столбик: у фона и карточек — вся полоса сверху вниз, у красок — от самого заметного */
-const greyOf = (part: Part, y: number) => (isSurface(part) ? y / (ROWS - 1) : 0.98 - y * 0.2)
+const greyOf = (part: AnyPart, y: number) => (isSurface(part) ? y / (ROWS - 1) : 0.98 - y * 0.2)
 const nearest = (list: number[], v: number) => list.reduce((best, x, i) => (Math.abs(x - v) < Math.abs(list[best] - v) ? i : best), 0)
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
 
-type Props = { mode: Mode; part: Part; value: Paint; onChange: (v: Paint) => void }
+type Props = { mode: Mode; part: AnyPart; value: Paint; onChange: (v: Paint) => void }
 
 export function ThemePalette({ mode, part, value: v, onChange }: Props) {
   const t = useT().settings.appearance.custom

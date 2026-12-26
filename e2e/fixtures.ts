@@ -48,6 +48,8 @@ export type FakeDb = {
   okxPerm?: string
   /** палитра в профиле (0015) */
   palette?: string
+  /** своя пара «плюс / минус» (0051) */
+  paletteOwn?: string | null
   /** «Настройки → Торговля» (0028): поля профиля поверх значений по умолчанию; PATCH профиля пишет сюда же */
   trading?: Row
   /** вызовы apply_default_fees: true — только посчитать */
@@ -415,12 +417,13 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       if (method === 'PATCH') {
         const b = JSON.parse(req.postData() || '{}')
         if (b.palette) db.palette = b.palette
+        if ('palette_own' in b) db.paletteOwn = b.palette_own
         ;(db.profilePatches ??= []).push(b)
-        const { palette: _p, timezone: _tz, starting_balance: _sb, display_name: _dn, ...trading } = b
+        const { palette: _p, palette_own: _po, timezone: _tz, starting_balance: _sb, display_name: _dn, ...trading } = b
         if (Object.keys(trading).length) db.trading = { ...db.trading, ...trading }
       }
       return json({
-        id: UID, display_name: null, plan: db.usage.plan, plan_until: db.planUntil ?? null, plan_trial: db.planTrial ?? false, timezone: 'Europe/Moscow', starting_balance: 5000, locale: 'ru', palette: db.palette ?? 'classic',
+        id: UID, display_name: null, plan: db.usage.plan, plan_until: db.planUntil ?? null, plan_trial: db.planTrial ?? false, timezone: 'Europe/Moscow', starting_balance: 5000, locale: 'ru', palette: db.palette ?? 'classic', palette_own: db.paletteOwn ?? null,
         risk_unit: 'pct', risk_per_trade: null, daily_loss_limit: null, fee_maker: null, fee_taker: null, fee_entry: 'taker', fee_exit: 'taker', default_exchange: null, default_leverage: null,
         breakeven_usd: null, max_loss_per_trade: null, max_leverage: null, default_stop_pct: null, default_take_pct: null,
         ...db.trading,

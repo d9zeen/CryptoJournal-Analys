@@ -1,9 +1,15 @@
-/** Открыто ли меню «Своя тема» (settings/ThemeEditor). Открывается из «Настройки → Оформление», живёт в AppLayout поверх «Статистики» */
+/**
+ * Меню цветов поверх «Статистики» (settings/ThemeEditor), живёт в AppLayout: 'theme' — «Своя тема», 'pair' — «Свои цвета» плюса и минуса.
+ * back — откуда открыли: туда и вернёмся (пара открывается из «Настройки → Оформление» и из-под календаря).
+ */
 import { useSyncExternalStore } from 'react'
 
-let open = false
+export type EditorKind = 'theme' | 'pair'
+type Open = { kind: EditorKind; back: string } | null
+
+let open: Open = null
 const listeners = new Set<() => void>()
-export function setThemeEditorOpen(v: boolean) {
+export function setThemeEditor(v: Open) {
   open = v
   listeners.forEach((l) => l())
 }

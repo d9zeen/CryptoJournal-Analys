@@ -68,14 +68,14 @@ test('под календарём — выбор палитры: бесплат�
   await page.goto('calendar')
   const strip = page.locator('[data-shot="calendar"] [data-shot="palette"]')
   await expect(strip.getByText('Цвета плюса и минуса')).toBeVisible()
-  await expect(strip.getByRole('link', { name: 'Ещё 5 палитр — в Pro' })).toBeVisible()
-  await expect(strip.getByRole('radio', { name: 'Палитра 4' })).toBeDisabled()
+  await expect(strip.getByRole('link', { name: 'Ещё 10 пар и своя — в Pro' })).toBeVisible()
+  await expect(strip.getByRole('radio', { name: 'Циан и вино' })).toBeDisabled()
   const patch = page.waitForRequest((r) => r.url().includes('/rest/v1/profiles') && r.method() === 'PATCH')
-  await strip.getByRole('radio', { name: 'Палитра 2' }).click()
+  await strip.getByRole('radio', { name: 'Бирюза и лосось' }).click()
   expect((await patch).postDataJSON()).toMatchObject({ palette: 'teal_salmon' })
   await expect(page.locator('html')).toHaveAttribute('data-palette', 'teal_salmon')
   await expect.poll(() => db.palette).toBe('teal_salmon')
-  await expect(strip.getByRole('radio', { name: 'Палитра 2' })).toHaveAttribute('aria-checked', 'true')
+  await expect(strip.getByRole('radio', { name: 'Бирюза и лосось' })).toHaveAttribute('aria-checked', 'true')
 })
 
 for (const [width, height] of [

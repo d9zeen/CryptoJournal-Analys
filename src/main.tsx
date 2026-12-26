@@ -3,14 +3,14 @@ import { createRoot } from 'react-dom/client'
 import '@/styles/theme.css'
 import { App } from './App'
 import { applyTheme, readTheme } from '@/lib/theme'
-import { applyPalette, readPalette } from '@/lib/palette'
+import { restorePalette } from '@/lib/palette'
 import { loadLang } from '@/i18n'
 import { getLang } from '@/lib/locale'
 import { reloadIfOutdated } from '@/lib/freshness'
 
 // тема и палитра — до первой отрисовки, чтобы цвета не мигали
 applyTheme(readTheme())
-applyPalette(readPalette())
+restorePalette()
 
 // Защита от «кликджекинга»: сайт не работает внутри чужой страницы (iframe).
 // Заголовок frame-ancestors на GitHub Pages задать нельзя, поэтому проверяем в коде.

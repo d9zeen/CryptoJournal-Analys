@@ -649,6 +649,53 @@
   --color-profit: #3f8a5c;
   --color-loss: #c0552c;
 }
+/* Как на торговых сайтах (26.12.2026). В тёмной — цвета самих сайтов, в светлой — те же оттенки, но темнее: контраст на карточке ≥ 4,5 (palette.test.ts) */
+[data-palette='teal_red'] { /* бирюза и красный — как на TradingView */
+  --color-profit: #26a69a;
+  --color-loss: #ef5350;
+}
+[data-theme='light'][data-palette='teal_red'],
+[data-theme='light'] [data-palette='teal_red'] {
+  --color-profit: #027e6a;
+  --color-loss: #da1332;
+}
+[data-palette='green_scarlet'] { /* зелёный и алый — как на Bybit */
+  --color-profit: #20b26c;
+  --color-loss: #ef454a;
+}
+[data-theme='light'][data-palette='green_scarlet'],
+[data-theme='light'] [data-palette='green_scarlet'] {
+  --color-profit: #00804a;
+  --color-loss: #d52835;
+}
+[data-palette='lime_orange'] { /* лайм и оранжевый — как в Robinhood */
+  --color-profit: #00c805;
+  --color-loss: #ff5000;
+}
+[data-theme='light'][data-palette='lime_orange'],
+[data-theme='light'] [data-palette='lime_orange'] {
+  --color-profit: #008201;
+  --color-loss: #ca3e01;
+}
+[data-palette='blue_orange'] { /* синий и оранжевый — так биржи красят для тех, кто не различает красный и зелёный */
+  --color-profit: #4c9dff;
+  --color-loss: #ff9f2e;
+}
+[data-theme='light'][data-palette='blue_orange'],
+[data-theme='light'] [data-palette='blue_orange'] {
+  --color-profit: #1565c0;
+  --color-loss: #b55201;
+}
+[data-palette='mono'] { /* чёрно-белая — белые и серые свечи */
+  --color-profit: #f2f1ee;
+  --color-loss: #8f8d89;
+}
+[data-theme='light'][data-palette='mono'],
+[data-theme='light'] [data-palette='mono'] {
+  --color-profit: #161513;
+  --color-loss: #716f6b;
+}
+/* 'own' — своя пара: цвета считает lib/customTheme.ts (pairTokens) и ставит прямо на <html> и на плашку в настройках */
 
 /* Цифры: тем же шрифтом, что текст, но одной ширины — столбцы стоят ровно */
 @utility num {
