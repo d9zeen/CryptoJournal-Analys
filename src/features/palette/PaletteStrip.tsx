@@ -60,9 +60,9 @@ export function PaletteStrip({ inline = false }: { inline?: boolean }) {
   }
 
   if (!usage) return null
-  // доступные на тарифе — первыми; выбранная видна всегда, даже если к этой теме подходит хуже
+  // доступные на тарифе — первыми; выбранная (а на Basic и все бесплатные) видна всегда, даже если к этой теме подходит хуже
   const order = [...PALETTES].sort((x, y) => Number(canUsePalette(y, plan)) - Number(canUsePalette(x, plan)))
-  const main = order.filter((p) => fits.has(p) || p === current)
+  const main = order.filter((p) => fits.has(p) || p === current || (!paid && canUsePalette(p, plan)))
   const rest = order.filter((p) => !main.includes(p))
   const locked = PALETTES.filter((p) => !canUsePalette(p, plan)).length
   const lockedText = fmt(a.paletteLocked, { n: locked })

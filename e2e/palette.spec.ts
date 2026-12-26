@@ -26,27 +26,28 @@ test('сверху — пары, которые подходят к теме; с
   await theme(page, 'dark', 'honey')
   await page.goto('settings#look')
   const s = strip(page)
-  // на янтаре золото и мандарин сливаются с кнопками, винный почти не виден
+  // на янтаре золото и мандарин сливаются с кнопками, винный и рубиновый минус почти не видны
   await expect(s.getByRole('radio')).toHaveCount(8)
-  await expect(s.getByRole('radio', { name: 'Золото и индиго' })).toHaveCount(0)
+  await expect(s.getByRole('radio', { name: 'Циан и вино' })).toHaveCount(0)
   await s.getByRole('button', { name: 'Ещё 5 — к этой теме подходят хуже' }).click()
   await expect(s.getByRole('radio')).toHaveCount(13)
   // с клавиатуры: пара переезжает наверх, фокус — за ней
-  await s.getByRole('radio', { name: 'Синий и оранжевый' }).press('Enter')
-  await expect.poll(() => db.palette).toBe('blue_orange')
-  await expect(s.getByRole('radio', { name: 'Синий и оранжевый' })).toBeFocused()
-  expect(await token(page, '--color-profit')).toBe('#4c9dff')
+  await s.getByRole('radio', { name: 'Циан и вино' }).press('Enter')
+  await expect.poll(() => db.palette).toBe('cyan_wine')
+  await expect(s.getByRole('radio', { name: 'Циан и вино' })).toBeFocused()
+  expect(await token(page, '--color-loss')).toBe('#b85c66')
   await s.getByRole('button', { name: /Ещё 4/ }).click()
-  await expect(s.getByRole('radio', { name: 'Синий и оранжевый' })).toHaveAttribute('aria-checked', 'true')
+  await expect(s.getByRole('radio', { name: 'Циан и вино' })).toHaveAttribute('aria-checked', 'true')
 
-  await s.getByRole('radio', { name: 'Как на TradingView' }).click()
+  await s.getByRole('radio', { name: 'В духе TradingView' }).click()
   await expect.poll(() => db.palette).toBe('teal_red')
-  expect([await token(page, '--color-profit'), await token(page, '--color-loss')]).toEqual(['#26a69a', '#ef5350'])
+  expect([await token(page, '--color-profit'), await token(page, '--color-loss')]).toEqual(['#43cdba', '#ed655f'])
 
-  // чернила: золото видно, а белый плюс — цвет кнопок
+  // чернила: золото видно, новые пары — на месте
   await page.locator('[data-variant-choice="ink"]').click()
   await expect(s.getByRole('radio', { name: 'Золото и индиго' })).toBeVisible()
-  await expect(s.getByRole('radio', { name: 'Чёрно-белая' })).toHaveCount(0)
+  await expect(s.getByRole('radio', { name: 'Циан и роза' })).toBeVisible()
+  await expect(s.getByRole('radio', { name: 'Циан и вино' })).toHaveCount(0)
 })
 
 test('своя пара: красится сразу, Esc возвращает, «Сохранить» — в профиль, у светлой темы своя светлота', async ({ page, db, isMobile }) => {

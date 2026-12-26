@@ -787,7 +787,7 @@ test('палитра в «Настройки → Оформление» на Bas
   await page.goto('settings#appearance')
   const strip = page.locator('[data-shot="palette"]')
   await expect(strip.getByRole('link', { name: 'Ещё 10 пар и своя — в Pro' })).toBeVisible()
-  await expect(strip.getByRole('radio', { name: 'Циан и вино' })).toBeDisabled()
+  await expect(strip.getByRole('radio', { name: 'Циан и роза' })).toBeDisabled()
   await expect(strip.locator('[data-own-new]')).toBeDisabled()
   await expect(page.locator('html')).not.toHaveAttribute('data-palette', /.+/)
   await strip.getByRole('radio', { name: 'Бирюза и лосось' }).click()
@@ -800,10 +800,10 @@ test('палитра на Pro: выбор в настройках сохраня
   await fakeSupabase(page, db)
   await page.goto('settings#appearance')
   const strip = page.locator('[data-shot="palette"]')
-  await strip.getByRole('radio', { name: 'Циан и вино' }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-palette', 'cyan_wine')
-  await expect.poll(() => db.palette).toBe('cyan_wine')
-  await expect(strip.getByRole('radio', { name: 'Циан и вино' })).toHaveAttribute('aria-checked', 'true')
+  await strip.getByRole('radio', { name: 'Циан и роза' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-palette', 'cyan_rose')
+  await expect.poll(() => db.palette).toBe('cyan_rose')
+  await expect(strip.getByRole('radio', { name: 'Циан и роза' })).toHaveAttribute('aria-checked', 'true')
 })
 
 test('тема: старый сохранённый выбор «тёмная» (cj-theme) больше не действует — открывается светлая', async ({ page, db }) => {

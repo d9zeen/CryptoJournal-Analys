@@ -249,7 +249,7 @@ select pg_temp.expect_error($$insert into day_notes (day, text) values (current_
 select pg_temp.check(true, 'на Pro заметку дня записать нельзя (только Pro Plus)');
 select pg_temp.expect_error($$update profiles set palette = 'rainbow'$$, 'check constraint');
 select pg_temp.check(true, 'неизвестная палитра отклоняется и на Pro');
-update profiles set palette = 'mono';
+update profiles set palette = 'green_grey';
 select pg_temp.expect_error($$update profiles set palette = 'own'$$, 'profiles_palette_own_set');
 select pg_temp.expect_error($$update profiles set palette_own = 'red;}'$$, 'check constraint');
 update profiles set palette = 'own', palette_own = '155-80-50:20-80-50';

@@ -2,7 +2,8 @@
  * Палитра «плюса» и «минуса» — цвета прибыли и убытка по всему сайту (PnL, календарь, W / L).
  * По умолчанию 'classic' (зелёный и красный). Три палитры (FREE_PALETTES) — всем, остальные и своя пара — Pro / Pro Plus (проверка и в базе, миграции 0015, 0051).
  * Сами цвета — в src/styles/theme.css (:root[data-palette='…'], для обеих тем); здесь — список, переключение и что подходит к теме.
- * Пять новых — «как на проф-сайтах» (владелец 26.12.2026): TradingView, Bybit, Robinhood, сине-оранжевая и чёрно-белая.
+ * Пять новых (владелец 26.12.2026: «как на проф-сайтах», «по таким же правилам», что оттенки): идея — от TradingView, Robinhood и других,
+ * а сами цвета посчитаны под наши темы (контраст, яркость, дальтонизм, цвет кнопок) — примерочная «Плюс и минус CryptoHex».
  * Своя пара ('own') — краски в profiles.palette_own, цвета считает lib/customTheme.ts (pairTokens) и ставит прямо на <html>.
  * Выбор хранится в профиле (profiles.palette) и копией в браузере — чтобы ставить его до первой отрисовки, без мигания.
  */
@@ -11,7 +12,7 @@ import { colorDistance, contrast, pairFromText, pairToText, pairTokens, type Pai
 
 /** Порядок показа (на Basic доступные — первыми, см. PaletteStrip) */
 export const PALETTES = [
-  'classic', 'teal_red', 'green_scarlet', 'lime_orange', 'blue_orange', 'mono',
+  'classic', 'teal_red', 'lime_orange', 'blue_orange', 'cyan_rose', 'green_grey',
   'teal_salmon', 'sky_coral', 'cyan_wine', 'gold_indigo', 'emerald_ruby', 'aqua_tangerine', 'sage_terracotta',
 ] as const
 export type Palette = (typeof PALETTES)[number]
@@ -96,15 +97,14 @@ export function previewPair(pair: Pair | null) {
 export type Colors = { up: string; down: string }
 
 /**
- * Подходит ли пара к нынешней теме: плюс и минус читаются на карточке и не сливаются с цветом кнопок
- * (на янтаре золото и мандарин — как кнопка, винный почти не виден; на «чернилах» белый плюс — тоже кнопка).
+ * Подходит ли пара к нынешней теме: плюс и минус читаются на карточке (≥ 4,5) и не сливаются с цветом кнопок
+ * (на янтаре золото и мандарин — как кнопка, винный почти не виден). Новые пять подходят ко всем оттенкам.
  * Классика подходит всегда: у каждого оттенка она своя.
  */
-export function suitsTheme(p: PaletteChoice, c: Colors, theme: { surface: string; primary: string; light: boolean }): boolean {
+export function suitsTheme(p: PaletteChoice, c: Colors, theme: { surface: string; primary: string }): boolean {
   if (p === 'classic' || p === OWN) return true
   const both = [c.up, c.down]
-  // в светлой порог ниже: цвета старых палитр там утвердил владелец (3,4…4,7)
-  return both.every((x) => contrast(x, theme.surface) >= (theme.light ? 3.4 : 4) && colorDistance(x, theme.primary) >= 13.5)
+  return both.every((x) => contrast(x, theme.surface) >= 4.5 && colorDistance(x, theme.primary) >= 14)
 }
 
 const HEX = /^#[0-9a-f]{6}$/i
@@ -113,7 +113,7 @@ export function palettesForTheme(): ReadonlySet<Palette> {
   const root = document.documentElement
   const css = getComputedStyle(root)
   const read = (s: CSSStyleDeclaration, k: string) => s.getPropertyValue(k).trim()
-  const theme = { surface: read(css, '--color-surface'), primary: read(css, '--color-primary'), light: root.dataset.theme === 'light' }
+  const theme = { surface: read(css, '--color-surface'), primary: read(css, '--color-primary') }
   if (!HEX.test(theme.surface) || !HEX.test(theme.primary)) return new Set(PALETTES)
   const probe = document.createElement('i')
   probe.hidden = true
