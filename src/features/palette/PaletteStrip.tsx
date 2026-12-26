@@ -5,7 +5,7 @@
  * остальные — по кнопке «Ещё N — к этой теме подходят хуже»; последняя плашка — своя пара (меню settings/ThemeEditor, kind 'pair').
  * Три палитры — всем; остальные и своя на Basic под замком (ссылка на тарифы), доступные — первыми.
  */
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { fmt, useT } from '@/i18n'
 import { useProfile, useUpdateProfile, useUsage } from '@/features/settings/api'
@@ -32,14 +32,24 @@ export function PaletteStrip({ inline = false }: { inline?: boolean }) {
   const plan = usage?.plan
   const { palette: current, own } = chosenPalette(profile, plan)
   const paid = canUsePalette(OWN, plan)
+  // выбрали пару из «Ещё N» — она переезжает наверх, фокус клавиатуры едет за ней
+  const box = useRef<HTMLDivElement>(null)
+  const moved = useRef(false)
+  useEffect(() => {
+    if (!moved.current) return
+    moved.current = false
+    box.current?.querySelector<HTMLElement>(`[data-palette="${current}"]`)?.focus({ preventScroll: true })
+  }, [current])
 
   async function choose(p: PaletteChoice) {
     if (!canUsePalette(p, plan) || p === current) return
     setError(null)
+    moved.current = p !== OWN && !fits.has(p)
     applyPalette(p, own) // сразу видно на странице
     try {
       await update.mutateAsync({ palette: p })
     } catch (e) {
+      moved.current = false
       applyPalette(current, own)
       setError(dbErrorMessage(e, t))
     }
@@ -90,7 +100,7 @@ export function PaletteStrip({ inline = false }: { inline?: boolean }) {
   }
 
   return (
-    <div data-shot="palette" className={`flex flex-wrap gap-x-4 ${inline ? 'items-center gap-y-2 text-xs' : 'flex-col gap-y-2 text-sm'}`}>
+    <div ref={box} data-shot="palette" className={`flex flex-wrap gap-x-4 ${inline ? 'items-center gap-y-2 text-xs' : 'flex-col gap-y-2 text-sm'}`}>
       {/* в настройках (не inline) — крупнее: заголовок как у «Темы» и «Оттенка», плашки больше (владелец 21.12.2026) */}
       <div className={`flex flex-wrap items-baseline gap-1 gap-x-3 ${inline ? '' : 'justify-between'}`}>
         <span className={inline ? 'text-muted' : 'text-base font-semibold'}>{a.palette}</span>

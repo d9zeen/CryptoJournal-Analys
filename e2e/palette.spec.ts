@@ -31,8 +31,10 @@ test('сверху — пары, которые подходят к теме; с
   await expect(s.getByRole('radio', { name: 'Золото и индиго' })).toHaveCount(0)
   await s.getByRole('button', { name: 'Ещё 5 — к этой теме подходят хуже' }).click()
   await expect(s.getByRole('radio')).toHaveCount(13)
-  await s.getByRole('radio', { name: 'Синий и оранжевый' }).click()
+  // с клавиатуры: пара переезжает наверх, фокус — за ней
+  await s.getByRole('radio', { name: 'Синий и оранжевый' }).press('Enter')
   await expect.poll(() => db.palette).toBe('blue_orange')
+  await expect(s.getByRole('radio', { name: 'Синий и оранжевый' })).toBeFocused()
   expect(await token(page, '--color-profit')).toBe('#4c9dff')
   await s.getByRole('button', { name: /Ещё 4/ }).click()
   await expect(s.getByRole('radio', { name: 'Синий и оранжевый' })).toHaveAttribute('aria-checked', 'true')
