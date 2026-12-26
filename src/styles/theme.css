@@ -1803,3 +1803,31 @@ html.landing-intro:not(.landing-intro-out) :is(.animate-word, .animate-rise) {
 .connect-fields label { font-size: 0.9375rem; color: var(--color-text); font-weight: 550; }
 .connect-fields input, .connect-fields select { font-size: 0.9375rem; padding-block: 0.75rem; }
 .connect-fields p { font-size: 0.875rem; }
+
+/* Первый вход (dashboard/Welcome, вариант B владельца 26.12.2026): кривая-набросок рисуется один раз,
+   потом проявляется заливка и встаёт точка. Итог — в базовых стилях, анимация только «приводит» к нему. */
+.welcome-draw .welcome-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: welcome-line 2.2s cubic-bezier(0.22, 1, 0.36, 1) 0.35s backwards;
+}
+.welcome-draw .welcome-fill {
+  animation: welcome-fade 1s ease-out 1.6s backwards;
+}
+.welcome-draw .welcome-dot {
+  animation: welcome-dot 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 2.3s backwards;
+}
+@keyframes welcome-line {
+  from { stroke-dashoffset: 1; }
+}
+@keyframes welcome-fade {
+  from { opacity: 0; }
+}
+@keyframes welcome-dot {
+  from { opacity: 0; transform: scale(0.2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome-draw :is(.welcome-line, .welcome-fill, .welcome-dot) {
+    animation: none;
+  }
+}
