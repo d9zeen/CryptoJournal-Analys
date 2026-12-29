@@ -65,6 +65,8 @@ export type FakeDb = {
   planTrial?: boolean
   /** вход: неверный пароль (ответ 400 invalid_credentials) */
   loginFails?: boolean
+  /** регистрация: на эту почту аккаунт уже есть (Supabase отвечает пользователем без identities) */
+  emailTaken?: boolean
   /** регистрация с подтверждением почты: signUp возвращает пользователя без сессии («Проверь почту») */
   confirmEmail?: boolean
   /** вызовы входа / регистрации / писем: путь и тело */
@@ -169,11 +171,19 @@ export async function fakeSupabase(page: Page, db: FakeDb, { signedIn = true } =
       ;(db.authCalls ??= []).push({ path, body: null })
       return route.fulfill({ status: 204 })
     }
+    if (path === '/auth/v1/signup' && db.emailTaken) return json({ ...session(db).user, identities: [] })
     if (path === '/auth/v1/signup' && db.confirmEmail) return json({ ...session(db).user, identities: [{ id: 'x' }], confirmation_sent_at: new Date().toISOString() })
     if (path === '/auth/v1/signup') return json({ ...session(db), user: { ...session(db).user, identities: [{ id: 'x' }] } })
     if (path === '/auth/v1/resend' || path === '/auth/v1/recover') return json({})
     if (path === '/auth/v1/factors' && method === 'POST')
       return json({ id: 'f-new', type: 'totp', friendly_name: 'x', totp: { qr_code: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>', secret: 'JBSWY3DPEHPK3PXP', uri: 'otpauth://totp/x' } })
+    // код 2FA: подходит только 123456 — после него сессия подтверждена (aal2)
+    if (/^\/auth\/v1\/factors\/[^/]+\/challenge$/.test(path)) return json({ id: 'ch1', type: 'totp', expires_at: Math.floor(Date.now() / 1000) + 300 })
+    if (/^\/auth\/v1\/factors\/[^/]+\/verify$/.test(path)) {
+      if ((body() as { code?: string } | null)?.code !== '123456') return json({ code: 'mfa_verification_failed', error_code: 'mfa_verification_failed', msg: 'Invalid TOTP code entered' }, 422)
+      db.aal = 'aal2'
+      return json(session(db))
+    }
     if (path === '/auth/v1/logout') {
       ;(db.authCalls ??= []).push({ path: path + url.search, body: null })
       return route.fulfill({ status: 204 })

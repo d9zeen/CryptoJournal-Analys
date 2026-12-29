@@ -42,6 +42,7 @@ export function ResetPasswordPage() {
       {sent ? (
         // №6: «Проверь почту» и «Отправить ещё раз» (через 0:30)
         <CheckEmail
+          email={sent}
           text={fmt(t.auth.checkEmail.reset, { email: sent })}
           onResend={async () => {
             const error = await send(sent)

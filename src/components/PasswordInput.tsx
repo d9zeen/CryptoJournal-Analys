@@ -12,6 +12,8 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & {
   value: string
   /** подсветить поле цветом ошибки */
   invalid?: boolean
+  /** текст ошибки под полем (у поля с полоской — на месте подсказки, форма не прыгает) */
+  error?: string
   hint?: string
   meter?: boolean
 }
@@ -19,15 +21,21 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & {
 const LEVEL_BG = ['', 'bg-loss', 'bg-warning', 'bg-accent-fill', 'bg-profit']
 const LEVEL_TEXT = ['', 'text-loss', 'text-warning', 'text-accent', 'text-profit']
 
-export const fieldClass = (invalid?: boolean) =>
-  `w-full rounded-lg border bg-surface-2 px-3 py-2.5 text-base text-text outline-none transition-[border-color,box-shadow] placeholder:text-muted/60 focus:border-primary focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-primary)_20%,transparent)] sm:text-sm ${
-    invalid ? 'border-loss' : 'border-border'
-  }`
+/** рамка и кольцо фокуса; у поля с ошибкой — красные и в фокусе (фокус сам встаёт в такое поле) */
+export const fieldRing = (invalid?: boolean) =>
+  invalid
+    ? 'border-loss focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-loss)_20%,transparent)]'
+    : 'border-border focus:border-primary focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-primary)_20%,transparent)]'
 
-export function PasswordInput({ label, value, invalid, hint, meter, className = '', ...rest }: Props) {
+export const fieldClass = (invalid?: boolean) =>
+  `w-full rounded-lg border bg-surface-2 px-3 py-2.5 text-base text-text outline-none transition-[border-color,box-shadow] placeholder:text-muted/60 sm:text-sm ${fieldRing(invalid)}`
+
+export function PasswordInput({ label, value, invalid: marked, error, hint, meter, className = '', ...rest }: Props) {
   const t = useT()
   const p = t.auth.pw
   const id = useId()
+  const noteId = `${id}-note`
+  const invalid = marked || Boolean(error)
   const [show, setShow] = useState(false)
   const s = meter ? passwordStrength(value) : null
   const tips = s ? s.missing.slice(0, 2).map((m) => p.tips[m]) : []
@@ -39,6 +47,7 @@ export function PasswordInput({ label, value, invalid, hint, meter, className = 
       <div className="relative">
         <input
           id={id}
+          aria-describedby={error || hint || meter ? noteId : undefined}
           {...rest}
           value={value}
           type={show ? 'text' : 'password'}
@@ -73,7 +82,11 @@ export function PasswordInput({ label, value, invalid, hint, meter, className = 
           </svg>
         </button>
       </div>
-      {hint && !meter && <p className="text-xs text-muted">{hint}</p>}
+      {!meter && (error || hint) && (
+        <p id={noteId} className={`text-xs ${error ? 'text-loss' : 'text-muted'}`}>
+          {error ?? hint}
+        </p>
+      )}
       {s && (
         <div className="flex flex-col gap-1.5" data-meter={s.level}>
           <div className="grid grid-cols-4 gap-1" aria-hidden>
@@ -81,15 +94,18 @@ export function PasswordInput({ label, value, invalid, hint, meter, className = 
               <i key={n} className={`h-1.5 rounded-full transition-colors duration-300 ${n <= s.level ? LEVEL_BG[s.level] : 'bg-surface-2'}`} />
             ))}
           </div>
-          <p className="min-h-[1.25rem] text-xs text-muted" aria-live="polite">
-            {s.level > 0 && (
+          <p id={noteId} className="min-h-[1.25rem] text-xs text-muted" aria-live="polite">
+            {error ? (
+              <span className="text-loss">{error}</span>
+            ) : s.level > 0 ? (
               <>
                 <span className={`font-semibold ${LEVEL_TEXT[s.level]}`}>{p.levels[s.level]}</span>
                 {' · '}
                 {tips.length ? fmt(p.add, { list: tips.join(', ') }) : p.great}
               </>
+            ) : (
+              hint
             )}
-            {s.level === 0 && hint}
           </p>
         </div>
       )}

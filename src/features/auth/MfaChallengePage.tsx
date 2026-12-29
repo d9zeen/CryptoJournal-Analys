@@ -2,8 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { useT } from '@/i18n'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
-import { FormError } from '@/components/FormError'
 import { useShake } from '@/lib/motion'
+import { useFocusInvalid } from '@/lib/focus'
 import { AuthLayout } from './AuthLayout'
 import { useAuth } from './AuthProvider'
 import { useFactors, useRefreshSecurity, verifyCode } from './mfa'
@@ -19,6 +19,7 @@ export function MfaChallengePage() {
   const [loading, setLoading] = useState(false)
   const factor = factors?.verified[0]
   const [cardRef, shake] = useShake<HTMLDivElement>()
+  useFocusInvalid(cardRef, error)
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -41,9 +42,8 @@ export function MfaChallengePage() {
     <AuthLayout title={t.security.challengeTitle} cardRef={cardRef}>
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
         <p className="text-sm text-muted">{t.security.challengeHint}</p>
-        <FormError message={error} />
         <Input
-          invalid={Boolean(error)}
+          error={error ?? undefined}
           label={t.security.code}
           inputMode="numeric"
           autoComplete="one-time-code"
@@ -52,7 +52,10 @@ export function MfaChallengePage() {
           required
           autoFocus
           value={code}
-          onChange={(e) => setCode(e.target.value)}
+          onChange={(e) => {
+            setCode(e.target.value)
+            setError(null)
+          }}
         />
         <Button type="submit" loading={loading} disabled={!factor}>
           {t.security.confirm}
