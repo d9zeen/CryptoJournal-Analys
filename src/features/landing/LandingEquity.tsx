@@ -14,7 +14,8 @@ import { dateStyle, shortDate, withTime } from '@/features/dashboard/equityTime'
 const TOP = 22
 const BOTTOM = 30
 
-export function LandingEquity({ points, height = 380 }: { points: EquityPoint[]; height?: number }) {
+/** ground — цвет карточки под графиком: им красятся «шторка» и ободок точек, иначе, пока линия рисуется, виден чужой прямоугольник */
+export function LandingEquity({ points, height = 380, ground = 'surface' }: { points: EquityPoint[]; height?: number; ground?: 'surface' | 'bg' }) {
   const t = useT()
   const id = useId().replace(/:/g, '')
   const box = useRef<HTMLDivElement>(null)
@@ -85,12 +86,12 @@ export function LandingEquity({ points, height = 380 }: { points: EquityPoint[];
           {hp && hover !== null && (
             <>
               <line x1={x(hover)} x2={x(hover)} y1={TOP} y2={TOP + ih} stroke="var(--color-muted)" strokeOpacity={0.4} />
-              <circle cx={x(hover)} cy={y(hp.cum)} r={4.5} fill="var(--color-chart)" stroke="var(--color-surface)" strokeWidth={2} />
+              <circle cx={x(hover)} cy={y(hp.cum)} r={4.5} fill="var(--color-chart)" stroke={`var(--color-${ground})`} strokeWidth={2} />
             </>
           )}
           {last && (
             <g className="eq-end">
-              <circle cx={x(n - 1)} cy={y(last.cum)} r={4.5} fill="var(--color-chart)" stroke="var(--color-surface)" strokeWidth={2} />
+              <circle cx={x(n - 1)} cy={y(last.cum)} r={4.5} fill="var(--color-chart)" stroke={`var(--color-${ground})`} strokeWidth={2} />
               <text
                 x={wide ? x(n - 1) + 10 : x(n - 1)}
                 y={wide ? y(last.cum) : y(last.cum) - 10}
@@ -117,7 +118,7 @@ export function LandingEquity({ points, height = 380 }: { points: EquityPoint[];
       )}
       {/* шторка над областью графика: слева ось Y, справа подпись итога, снизу ось X */}
       <div aria-hidden className="pointer-events-none absolute top-0 overflow-hidden" style={{ left: LEFT, right, bottom: BOTTOM }}>
-        <div className="eq-curtain size-full bg-surface" />
+        <div className={`eq-curtain size-full ${ground === 'bg' ? 'bg-bg' : 'bg-surface'}`} />
       </div>
     </div>
   )

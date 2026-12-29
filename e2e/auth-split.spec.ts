@@ -31,6 +31,14 @@ test('глаз закрывается на пароле и приоткрыва�
   await expect(diary.getByRole('heading', { name: 'Сделки запишутся сами' })).toBeVisible()
   await expect(diary.locator('[data-diary-email]')).toHaveText('trader@gmail.com')
   await expect(diary).toContainText('Пример на выдуманных сделках')
+  // «шторка», из-под которой рисуется кривая, — цвета карточки, а не светлый прямоугольник поверх неё
+  const [curtain, card] = await diary.locator('.eq-curtain').evaluate((el) => {
+    const bg = (e: Element) => getComputedStyle(e).backgroundColor
+    let up = el.parentElement!
+    while (bg(up) === 'rgba(0, 0, 0, 0)') up = up.parentElement!
+    return [bg(el), bg(up)]
+  })
+  expect(curtain).toBe(card)
   // сделки приходят по одной
   await expect(diary).toHaveAttribute('data-register-diary', '43')
   // на вход и обратно: глаз и дневник — те же, меняется только форма
