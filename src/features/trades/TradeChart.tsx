@@ -149,11 +149,12 @@ function ExcursionPanel({ ex, open }: { ex: Excursion; open: boolean }) {
             <div className="mt-1 text-sm">{c.efficiencyNone}</div>
           ) : (
             <>
-              <div className={`num mt-1 text-lg font-semibold ${ex.efficiency < 0 ? 'text-loss' : 'text-text'}`}>{formatPercent(ex.efficiency, 0)}</div>
-              {/* шкала: сколько лучшего движения забрано */}
+              <div className={`num mt-1 text-lg font-semibold ${ex.lossExit ? 'text-loss' : 'text-text'}`}>{formatPercent(ex.efficiency, 0)}</div>
+              {/* шкала: сколько лучшего движения забрано (0…100 %) */}
               <div className="mt-2 h-1.5 max-w-56 overflow-hidden rounded-full bg-border">
-                <div className="h-full origin-left rounded-full bg-primary" style={{ transform: `scaleX(${Math.max(0, ex.efficiency)})` }} />
+                <div className="h-full origin-left rounded-full bg-primary" style={{ transform: `scaleX(${ex.efficiency})` }} />
               </div>
+              {ex.lossExit && <div className="num mt-1.5 text-xs text-muted">{fmt(c.efficiencyLoss, { v: `+${formatPercent(ex.mfePct, 2)}` })}</div>}
             </>
           )}
         </div>

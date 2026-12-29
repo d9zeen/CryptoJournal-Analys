@@ -54,10 +54,11 @@ describe('excursion — MAE / MFE', () => {
     expect(e.efficiency).toBe(1)
   })
 
-  it('убыточная сделка: эффективность меньше нуля, MAE не меньше убытка', () => {
+  it('убыточная сделка: эффективность 0 (не −250 %), MAE не меньше убытка', () => {
     const e = excursion(candles([[100.5, 99], [101, 97]], T0), M, { ...base, side: 'long', exit_price: 97.5 })!
     expect(e.mae).toBeCloseTo(3)
-    expect(e.efficiency).toBeCloseTo(-2.5 / 1)
+    expect(e.efficiency).toBe(0)
+    expect(e.lossExit).toBe(true)
   })
 
   it('цена ни разу не ушла в плюс — эффективности нет', () => {
