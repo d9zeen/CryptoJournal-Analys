@@ -69,7 +69,7 @@ export function RegisterDiary({ email, title, text }: { email: string; title: st
               <dd className="num text-lg font-semibold">{sum.closed}</dd>
             </div>
           </dl>
-          <LandingEquity points={equity} height={250} />
+          <LandingEquity points={equity} height={250} ground="bg" />
           <CoinIconsOverride.Provider value={DIARY_COIN_ICONS}>
             <ul className="mt-2 border-t border-border">
               {shown
