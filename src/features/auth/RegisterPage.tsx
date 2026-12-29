@@ -1,6 +1,5 @@
 import { getLang } from '@/lib/locale'
 import { useState, type FormEvent } from 'react'
-import { DocLinks } from '@/features/legal/DocPage'
 import { Link, useNavigate } from 'react-router'
 import { supabase } from '@/lib/supabase'
 import { fmt, useT } from '@/i18n'
@@ -9,7 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { FormError } from '@/components/FormError'
 import { PasswordInput } from '@/components/PasswordInput'
 import { pause, useShake } from '@/lib/motion'
-import { AuthLayout } from './AuthLayout'
+import { useAuthScene } from './AuthSplit'
 import { OAuthButtons } from './OAuthButtons'
 import { CheckEmail } from './CheckEmail'
 import { authErrorField, authErrorMessage, passwordProblem } from './errors'
@@ -18,7 +17,8 @@ import { captureRef, pendingRef } from '@/lib/referral'
 import { useFocusInvalid } from '@/lib/focus'
 
 /**
- * Регистрация: полоска надёжности пароля (только подсказка). Пароль — один раз: опечатку видно глазиком (29.12.2026).
+ * Регистрация — внутри AuthSplit (29.12.2026): над формой большой глаз, справа живой дневник; почта и ошибки идут к ним через useAuthScene.
+ * Полоска надёжности пароля (только подсказка). Пароль — один раз: опечатку видно глазиком (29.12.2026).
  * Ошибка — у своего поля (и фокус туда); не про поле (нет связи, много попыток) — над формой.
  * Подтверждение почты включено → экран «Проверь почту» (№6); выключено (signUp сразу вернул сессию) → галочка и в дневник.
  */
@@ -36,8 +36,9 @@ export function RegisterPage() {
     return pendingRef()
   })
   const [done, setDone] = useState(false)
-  const [cardRef, shake] = useShake<HTMLDivElement>()
-  useFocusInvalid(cardRef, error)
+  const [formRef, shake] = useShake<HTMLDivElement>()
+  useFocusInvalid(formRef, error)
+  useAuthScene({ email: sentTo ?? email, side: 'signup', eye: sentTo ? 'sent' : done ? 'approved' : loading ? 'sending' : 'form', failed: error !== null, box: formRef })
   const fieldError = (field: 'email' | 'password') => (error?.field === field ? error.text : undefined)
 
   const fail = (text: string, field: 'email' | 'password' | null) => {
@@ -83,28 +84,27 @@ export function RegisterPage() {
 
   if (sentTo) {
     return (
-      <AuthLayout title={t.auth.register.title}>
-        <CheckEmail email={sentTo} text={fmt(t.auth.checkEmail.signup, { email: sentTo })} onResend={resend} />
+      <>
+        <h1 className="sr-only">{t.auth.register.title}</h1>
+        <div className="mt-4">
+          <CheckEmail email={sentTo} text={fmt(t.auth.checkEmail.signup, { email: sentTo })} onResend={resend} />
+        </div>
         <Link to="/login" className="mt-4 block text-center text-sm text-primary hover:underline">
           {t.auth.register.toLogin}
         </Link>
-      </AuthLayout>
+      </>
     )
   }
 
   return (
-    <AuthLayout
-      title={t.auth.register.title}
-      cardRef={cardRef}
-      lead={
-        !invited && (
-          <p data-trial className="text-sm text-pretty text-muted">
-            <span className="font-semibold text-primary-ink">{t.auth.register.trial}.</span> {t.auth.register.trialAfter}
-          </p>
-        )
-      }
-    >
-      <form onSubmit={onSubmit} className="flex flex-col gap-4">
+    <div ref={formRef} className="mt-2">
+      <h1 className="text-center text-2xl font-bold tracking-tight">{t.auth.register.title}</h1>
+      {!invited && (
+        <p data-trial className="mt-1.5 text-center text-sm text-balance text-muted">
+          <span className="font-semibold text-primary-ink">{t.auth.register.trial}.</span> {t.auth.register.trialAfter}
+        </p>
+      )}
+      <form onSubmit={onSubmit} className="mt-5 flex flex-col gap-4">
         {invited && (
           <p data-invited className="rounded-lg border border-primary/50 px-3 py-2.5 text-sm text-pretty">
             {t.auth.register.invited}
@@ -146,10 +146,7 @@ export function RegisterPage() {
             {t.auth.register.toLogin}
           </Link>
         </p>
-        <p className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-center text-xs">
-          <DocLinks className="text-muted hover:text-text hover:underline" />
-        </p>
       </form>
-    </AuthLayout>
+    </div>
   )
 }

@@ -22,7 +22,7 @@ const TOUCH_IDLE_FRAME_MS = 1000 / 15
 
 type Instance = { eye: AsciiEye; canvas: HTMLCanvasElement; visible: boolean; paint: () => void; ctl: Control | null }
 
-/** Ручное управление глазом (заставка главной, landing/LandingIntro): куда смотреть, веко, змеиный зрачок. Управляемый глаз не засыпает */
+/** Ручное управление глазом (заставка главной, landing/LandingIntro; регистрация, auth/WatchingEye): куда смотреть, веко, змеиный зрачок. Управляемый глаз не засыпает */
 export type EyeDriver = {
   /** смотреть в точку экрана (null — снова сам по сторонам) */
   look: (x: number | null, y?: number) => void
@@ -31,7 +31,8 @@ export type EyeDriver = {
   /** быстрые рывки взгляда */
   quick: (on: boolean) => void
 }
-type Control = { at: { x: number; y: number } | null }
+/** last — когда глазом управляли последний раз: дальше он стоит, и кадры реже */
+type Control = { at: { x: number; y: number } | null; last: number }
 
 const instances = new Set<Instance>()
 const pointer = { x: 0, y: 0, has: false, last: typeof performance !== 'undefined' ? performance.now() : 0 }
@@ -98,8 +99,9 @@ function loop(now: number) {
   for (const inst of instances) if (inst.visible) stepOne(inst, dt, now)
   // спит (мышь стоит, веко закрыто) или телефон без касаний — следующий кадр по таймеру, а не 60 раз в секунду:
   // пустые кадры requestAnimationFrame сами по себе съедали процессор телефона (аудит 22.12.2026)
-  const driven = [...instances].some((i) => i.visible && i.ctl)
-  const wait = driven ? 0 : !touch && idle > SLEEP_MS + DOZE_AFTER_MS ? DOZE_FRAME_MS : touch && idle > TOUCH_LOOK_MS ? TOUCH_IDLE_FRAME_MS : 0
+  // управляемый глаз не спит, но если им 5 с никто не управлял и мышь стоит — 15 кадров/с: регистрация может быть открыта долго
+  const led = Math.max(0, ...[...instances].map((i) => (i.visible && i.ctl ? i.ctl.last : 0)))
+  const wait = led ? (idle > SLEEP_MS && now - led > SLEEP_MS ? TOUCH_IDLE_FRAME_MS : 0) : !touch && idle > SLEEP_MS + DOZE_AFTER_MS ? DOZE_FRAME_MS : touch && idle > TOUCH_LOOK_MS ? TOUCH_IDLE_FRAME_MS : 0
   if (wait) timer = window.setTimeout(() => {
     timer = 0
     start()
@@ -115,8 +117,8 @@ function start() {
   if (!raf && instances.size) raf = requestAnimationFrame(loop)
 }
 
-/** Размер — классами, пропорция 3 : 2 (h-10 w-15 = 60 × 40) */
-export function EyeMark({ className = 'h-10 w-15', driver }: { className?: string; driver?: RefObject<EyeDriver | null> }) {
+/** Размер — классами, пропорция 3 : 2 (h-10 w-15 = 60 × 40). density — подробность управляемого глаза: точек на CSS-пиксель */
+export function EyeMark({ className = 'h-10 w-15', driver, density = 1 }: { className?: string; driver?: RefObject<EyeDriver | null>; density?: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -141,7 +143,7 @@ export function EyeMark({ className = 'h-10 w-15', driver }: { className?: strin
       if (!width || !height) return
       // большой управляемый глаз заставки — точка в точку по CSS-пикселям: каждая точка считается на процессоре,
       // и с запасом ×2 кадр выходил 40–70 мс (рывки вместо 60 кадров/с, владелец 25.12.2026)
-      const dpr = driver ? 1 : Math.min(window.devicePixelRatio || 1, 2)
+      const dpr = driver ? density : Math.min(window.devicePixelRatio || 1, 2)
       const over = !driver && dpr < 1.5 ? 2 : 1
       canvas.width = Math.round(width * dpr)
       canvas.height = Math.round(height * dpr)
@@ -151,19 +153,25 @@ export function EyeMark({ className = 'h-10 w-15', driver }: { className?: strin
       line = over === 2 ? 4 : 3
       paint() // сразу кадр, не дожидаясь цикла (и на случай, если вкладка в фоне)
     }
-    const inst: Instance = { eye, canvas, visible: false, paint, ctl: driver ? { at: null } : null }
+    const inst: Instance = { eye, canvas, visible: false, paint, ctl: driver ? { at: null, last: performance.now() } : null }
     if (driver && inst.ctl) {
       const ctl = inst.ctl
       driver.current = {
         look: (x, y = 0) => {
           ctl.at = x === null ? null : { x, y }
+          if (x !== null) ctl.last = performance.now()
           start()
         },
         lid: (v) => {
           eye.lid = v
+          ctl.last = performance.now()
           start()
         },
-        poke: () => eye.poke(),
+        poke: () => {
+          eye.poke()
+          ctl.last = performance.now()
+          start()
+        },
         quick: (on) => {
           eye.quick = on
         },
@@ -198,7 +206,7 @@ export function EyeMark({ className = 'h-10 w-15', driver }: { className?: strin
       mo.disconnect()
       canvas.removeEventListener('pointerdown', poke)
     }
-  }, [driver])
+  }, [driver, density])
 
   return <canvas ref={ref} aria-hidden className={`${className} block shrink-0`} />
 }

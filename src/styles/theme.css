@@ -1067,6 +1067,23 @@
     opacity: 0;
   }
 }
+/* штамп «Принято» на чеке регистрации (auth/ConfirmedPage): крупный, чернилами цвета кнопок. В тёмной теме бумага серая,
+   а кнопки светлые — чернил бумаги больше, иначе штамп бледный (контраст на всех оттенках ≥ 4,5) */
+.receipt-approved {
+  --stamp: 34%;
+  color: color-mix(in oklab, var(--color-primary) var(--stamp), var(--color-paper-ink));
+  transform: rotate(-7deg);
+  animation: receipt-approved 0.26s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+:root[data-theme='light'] .receipt-approved {
+  --stamp: 62%;
+}
+@keyframes receipt-approved {
+  from {
+    transform: rotate(-7deg) scale(1.7);
+    opacity: 0;
+  }
+}
 [data-receipts='wait'] .receipt-feed {
   transform: translateY(-104%);
 }
