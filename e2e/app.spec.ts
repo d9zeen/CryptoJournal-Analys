@@ -1672,8 +1672,10 @@ test('логотип-глаз при «уменьшить движение» в 
   expect(await snap()).not.toBe(left)
 })
 
-test('логотип-глаз: вне экрана цикл кадров стоит, появился — снова рисует (аудит 04.12.2026)', async ({ page, db }) => {
-  // считаем вызовы requestAnimationFrame на странице входа: кроме глаза там ничего не анимируется
+// логотип (сброс пароля) и большой глаз входа — он управляемый (auth/WatchingEye); уже 1024px дневника рядом нет, и движется только глаз
+for (const path of ['reset-password', 'login']) test(`глаз на /${path}: вне экрана цикл кадров стоит, появился — снова рисует (аудит 04.12.2026)`, async ({ page, db }) => {
+  // считаем вызовы requestAnimationFrame: кроме глаза на этих страницах ничего не анимируется
+  if ((page.viewportSize()?.width ?? 0) > 1000) await page.setViewportSize({ width: 1000, height: 900 })
   await page.addInitScript(() => {
     const w = window as unknown as { __raf: number }
     w.__raf = 0
@@ -1684,7 +1686,7 @@ test('логотип-глаз: вне экрана цикл кадров сто�
     }
   })
   await fakeSupabase(page, db, { signedIn: false })
-  await page.goto('login')
+  await page.goto(path)
   const eyes = page.locator('canvas[aria-hidden]')
   await expect(eyes.first()).toBeVisible()
   const rafs = async (ms: number) => {
@@ -1702,4 +1704,10 @@ test('логотип-глаз: вне экрана цикл кадров сто�
   await eyes.evaluateAll((els) => els.forEach((e) => ((e as HTMLElement).style.display = '')))
   await page.waitForTimeout(200)
   expect(await rafs(800)).toBeGreaterThan(10)
+  // большой глаз не засыпает, но без дела рисует реже (15 кадров/с), а не 60
+  if (path !== 'login') return
+  await page.waitForTimeout(5600)
+  const before = await page.evaluate(() => (window as unknown as { __raf: number }).__raf)
+  await page.waitForTimeout(1000)
+  expect((await page.evaluate(() => (window as unknown as { __raf: number }).__raf)) - before).toBeLessThan(25)
 })

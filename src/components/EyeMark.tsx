@@ -159,7 +159,7 @@ export function EyeMark({ className = 'h-10 w-15', driver, density = 1 }: { clas
       driver.current = {
         look: (x, y = 0) => {
           ctl.at = x === null ? null : { x, y }
-          ctl.last = performance.now()
+          if (x !== null) ctl.last = performance.now()
           start()
         },
         lid: (v) => {
