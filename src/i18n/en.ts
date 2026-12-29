@@ -74,6 +74,8 @@ export const en: Dict = {
     register: {
       title: 'Sign up',
       invited: 'You were invited: +7 days of Pro Plus on top of the trial, 14 days in total.',
+      trial: '7 days of Pro Plus for free',
+      trialAfter: 'After that you can stay on Basic, which is free too.',
       submit: 'Create account',
       hasAccount: 'Already have an account?',
       toLogin: 'Log in',
@@ -98,6 +100,7 @@ export const en: Dict = {
       levels: ['', 'Weak', 'Fair', 'Good', 'Strong'],
       add: 'add {list}',
       great: 'great password',
+      min: 'At least 6 characters',
       tips: { length: 'at least 6 characters', long: 'up to 10 characters', digit: 'a digit', case: 'a capital letter', symbol: 'a symbol (!, #, …)' },
     },
     checkEmail: {
@@ -105,6 +108,7 @@ export const en: Dict = {
       signup: 'We sent an email to {email}. Open the link in it and your account is ready.',
       reset: 'If the account {email} exists, a password reset link is on its way.',
       spam: 'Nothing yet? Check your spam folder.',
+      open: 'Open mailbox',
       resend: 'Send again',
       resendIn: 'Send again in {time}',
       resent: 'Sent again.',

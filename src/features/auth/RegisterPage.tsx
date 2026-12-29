@@ -12,12 +12,14 @@ import { pause, useShake } from '@/lib/motion'
 import { AuthLayout } from './AuthLayout'
 import { OAuthButtons } from './OAuthButtons'
 import { CheckEmail } from './CheckEmail'
-import { authErrorMessage, passwordProblem } from './errors'
+import { authErrorField, authErrorMessage, passwordProblem } from './errors'
 import { appUrl } from '@/lib/url'
 import { captureRef, pendingRef } from '@/lib/referral'
+import { useFocusInvalid } from '@/lib/focus'
 
 /**
- * Регистрация: полоска надёжности пароля (только подсказка), ошибки — как во входе (№4).
+ * Регистрация: полоска надёжности пароля (только подсказка). Пароль — один раз: опечатку видно глазиком (29.12.2026).
+ * Ошибка — у своего поля (и фокус туда); не про поле (нет связи, много попыток) — над формой.
  * Подтверждение почты включено → экран «Проверь почту» (№6); выключено (signUp сразу вернул сессию) → галочка и в дневник.
  */
 export function RegisterPage() {
@@ -25,7 +27,6 @@ export function RegisterPage() {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [password2, setPassword2] = useState('')
   const [error, setError] = useState<{ text: string; field: 'email' | 'password' | null } | null>(null)
   const [sentTo, setSentTo] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -36,6 +37,8 @@ export function RegisterPage() {
   })
   const [done, setDone] = useState(false)
   const [cardRef, shake] = useShake<HTMLDivElement>()
+  useFocusInvalid(cardRef, error)
+  const fieldError = (field: 'email' | 'password') => (error?.field === field ? error.text : undefined)
 
   const fail = (text: string, field: 'email' | 'password' | null) => {
     setError({ text, field })
@@ -46,7 +49,6 @@ export function RegisterPage() {
     e.preventDefault()
     setError(null)
     if (passwordProblem(password)) return fail(t.auth.errors.passwordShort, 'password')
-    if (password !== password2) return fail(t.auth.errors.passwordMismatch, 'password')
 
     setLoading(true)
     const cleanEmail = email.trim()
@@ -62,7 +64,7 @@ export function RegisterPage() {
       },
     })
     setLoading(false)
-    if (error) return fail(authErrorMessage(error, t), error.code === 'weak_password' ? 'password' : 'email')
+    if (error) return fail(authErrorMessage(error, t), authErrorField(error))
     // Supabase не раскрывает, что email занят: возвращает пользователя без identities
     if (data.user && data.user.identities?.length === 0) return fail(t.auth.errors.userExists, 'email')
     // Подтверждение email выключено → сессия есть сразу: галочка и в дневник, без «Проверь почту»
@@ -82,7 +84,7 @@ export function RegisterPage() {
   if (sentTo) {
     return (
       <AuthLayout title={t.auth.register.title}>
-        <CheckEmail text={fmt(t.auth.checkEmail.signup, { email: sentTo })} onResend={resend} />
+        <CheckEmail email={sentTo} text={fmt(t.auth.checkEmail.signup, { email: sentTo })} onResend={resend} />
         <Link to="/login" className="mt-4 block text-center text-sm text-primary hover:underline">
           {t.auth.register.toLogin}
         </Link>
@@ -91,7 +93,17 @@ export function RegisterPage() {
   }
 
   return (
-    <AuthLayout title={t.auth.register.title} cardRef={cardRef}>
+    <AuthLayout
+      title={t.auth.register.title}
+      cardRef={cardRef}
+      lead={
+        !invited && (
+          <p data-trial className="text-sm text-pretty text-muted">
+            <span className="font-semibold text-primary-ink">{t.auth.register.trial}.</span> {t.auth.register.trialAfter}
+          </p>
+        )
+      }
+    >
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
         {invited && (
           <p data-invited className="rounded-lg border border-primary/50 px-3 py-2.5 text-sm text-pretty">
@@ -99,32 +111,31 @@ export function RegisterPage() {
           </p>
         )}
         <OAuthButtons />
-        <FormError message={error?.text ?? null} />
+        <FormError message={error && !error.field ? error.text : null} />
         <Input
           label={t.auth.email}
           type="email"
           autoComplete="email"
           required
-          invalid={error?.field === 'email'}
+          error={fieldError('email')}
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value)
+            if (error?.field === 'email') setError(null)
+          }}
         />
         <PasswordInput
           label={t.auth.password}
           autoComplete="new-password"
           required
           meter
-          invalid={error?.field === 'password'}
+          hint={t.auth.pw.min}
+          error={fieldError('password')}
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        <PasswordInput
-          label={t.auth.passwordRepeat}
-          autoComplete="new-password"
-          required
-          invalid={error?.field === 'password'}
-          value={password2}
-          onChange={(e) => setPassword2(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value)
+            if (error?.field === 'password') setError(null)
+          }}
         />
         <Button type="submit" loading={loading} done={done}>
           {t.auth.register.submit}

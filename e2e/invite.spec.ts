@@ -30,7 +30,7 @@ test('регистрация по ссылке: подсказка и код у�
   await expect(page.locator('[data-invited]')).toHaveText('Вас пригласили: +7 дней Pro Plus к пробным, всего 14 дней.')
   await page.getByLabel('Почта').fill('friend@test.dev')
   await page.getByLabel('Пароль', { exact: true }).fill('Secret-pass-123')
-  await page.getByLabel('Повторите пароль').fill('Secret-pass-123')
+  await expect(page.locator('[data-trial]')).toHaveCount(0)
   await page.getByRole('button', { name: 'Создать аккаунт' }).click()
   await expect(page.locator('[data-check-email]')).toBeVisible()
   expect((db.authCalls ?? []).find((c) => c.path === '/auth/v1/signup')?.body).toMatchObject({ data: { ref: 'AB12CD34' } })

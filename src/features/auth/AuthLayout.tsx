@@ -5,8 +5,11 @@ import { useT } from '@/i18n'
 import { LangSwitch } from '@/components/LangSwitch'
 import { ThemeToggle } from '@/components/ThemeToggle'
 
-/** cardRef — карточка формы (useShake: «мотает головой» при ошибке) */
-export function AuthLayout({ title, children, cardRef }: { title: string; children: ReactNode; cardRef?: RefObject<HTMLDivElement | null> }) {
+/**
+ * lead — пояснение под заголовком (регистрация: «7 дней Pro Plus бесплатно»).
+ * cardRef — карточка формы (useShake: «мотает головой» при ошибке)
+ */
+export function AuthLayout({ title, lead, children, cardRef }: { title: string; lead?: ReactNode; children: ReactNode; cardRef?: RefObject<HTMLDivElement | null> }) {
   const t = useT()
   return (
     <main className="relative flex min-h-dvh flex-col items-center justify-center px-4 py-10">
@@ -21,7 +24,8 @@ export function AuthLayout({ title, children, cardRef }: { title: string; childr
       </div>
       <div ref={cardRef} className="w-full max-w-sm">
         <Card className="rise w-full [--i:1]">
-          <h1 className="mb-5 text-lg font-semibold">{title}</h1>
+          <h1 className={`${lead ? 'mb-1.5' : 'mb-5'} text-lg font-semibold`}>{title}</h1>
+          {lead && <div className="mb-5">{lead}</div>}
           {children}
         </Card>
       </div>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AuthApiError, AuthRetryableFetchError } from '@supabase/supabase-js'
 import { ru } from '@/i18n/ru'
-import { authErrorMessage } from './errors'
+import { authErrorField, authErrorMessage } from './errors'
 
 describe('authErrorMessage', () => {
   it('нет связи с Supabase → понятный текст про сеть', () => {
@@ -13,6 +13,17 @@ describe('authErrorMessage', () => {
   })
   it('неизвестная ошибка → общий текст с кодом', () => {
     expect(authErrorMessage(new AuthApiError('x', 500, 'unexpected_failure'), ru)).toContain('unexpected_failure')
+  })
+})
+
+describe('authErrorField — у какого поля ошибка', () => {
+  it('почта занята — у почты, слабый пароль — у пароля', () => {
+    expect(authErrorField(new AuthApiError('x', 422, 'user_already_exists'))).toBe('email')
+    expect(authErrorField(new AuthApiError('x', 422, 'weak_password'))).toBe('password')
+  })
+  it('не про поле — над формой', () => {
+    expect(authErrorField(new AuthRetryableFetchError('Failed to fetch', 0))).toBeNull()
+    expect(authErrorField(new AuthApiError('x', 429, 'over_email_send_rate_limit'))).toBeNull()
   })
 })
 

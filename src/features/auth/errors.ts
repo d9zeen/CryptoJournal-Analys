@@ -33,6 +33,21 @@ export function authErrorMessage(error: AuthError, t: Dict): string {
   }
 }
 
+/** У какого поля показать ошибку сервера; null — она не про поле (нет связи, слишком много попыток): сообщение над формой */
+export function authErrorField(error: AuthError): 'email' | 'password' | null {
+  switch (error.code) {
+    case 'weak_password':
+      return 'password'
+    case 'user_already_exists':
+    case 'email_exists':
+    case 'email_address_invalid':
+    case 'email_address_not_authorized':
+      return 'email'
+    default:
+      return null
+  }
+}
+
 /** Минимум 6 символов — как минимум у Supabase; других требований нет (решение владельца 06.11.2026: простые пароли разрешены) */
 export const MIN_PASSWORD_LENGTH = 6
 

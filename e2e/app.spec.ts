@@ -20,10 +20,46 @@ test.describe('вход', () => {
     await fakeSupabase(page, db, { signedIn: false })
     await page.goto('register')
     await page.getByLabel('Почта').fill('new@example.com')
-    await page.getByLabel('Пароль', { exact: true }).fill('abc12')
-    await page.getByLabel('Повторите пароль').fill('abc12')
+    const field = page.getByLabel('Пароль', { exact: true })
+    // правило видно до ошибки, повторять пароль не просим
+    await expect(field).toHaveAccessibleDescription('Не короче 6 символов')
+    await expect(page.locator('input[type="password"]')).toHaveCount(1)
+    await field.fill('abc12')
     await page.getByRole('button', { name: 'Создать аккаунт' }).click()
-    await expect(page.getByText('Пароль должен быть не короче 6 символов')).toBeVisible()
+    // ошибка — у самого поля, фокус в нём; начал исправлять — ошибка ушла
+    await expect(field).toHaveAccessibleDescription('Пароль должен быть не короче 6 символов')
+    await expect(field).toBeFocused()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await field.fill('abc123')
+    await expect(field).not.toHaveAttribute('aria-invalid', 'true')
+  })
+
+  test('регистрация: сказано про 7 дней Pro Plus, занятая почта — ошибка у поля почты', async ({ page, db }) => {
+    db.emailTaken = true
+    await fakeSupabase(page, db, { signedIn: false })
+    await page.goto('register')
+    await expect(page.locator('[data-trial]')).toHaveText('7 дней Pro Plus бесплатно. Потом можно остаться на Basic, он тоже бесплатный.')
+    await page.getByLabel('Почта').fill('trader@example.com')
+    await page.getByLabel('Пароль', { exact: true }).fill('qwerty12')
+    await page.getByRole('button', { name: 'Создать аккаунт' }).click()
+    await expect(page.getByLabel('Почта')).toHaveAccessibleDescription('Пользователь с таким email уже существует')
+    await expect(page.getByLabel('Почта')).toBeFocused()
+  })
+
+  test('«Проверьте почту»: у известной почты — кнопка «Открыть почту», у своей на домене её нет', async ({ page, db }) => {
+    db.confirmEmail = true
+    await fakeSupabase(page, db, { signedIn: false })
+    for (const [email, url] of [['new@gmail.com', 'https://mail.google.com/'], ['new@example.com', null]] as const) {
+      await page.goto('register')
+      await page.getByLabel('Почта').fill(email)
+      await page.getByLabel('Пароль', { exact: true }).fill('qwerty12')
+      await page.getByRole('button', { name: 'Создать аккаунт' }).click()
+      const box = page.locator('[data-check-email]')
+      await expect(box).toContainText(email)
+      const open = box.getByRole('link', { name: 'Открыть почту' })
+      if (url) await expect(open).toHaveAttribute('href', url)
+      else await expect(open).toHaveCount(0)
+    }
   })
 
   test('глазик показывает и прячет пароль', async ({ page, db }) => {
@@ -69,7 +105,6 @@ test.describe('вход', () => {
     await page.getByLabel('Пароль', { exact: true }).fill('qwerty')
     // полоска надёжности только подсказывает: простой пароль из 6 символов разрешён
     await expect(page.getByText('Слабый')).toBeVisible()
-    await page.getByLabel('Повторите пароль').fill('qwerty')
     await page.getByRole('button', { name: 'Создать аккаунт' }).click()
     const box = page.locator('[data-check-email]')
     await expect(box.getByRole('heading', { name: 'Проверьте почту' })).toBeVisible()
@@ -91,7 +126,6 @@ test.describe('вход', () => {
     await page.goto('register')
     await page.getByLabel('Почта').fill('new@example.com')
     await page.getByLabel('Пароль', { exact: true }).fill('qwerty12')
-    await page.getByLabel('Повторите пароль').fill('qwerty12')
     await page.getByRole('button', { name: 'Создать аккаунт' }).click()
     await expect(page).toHaveURL(/\/dashboard$/)
     await expect(page.locator('[data-check-email]')).toHaveCount(0)
@@ -103,6 +137,16 @@ test.describe('вход', () => {
     await page.goto('dashboard')
     await expect(page.getByRole('heading', { name: 'Подтверждение входа' })).toBeVisible()
     await expect(page.getByText('Реализованный PnL')).toHaveCount(0)
+    // неверный код — ошибка у поля, поле пустое и в фокусе; верный — в дневник
+    const code = page.getByLabel('Код из приложения')
+    await code.fill('000000')
+    await page.getByRole('button', { name: 'Подтвердить' }).click()
+    await expect(code).toHaveAccessibleDescription('Код не подошёл. Проверьте время на телефоне и попробуйте новый код.')
+    await expect(code).toHaveValue('')
+    await expect(code).toBeFocused()
+    await code.fill('123456')
+    await page.getByRole('button', { name: 'Подтвердить' }).click()
+    await expect(page.getByRole('heading', { name: 'Статистика', level: 1 })).toBeVisible()
   })
 })
 
