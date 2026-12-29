@@ -8,7 +8,8 @@
  * Берутся свечи, которые пересекаются со временем сделки (точность — до одной свечи: в свече входа может быть цена чуть раньше входа).
  * Цены входа и выхода тоже входят в экстремумы — даже если свечи другой биржи, MFE не меньше результата, а MAE не меньше убытка.
  * В долларах — × количество монет (размер / цена входа), в R — / (|вход − стоп|), если стоп указан.
- * Эффективность выхода = взятое движение / MFE (1 = вышел на самом лучшем месте; меньше нуля — закрыл в минус).
+ * Эффективность выхода = взятое движение / MFE, от 0 до 1 (1 = вышел на самом лучшем месте).
+ * Закрыл в минус — 0 и lossExit: отношение «убыток / крошечный плюс» давало −567 % (владелец 29.12.2026), такое число ничего не говорит.
  */
 import type { Side } from './trade'
 
@@ -24,6 +25,8 @@ export type Excursion = {
   maeR: number | null
   /** взятое / лучшее (null — сделка открыта или цена ни разу не ушла в плюс) */
   efficiency: number | null
+  /** цена уходила в плюс, но сделка закрыта в минус (эффективность тогда 0) */
+  lossExit: boolean
   /** время свечей, где была лучшая и худшая точка (для отметок на графике) */
   mfeAt: number | null
   maeAt: number | null
@@ -77,7 +80,8 @@ export function excursion(
     maeUsd: qty === null ? null : mae * qty,
     mfeR: risk === null ? null : mfe / risk,
     maeR: risk === null ? null : mae / risk,
-    efficiency: captured === null || mfe <= 0 ? null : Math.max(-9.99, Math.min(1, captured / mfe)),
+    efficiency: captured === null || mfe <= 0 ? null : Math.max(0, Math.min(1, captured / mfe)),
+    lossExit: captured !== null && mfe > 0 && captured < 0,
     mfeAt: long ? hiAt : loAt,
     maeAt: long ? loAt : hiAt,
     mfePrice: long ? hi : lo,

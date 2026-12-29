@@ -408,6 +408,7 @@ export const en: Dict = {
       efficiency: 'Exit efficiency',
       efficiencyHint: 'How much of the best move you kept: 100% means you exited at the very best point.',
       efficiencyNone: 'Price never moved into profit',
+      efficiencyLoss: 'Closed at a loss, though price was up {v} at best',
       openNow: 'Trade is open — as of now',
       ofStop: 'of stop',
     },
