@@ -22,6 +22,7 @@ export function pageTitle(pathname: string, t: Dict): string {
     '/admin': t.nav.admin,
     '/login': t.auth.login.title,
     '/register': t.auth.register.title,
+    '/confirmed': t.auth.confirmed.title,
     '/reset-password': t.auth.reset.title,
     '/update-password': t.auth.update.title,
     '/privacy': t.privacy.title,

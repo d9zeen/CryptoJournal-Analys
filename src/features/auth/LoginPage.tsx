@@ -7,11 +7,11 @@ import { Button } from '@/components/ui/Button'
 import { FormError } from '@/components/FormError'
 import { PasswordInput } from '@/components/PasswordInput'
 import { pause, useShake } from '@/lib/motion'
-import { AuthLayout } from './AuthLayout'
+import { useAuthScene } from './AuthSplit'
 import { OAuthButtons } from './OAuthButtons'
 import { authErrorMessage } from './errors'
 
-/** Вход (№4): крутилка в кнопке, при ошибке форма «мотает головой» и сообщение выезжает, при успехе — галочка ~400 мс */
+/** Вход внутри AuthSplit (29.12.2026: глаз над формой, дневник справа). №4: крутилка в кнопке, при ошибке форма «мотает головой» и сообщение выезжает, при успехе — галочка ~400 мс */
 export function LoginPage() {
   const t = useT()
   const navigate = useNavigate()
@@ -21,7 +21,9 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
-  const [cardRef, shake] = useShake<HTMLDivElement>()
+  const [formRef, shake] = useShake<HTMLDivElement>()
+
+  useAuthScene({ email, side: 'login', eye: done ? 'approved' : loading ? 'sending' : 'form', failed: error !== null, box: formRef })
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -41,8 +43,9 @@ export function LoginPage() {
   }
 
   return (
-    <AuthLayout title={t.auth.login.title} cardRef={cardRef}>
-      <form onSubmit={onSubmit} className="flex flex-col gap-4">
+    <div ref={formRef} className="mt-2">
+      <h1 className="text-center text-2xl font-bold tracking-tight">{t.auth.login.title}</h1>
+      <form onSubmit={onSubmit} className="mt-5 flex flex-col gap-4">
         <OAuthButtons />
         <FormError message={error} />
         <Input
@@ -77,6 +80,6 @@ export function LoginPage() {
           </Link>
         </p>
       </form>
-    </AuthLayout>
+    </div>
   )
 }

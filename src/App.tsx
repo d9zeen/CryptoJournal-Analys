@@ -2,6 +2,8 @@ import { useEffect } from 'react'
 import { createBrowserRouter, Navigate, RouterProvider, useLocation } from 'react-router'
 import { AuthProvider, useAuth } from '@/features/auth/AuthProvider'
 import { GuestOnly, RequireAdmin, RequireAuth } from '@/features/auth/guards'
+import { AuthSplit } from '@/features/auth/AuthSplit'
+import { ConfirmedPage } from '@/features/auth/ConfirmedPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RegisterPage } from '@/features/auth/RegisterPage'
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
@@ -18,6 +20,7 @@ import { lazyPage } from '@/components/lazyPart'
 import { PageError } from '@/components/PageError'
 import { getT, useLang, useT } from '@/i18n'
 import { pageTitle } from '@/lib/pageTitle'
+import { afterLogin } from '@/lib/confirmed'
 import { useAmountsHidden } from '@/lib/privacy'
 
 /**
@@ -48,7 +51,7 @@ function Home() {
   const t = useT()
   if (loading) return <FullPageSpinner label={t.common.loading} />
   // гость демо видит главную как все (вернуться в демо — «Открыть демо»)
-  if (user && !isGuest) return <Navigate to="/dashboard" replace />
+  if (user && !isGuest) return <Navigate to={afterLogin()} replace />
   return <LandingPage />
 }
 
@@ -76,8 +79,13 @@ const router = createBrowserRouter(
         {
           element: <GuestOnly />,
           children: [
-            { path: '/login', element: <LoginPage /> },
-            { path: '/register', element: <RegisterPage /> },
+            {
+              element: <AuthSplit />,
+              children: [
+                { path: '/login', element: <LoginPage /> },
+                { path: '/register', element: <RegisterPage /> },
+              ],
+            },
             { path: '/reset-password', element: <ResetPasswordPage /> },
           ],
         },
@@ -87,6 +95,8 @@ const router = createBrowserRouter(
         {
           element: <RequireAuth />,
           children: [
+            // подтвердил почту по ссылке из письма — чек «Принято», без меню дневника
+            { element: <AuthSplit />, children: [{ path: '/confirmed', element: <ConfirmedPage /> }] },
             {
               element: <AppLayout />,
               children: [

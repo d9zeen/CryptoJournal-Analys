@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation } from 'react-router'
 import { useAuth } from './AuthProvider'
 import { FullPageSpinner } from '@/components/ui/Spinner'
 import { useT } from '@/i18n'
+import { afterLogin } from '@/lib/confirmed'
 import { useAal } from './mfa'
 import { MfaChallengePage } from './MfaChallengePage'
 
@@ -29,11 +30,14 @@ export function RequireAdmin() {
   return allowed ? <Outlet /> : <Navigate to="/dashboard" replace />
 }
 
-/** Страницы входа/регистрации: залогиненного сразу уводим в приложение (гость демо — может войти или зарегистрироваться). */
+/**
+ * Страницы входа/регистрации: залогиненного сразу уводим в приложение (гость демо — может войти или зарегистрироваться).
+ * Пришёл по ссылке «Подтвердить почту» — сначала на чек «Принято» (lib/confirmed).
+ */
 export function GuestOnly() {
   const { user, isGuest, loading } = useAuth()
   const t = useT()
   if (loading) return <FullPageSpinner label={t.common.loading} />
-  if (user && !isGuest) return <Navigate to="/dashboard" replace />
+  if (user && !isGuest) return <Navigate to={afterLogin()} replace />
   return <Outlet />
 }
