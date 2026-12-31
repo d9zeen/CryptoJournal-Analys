@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<!-- Личная открытка владельца: отдельная страница, с приложением CryptoHex не связана, ссылок на неё нет -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>С Новым годом</title>
+<meta name="robots" content="noindex,nofollow">
+<meta property="og:type" content="website">
+<meta property="og:title" content="С Новым годом!">
+<meta property="og:description" content="Открой, это тебе">
+<meta property="og:url" content="https://d9zeen.github.io/CryptoJournal-Analys/s-novym-godom/">
+<meta property="og:image" content="https://d9zeen.github.io/CryptoJournal-Analys/s-novym-godom/preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fb3440' d='M12 21S2 14.6 2 8.2A5.2 5.2 0 0 1 12 6a5.2 5.2 0 0 1 10 2.2C22 14.6 12 21 12 21z'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+:root{--a:#93ecd4;--b:#58d9b6;--on:#0d2620;--mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+body{transition:none}.love{--a:#ffb3bf;--b:#ff5d73;--on:#2b1016}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#000;color:#e9fff8;color-scheme:dark;overflow:hidden;font:16px/1.5 var(--mono)}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+#dock{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));width:min(460px,calc(100% - 32px));height:190px;translate:-50% 0;pointer-events:none}
+#code{position:absolute;inset:0;background:#0c0e11;border:1px solid #262b30;border-radius:14px;overflow:hidden}
+#bar{display:flex;align-items:center;gap:9px;height:42px;padding:0 16px;border-bottom:1px solid #1b1f23;font-size:14px;color:#9aa5a4}
+#bar i{width:11px;height:11px;border-radius:50%;background:#ee6a5f}#bar i+i{background:#e0ac3f}#bar i+i+i{background:#4fb06a;margin-right:8px}
+#view{position:relative;height:146px;overflow:hidden}
+#lines{position:absolute;inset:9px 0 auto}
+#lines div{display:flex;height:32px;align-items:center;padding-left:14px;border-left:2px solid transparent;white-space:pre;font-size:clamp(13px,3.9vw,15.5px)}
+#lines div::before{content:attr(data-n);width:2.4em;color:#4d5657}
+#lines .on{background:var(--on);border-color:var(--b)}.c{color:#7d8a89}
+.k{color:#ff9db4}.f{color:var(--a)}.n{color:#ffd9a0}
+#caret{width:.55em;height:1.15em;background:var(--a);margin-left:1px}
+#again{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));translate:-50% 0;width:48px;height:48px;padding:0;border:0;background:none;display:grid;place-items:center;color:#6f8a83;cursor:pointer;animation:in 1.2s}#again[hidden]{display:none}#again:hover{color:#c5fff0}#again:focus-visible{outline:2px solid var(--a);border-radius:50%}#again svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.700;stroke-linecap:round;stroke-linejoin:round}@keyframes in{from{opacity:0}}
+.rec button{display:none}
+
+
+@media(min-aspect-ratio:11/10){#dock{left:max(5vw,24px);bottom:auto;top:50%;translate:0 -50%;width:min(420px,38vw);height:230px}#view{height:186px}}
+</style>
+</head>
+<body>
+<canvas id="cv" role="img" aria-label="Сердце из слов «я тебя люблю» на 105 языках взрывается и собирается в новогоднюю ёлку"></canvas>
+<div id="dock">
+  <div id="code" aria-hidden="true"><div id="bar"><i></i><i></i><i></i>wish.ts</div><div id="view"><div id="lines"></div></div></div>
+  
+</div>
+<button id="again" type="button" aria-label="Ещё раз" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.500-5.800M20 3.500V8h-4.500"/></svg></button>
+<script>
+{
+// «я тебя люблю» — 105 языков
+const LOVE=`я тебя люблю|я тебе кохаю|я цябе кахаю|i love you|te quiero|ti amo|eu te amo|je t’aime|ich liebe dich|ik hou van je|kocham cię|miluji tě|ľúbim ťa|ljubim te|volim te|волим те|обичам те|те сакам|te iubesc|szeretlek|σ’ αγαπώ|seni seviyorum|səni sevirəm|мен сені сүйемін|мен сени сүйөм|seni sevaman|seni söýärin|мин сине яратам|мин һине яратам|суна хьо еза|æз дæ уарзын|туро дӯст медорам|би чамд хайртай|jag älskar dig|jeg elsker dig|jeg elsker deg|ég elska þig|eg elski teg|minä rakastan sinua|ma armastan sind|es tevi mīlu|aš tave myliu|gráim thú|tha gaol agam ort|dw i’n dy garu di|maite zaitut|t’estimo|quérote|ech hunn dech gär|ik hâld fan dy|të dua|inħobbok|mi amas vin|ek is lief vir jou|nakupenda|ngiyakuthanda|ndiyakuthanda|ndinokuda|ndagukunda|nalingi yo|nob naa la|me dɔ wo|mo nífẹ̀ẹ́ rẹ|a hụrụ m gị n’anya|waan ku jeclahay|tiako ianao|aku cinta kamu|saya cintakan awak|mahal kita|gihigugma ko ikaw|aloha wau iā ʻoe|ou te alofa ia te oe|ʻofa atu|au domoni iko|e aroha ana ahau ki a koe|anh yêu em|mwen renmen ou|rohayhu|munakuyki|ez ji te hez dikim|მიყვარხარ|ես քեզ սիրում եմ|אני אוהב אותך|איך האָב דיך ליב|أحبك|دوستت دارم|مجھے تم سے پیار ہے|मुझे तुमसे प्यार है|म तिमीलाई माया गर्छु|আমি তোমাকে ভালোবাসি|நான் உன்னை காதலிக்கிறேன்|నేను నిన్ను ప్రేమిస్తున్నాను|ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ|ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു|ਮੈਨੂੰ ਤੇਰੇ ਨਾਲ ਪਿਆਰ ਹੈ|હું તને પ્રેમ કરું છું|මම ඔයාට ආදරෙයි|ฉันรักเธอ|ຂ້ອຍຮັກເຈົ້າ|ខ្ញុំស្រឡាញ់អ្នក|ချစ်တယ်|我爱你|愛してる|사랑해|እወድሻለሁ`.normalize('NFC').split('|'),FONT='"JetBrains Mono",ui-monospace,Menlo,monospace,system-ui,sans-serif';
+// сценарий, секунды: сердце рисуется, держится 5 с, взрыв, слова собираются в ёлку, поздравление
+const DRAW=1,READ=3.3,BOOM=8.4,GROW=10.7,STEP=.33,SNOW=14.4,WISH=15.6;
+const CODE=[ // [когда печатать, сколько секунд, [[класс, текст]…]]
+  [.3,.9,[['k','const '],['','heart = '],['f','love'],['','(you)']]],
+  [READ,.7,[['k','await '],['f','read'],['','(heart)']]],
+  [7.6,.6,[['','heart.'],['f','explode'],['','()']]],
+  [9.3,.6,[['k','const '],['','fir = '],['f','grow'],['','(words)']]],
+  [10,.6,[['k','for '],['','('],['k','const '],['','branch '],['k','of '],['','fir) {']]],
+  [10.7,.5,[['k','  await '],['','branch.'],['f','unfold'],['','()']]],
+  [13.8,.1,[['','}']]],
+  [14,.6,[['k','await '],['','snow.'],['f','fall'],['','()']]],
+];
+const $=i=>document.getElementById(i),cv=$('cv'),g=cv.getContext('2d'),calm=matchMedia('(prefers-reduced-motion:reduce)');
+let seed=7;const rnd=()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v,ss=(a,b,v)=>{v=clamp((v-a)/(b-a));return v*v*(3-2*v)},mix=(a,b,k)=>a+(b-a)*k;
+const out=v=>{v=clamp(v)-1;return 1+2.1*v*v*v+1.1*v*v}; // раскрытие: чуть дальше и назад
+
+// точки: [ярус, x, z, y начала, провис, яркость, радиус] в долях высоты
+const FIR=[],HRT=[];
+for(let i=0;i<8;i++){
+  const k=i/7,R=.06+.35*k**.9,y0=.012+.092*i,n=4+Math.round(k*4),turn=i*1.13,sag=.045+.12*k;
+  for(let b=0;b<n;b++){
+    const a=turn+(b+.5*(rnd()-.5))/n*Math.PI*2,len=R*(.84+.24*rnd()),m=130+Math.round(520*k);
+    for(let j=0;j<m;j++){
+      const s=rnd()**.6,w=(rnd()-.5)*2*(R*.27*Math.sin(Math.PI*Math.min(s*.7+.12,1))+.008),h=rnd()**1.6*(.018+.05*s*(.5+.5*k))*(1-.5*Math.abs(w)/(R*.27+.008));
+      const snow=ss(.56,.86,s)*(1-ss(.016,.05,h));
+      FIR.push([i,len*s*Math.cos(a)-w*Math.sin(a),len*s*Math.sin(a)+w*Math.cos(a),y0,sag*s**1.25-.035*k*s**5+h,(.17+.26*rnd())*(1-.45*ss(.02,.06,h))+.7*snow*(.55+.5*rnd()),R]);
+    }
+  }
+  for(let j=0;j<120+520*k;j++){const v=rnd(),a=rnd()*6.283,r=R*(.16+.5*v)*Math.sqrt(rnd());FIR.push([i,r*Math.cos(a),r*Math.sin(a),y0,.02+.13*v,.08+.13*rnd(),R])}
+}
+for(let i=0;i<13000;i++){ // объёмное сердце: контур × линза
+  const a=rnd()*6.2832,q=Math.sqrt(rnd()),x=Math.sin(a)**3*16/34*q,y=-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))/34*q,z=(rnd()>.5?.2:-.2)*Math.sqrt(1-q*q);
+  HRT.push([1-(y+.42)/.94,x,z,y+.42,0,.46+.12*rnd()+.2*Math.sqrt(1-q*q)*(1-y)+.42*Math.exp(-((x+.2)**2+(y+.2)**2)/.02),.47]);
+}
+const flakes=Array.from({length:80},()=>[rnd(),rnd(),.4+rnd()*.9,rnd()*6.28]);
+// каждый язык вылетает из сердца один раз и летит на своё место в ёлке
+const N=LOVE.length,fly=LOVE.map((_,i)=>{const r=Math.sqrt((i+.5)/N),a=i*2.39996,y=.06+.86*Math.sqrt(rnd());return{w:(i*37+N-0)%N,x:Math.cos(a)*r,y:Math.sin(a)*r,z:i%N===0?1.45:.6+.48*rnd(),ty:y,tx:(rnd()-.5)*.68*y,at:GROW+.35+y*2.7,c:i%3,b:rnd()-.5}}).sort((a,b)=>a.z-b.z);
+
+const LV=12,MW=4096,MONO=/^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\s'’ʻ]+$/u;
+const LOOK={
+  heart:{ramp:[[0,34,3,8],[.22,98,10,24],[.42,190,24,46],[.62,255,74,94],[.84,255,176,184],[1,255,248,246]],glow:'rgba(255,60,90,.75)',pts:HRT},
+  fir:{ramp:[[0,4,22,17],[.2,14,74,60],[.42,34,146,120],[.64,90,224,190],[.84,198,255,240],[1,255,255,255]],glow:'rgba(110,255,215,.75)',pts:FIR}};
+const tint=(R,v)=>{let i=1;while(i<R.length-1&&R[i][0]<v)i++;const a=R[i-1],b=R[i],f=clamp((v-a[0])/(b[0]-a[0]));return`rgb(${[1,2,3].map(j=>a[j]+(b[j]-a[j])*f|0)})`};
+let W,H,D,wide,big,fir,core,hs,mid,sprites,fw;
+
+// сетка из слов: th — высота фигуры, fs — кегль
+function grid(kind,th,cx,top,fs){
+  const {ramp,glow}=LOOK[kind],cw=fs*.6,ch=fs*.98,cols=Math.ceil(th*1.04/cw),rows=Math.ceil(th/ch)+1,atlas=document.createElement('canvas'),a=atlas.getContext('2d');
+  let q=D,cells,strips,glyph,ah,lh,px;
+  for(;;){ // раскладываем буквы; письма со связками (арабское, хинди, иероглифы) — целой фразой, нарезанной по клеткам
+    const pad=Math.ceil(fs*.5),aw=Math.ceil((cw+pad*2)*q),sw=Math.max(1,Math.round(cw*q)),ids=new Map();let X=0,Y=0;ah=Math.ceil((ch+pad*2)*q);px=fs*q;glyph=[];strips=[];a.font=`700 ${px}px ${FONT}`;
+    const put=w=>{if(X+w>MW){X=0;Y+=ah}const o=[X,Y];X+=w;return o};
+    cells=LOVE.map(p=>{
+      if(MONO.test(p))return[...p].map(c=>{if(c===' ')return-1;if(!ids.has(c)){const [x,y]=put(aw);ids.set(c,glyph.push([x,y,aw,-(aw/q-cw)/2,aw/q])-1);strips.push([c,x,y,aw,0])}return ids.get(c)});
+      const n=Math.max(1,Math.ceil(a.measureText(p).width/sw)),[x,y]=put(n*sw);strips.push([p,x,y,n*sw,1]);return Array.from({length:n},(_,k)=>glyph.push([x+k*sw,y,sw,0,cw+.25])-1)});
+    lh=Y+ah;if(MW*lh*LV<13e6||q<.8)break;q*=.88;
+  }
+  atlas.width=MW;atlas.height=lh*LV;a.textAlign='center';a.textBaseline='middle';
+  for(let l=0;l<LV;l++){const v=(l+.5)/LV;a.fillStyle=tint(ramp,v);a.font=`${v>.55?700:400} ${px}px ${FONT}`;a.shadowColor=v>.6?glow:'transparent';a.shadowBlur=v>.6?px*.5:0;
+    for(const [t,x,y,w,cut] of strips){if(cut){a.save();a.beginPath();a.rect(x,y+l*lh,w,ah);a.clip()}a.fillText(t,x+w/2,y+l*lh+ah/2);if(cut)a.restore()}}
+  let bag=[];const word=()=>{if(rnd()<.08)return 0;if(!bag.length){bag=LOVE.map((_,i)=>i);for(let i=N-1;i>0;i--){const j=rnd()*(i+1)|0;[bag[i],bag[j]]=[bag[j],bag[i]]}}return bag.pop()};
+  seed=21;const txt=[];for(let r=0;r<rows;r++){const s=[];while(s.length<cols+24)s.push(...cells[word()],-1);txt.push(s.slice(rnd()*22|0))}
+  const n=cols*rows,lum=new Float32Array(n),tgt=new Float32Array(n),zb=new Float32Array(n),left=cx-cols*cw/2,dh=ah/q;
+  return{th,cx,top,lum,off(){lum.fill(0)},
+    draw(t,dt,put,wave){tgt.fill(0);zb.fill(-9);const dot=[0,0,0,0];
+      for(const p of LOOK[kind].pts){if(!put(p,dot))continue;const [x,y,z,v]=dot,C=Math.floor(cols/2+x*th/cw),R=Math.floor(y*th/ch);if(C<0||R<0||C>=cols||R>=rows)continue;
+        const i=R*cols+C;if(z<zb[i]-.02)continue;if(z>zb[i]+.05||v>tgt[i])tgt[i]=v;zb[i]=Math.max(zb[i],z)}
+      const e=1-Math.exp(-dt*13);
+      for(let r=0;r<rows;r++){const b=wave(r/rows);for(let c=0;c<cols;c++){const i=r*cols+c;lum[i]+=(tgt[i]-lum[i])*e;let v=lum[i];if(v<.045)continue;const G=txt[r][c];if(G<0)continue;
+        v*=1+b+.08*Math.sin(t*2.3+i*1.7);const [x,y,w,ox,dw]=glyph[G];g.drawImage(atlas,x,y+Math.min(LV-1,v*LV|0)*lh,w,ah,left+c*cw+ox,top+r*ch-(dh-ch)/2,dw,dh)}}}};
+}
+function size(){
+  W=innerWidth;H=innerHeight;D=Math.min(devicePixelRatio||1,2.5);cv.width=W*D;cv.height=H*D;wide=W/H>1.1;
+  const cx=wide?W*.67:W/2,area=wide?H:H-222;
+  let th=Math.min(wide?H*.8:H-208-H*.105-14,(W-12)/(wide?1.7:.8));hs=th*.125;fir=grid('fir',th,cx,wide?(H-th)/2+hs*.4:Math.max(H*.105,(area-th)/2+hs*.4),Math.max(7,th/68));
+  th=Math.min(area*.92,(W-10)/(wide?1.9:1));big=grid('heart',th,cx,(area-th)/2+(wide?0:8),clamp(th/36,10,15));mid=big.top+th*.45;
+  fw=clamp(W*.034,12.5,19);sprites={};
+  const q=Math.ceil(hs*D*1.3*2.2);core=document.createElement('canvas');core.width=core.height=q;const h=core.getContext('2d');h.translate(q/2,q/2);h.scale(q/2.6,q/2.6);h.beginPath();
+  for(let i=0;i<=80;i++){const t=i/80*6.2832,X=Math.sin(t)**3*16/17,Y=-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))/17;i?h.lineTo(X,Y):h.moveTo(X,Y)}
+  const r=h.createRadialGradient(-.35,-.4,.05,0,0,1.25);r.addColorStop(0,'#ff8a8a');r.addColorStop(.35,'#fb3440');r.addColorStop(1,'#a30718');h.fillStyle=r;h.fill();h.clip();
+  for(let i=0;i<900;i++){h.fillStyle=rnd()>.5?'rgba(255,190,190,.2)':'rgba(70,0,8,.2)';h.fillRect(rnd()*2.4-1.2,rnd()*2.4-1.2,.035,.035)}
+}
+const COL=['#ff5f78','#ffc9d0','#ff93a6','#8df0d6'];
+function sprite(c,w){const id=c*999+w;if(sprites[id])return sprites[id];const v=document.createElement('canvas'),k=v.getContext('2d'),f=fw*D,F=`700 ${f}px ${FONT}`;k.font=F;v.width=Math.ceil(k.measureText(LOVE[w]).width+f);v.height=Math.ceil(f*2.4);k.font=F;k.textBaseline='middle';k.shadowColor=k.fillStyle=COL[c];k.shadowBlur=f*.45;k.fillText(LOVE[w],f/2,f*1.2);return sprites[id]=v}
+const light=(x,y,r,rgb,a)=>{if(a<=.004)return;const h=g.createRadialGradient(x,y,0,x,y,r);h.addColorStop(0,`rgba(${rgb},${a.toFixed(3)})`);h.addColorStop(1,`rgba(${rgb},0)`);g.fillStyle=h;g.fillRect(x-r,y-r,r*2,r*2)};
+
+let yaw=0,spin=0,waves=[],lastBeat=-1;
+function frame(t,dt){
+  const end=ss(WISH-.2,WISH+2.2,t),ex=end*(W/2-fir.cx),ey=end*((H-fir.th+hs*.75)/2-fir.top);
+  const u=t-BOOM,shake=u>0&&u<.6?7*Math.exp(-u*7):0;
+  g.setTransform(D,0,0,D,0,0);g.fillStyle='#000';g.fillRect(0,0,W,H);
+  g.setTransform(D,0,0,D,(ex+shake*Math.sin(t*90))*D,(ey+shake*Math.cos(t*77))*D);
+  // удар сердца: по словам идёт волна света
+  const bt=t>3.03?(t-3.03)%1.05:9,n=Math.floor((t-3.03)/1.05),pulse=Math.exp(-((bt-.12)**2)/.006)+.6*Math.exp(-((bt-.36)**2)/.008);
+  if(t>3.03&&n!==lastBeat){lastBeat=n;waves.push(t)}waves=waves.filter(w=>t>=w&&t-w<1.6);
+  const wave=y=>{let b=0;for(const w of waves){const q=(y-(t-w)*.85)/.06;b+=Math.exp(-q*q)*.28}return b};
+  if(u<.6){ // большое сердце
+    const c0=ss(DRAW,READ,t)*(1-ss(0,.3,u)),tight=1-.13*ss(-.42,-.04,u)+.05*pulse*(u<-.45?1:0),a=.34*Math.sin(yaw*1.3),c=Math.cos(a),s=Math.sin(a);
+    light(big.cx,mid,big.th*.72,'120,12,30',c0*(.36+.16*pulse+.5*ss(-.4,0,u)));
+    big.draw(t,dt,(p,o)=>{if(u>=0)return 0;const k=(t-DRAW-p[0]*1.75)/.5;if(k<=0)return 0;const x=p[1]*c-p[2]*s,z=p[1]*s+p[2]*c;o[0]=x*tight*(1+z*.2);o[1]=.47+(p[3]-.47)*tight;o[2]=z;o[3]=p[5]*(.78+.3*clamp((z/.47+1)/2))*clamp(k)*(1+.5*ss(-.4,0,u))+.5*Math.exp(-((k-.5)**2)/.12)*(k<2?1:0);return 1},wave);
+  }
+  if(t>GROW-.2){ // ёлка
+    const c=Math.cos(yaw),s=Math.sin(yaw);light(fir.cx,fir.top+fir.th*.6,fir.th*.62,'14,70,56',.34*ss(GROW,GROW+3,t));
+    fir.draw(t,dt,(p,o)=>{const k=(t-GROW-p[0]*STEP)/1.1;if(k<=0)return 0;const f=out(k),x=(p[1]*c-p[2]*s)*f,z=(p[1]*s+p[2]*c)*f;o[0]=x/(1-z*.28);o[1]=p[3]+p[4]*f+z*.11;o[2]=z;o[3]=p[5]*(.3+.85*clamp((z/p[6]+1)/2)**1.2)*(1-.22*x/p[6])*clamp(k*2);return 1},wave);
+  }
+  if(u>0){
+    if(u<1.2){light(big.cx,mid,Math.max(W,H)*.8,'255,70,95',.8*Math.exp(-u*5));g.strokeStyle=`rgba(255,150,165,${(.7*(1-ss(0,.9,u))).toFixed(3)})`;g.lineWidth=2.5*(1-u/1.2)+.3;g.beginPath();g.arc(big.cx,mid,big.th*1.15*(1-Math.exp(-u*3.4)),0,7);g.stroke()}
+    if(t<GROW+4){const rx=wide?W*.31:W*.46,ry=(wide?H*.46:(H-226)*.5),cy=wide?H/2:ry+8,go=1-Math.exp(-u*3.6);
+      for(const f of fly){const m=ss(f.at-1.25,f.at,t),al=clamp(u*12)*(1-ss(.86,1,m))*mix(.45+.5*(f.z-.4),1,m*.6);if(al<=.01)continue;
+        const bx=mix(big.cx,(wide?big.cx:W/2)+f.x*rx,go)+4*Math.sin(t*1.1+f.x*9),by=mix(mid,cy+f.y*ry,go)+4*Math.cos(t*.9+f.y*9),X=mix(bx,fir.cx+f.tx*fir.th,m)+Math.sin(m*Math.PI)*f.b*W*.3,Y=mix(by,fir.top+f.ty*fir.th,m);
+        const z=mix(f.z*(.25+.75*go),fir.th/68/fw,m),dir=Math.atan2(f.y,f.x),up=Math.abs(dir)>Math.PI/2?dir-Math.sign(dir)*Math.PI:dir,r=up*(1-ss(.15,.95,u)),c=Math.cos(r)*z,s=Math.sin(r)*z,k=ss(0,.75,m);
+        g.setTransform(c,s,-s,c,X*D,Y*D);
+        for(const [col,o] of [[f.c,1-k],[3,k]])if(o>.01){const im=sprite(col,f.w);g.globalAlpha=al*o;g.drawImage(im,-im.width/2,-im.height/2)}}
+      g.globalAlpha=1;g.setTransform(D,0,0,D,0,0)}
+    // от взрыва остаётся маленькое сердце и поднимается на верхушку
+    const m=ss(.5,2.3,u),z=clamp(u*6)*mix(1.6+.5*Math.exp(-u*3),1,m)*(1+.11*pulse),x=mix(big.cx,fir.cx,m),y=mix(mid,fir.top-hs*.36,m),q=hs*1.3*z;
+    light(x,y,hs*(1.5+.35*pulse)*mix(1.5,1,m),'255,45,60',.42+.16*pulse);g.drawImage(core,x-q/2,y-q/2,q,q);
+  }
+  g.setTransform(D,0,0,D,0,0);const sn=ss(SNOW,SNOW+2,t);if(sn)for(const f of flakes){const y=((f[1]+(t-SNOW)*.045*f[2])%1.05)*H,x=((f[0]+.012*Math.sin(t*.7+f[3])+1)%1)*W;g.fillStyle=`rgba(225,255,246,${(sn*.5*f[2]*(1-.6*y/H)).toFixed(3)})`;g.beginPath();g.arc(x,y,f[2]*1.5,0,7);g.fill()}
+  dock(t);
+}
+let seen='';
+function dock(t){
+  let on=0,html='';CODE.forEach((l,i)=>{if(t>=l[0])on=i});const act=on===6?5:on;
+  CODE.forEach(([at,dur,tok],i)=>{if(i>on)return;let left=Math.ceil(tok.reduce((a,b)=>a+b[1].length,0)*clamp((t-at)/dur));
+    html+=`<div data-n="${i+1}"${i===act?' class="on"':''}>`+tok.map(([c,s])=>{const v=s.slice(0,left);left-=v.length;return v&&`<span class="${c}">${v}</span>`}).join('')+(i===on?'<b id="caret"></b>':'')+'</div>'});
+  if(html!==seen){seen=html;$('lines').innerHTML=html;$('lines').style.transform=`translateY(${-32*Math.max(0,on-(wide?4:3))}px)`;$('code').className=t<9.3?'love':''}
+  const o=ss(WISH-.5,WISH+.1,t);$('code').style.opacity=ss(0,.3,t)*(1-o);
+  if(!document.body.className)$('again').hidden=t<WISH+2.5;
+}
+
+let last=0,T=0,held=false,px=0,rs=0;
+const reset=()=>{T=0;waves=[];lastBeat=-1;yaw=0;big.off();fir.off()};
+function loop(now){const dt=Math.min(.05,(now-last)/1000||.016);last=now;
+  T+=dt;
+  if(!held){yaw+=(.42+spin)*dt;spin*=Math.exp(-dt*2.2)}frame(T,dt);requestAnimationFrame(loop)}
+let going=false;const run=()=>{if(going)return;going=true;last=performance.now();requestAnimationFrame(loop)};
+const play=()=>{reset();run();};
+$('again').addEventListener('click',play);
+cv.addEventListener('pointerdown',e=>{held=true;px=e.clientX;spin=0;if(T>READ)waves.push(T);cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!held)return;const d=(e.clientX-px)*.011;px=e.clientX;yaw-=d;spin=clamp(-d*45,-5,5);if(!going)frame(T,9)});
+for(const n of['pointerup','pointercancel'])cv.addEventListener(n,()=>held=false);
+addEventListener('resize',()=>{if(innerWidth===W&&innerHeight===H)return;clearTimeout(rs);rs=setTimeout(()=>{size();if(!going){frame(T,9);frame(T,9)}},120)});
+const boot=()=>{size();
+  if(location.hash==='#rec'){document.body.className='rec';window.step=dt=>{T+=dt;yaw+=.42*dt;frame(T,dt)};return}
+  if(calm.matches){T=WISH+9;frame(T,9);waves=[];frame(T,9)}else run()};
+const need=LOVE.join('');
+Promise.race([Promise.all([document.fonts.load('400 16px "JetBrains Mono"',need),document.fonts.load('700 16px "JetBrains Mono"',need)]).catch(()=>{}),new Promise(r=>setTimeout(r,2000))]).then(boot);
+}
+</script>
+</body>
+</html>
