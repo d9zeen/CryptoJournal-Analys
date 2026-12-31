@@ -6,9 +6,11 @@ test.describe('телефон: основы', () => {
   test.skip(({ isMobile }) => !isMobile, 'только телефон')
 
   test('поля 16px, окно держит страницу, крупная галочка, плашка пары', async ({ page, db }) => {
-    const day = new Date()
-    day.setUTCDate(Math.max(1, day.getUTCDate() - 1))
-    db.trades = Array.from({ length: 30 }, (_, i) => makeTrade(i, i === 0 ? { exit_time: day.toISOString(), entry_time: day.toISOString() } : {}))
+    // вчера (1-го числа — сегодня) по поясу профиля: по UTC в последние часы месяца в календаре уже следующий месяц, и такой клетки нет
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Moscow' })
+    const day = today.slice(0, 8) + String(Math.max(1, Number(today.slice(8)) - 1)).padStart(2, '0')
+    const at = `${day}T00:00:00+03:00`
+    db.trades = Array.from({ length: 30 }, (_, i) => makeTrade(i, i === 0 ? { entry_at: at, exit_at: at } : {}))
     await fakeSupabase(page, db)
 
     await page.goto('trades')
@@ -24,7 +26,7 @@ test.describe('телефон: основы', () => {
     await expect(chip).toContainText('/USDT')
 
     await page.goto('calendar')
-    await page.locator(`[data-day="${day.toISOString().slice(0, 10)}"]`).click()
+    await page.locator(`[data-day="${day}"]`).click()
     await expect(page.locator('dialog[open]')).toBeVisible()
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe('hidden')
     await page.keyboard.press('Escape')
